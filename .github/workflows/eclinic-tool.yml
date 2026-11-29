@@ -1,0 +1,18 @@
+name: eclinic-tool
+on:
+  push:
+    tags: ['tools-v*']
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: python -m unittest test_eclinic_export
+        working-directory: tools/eclinic-export
+      - run: pip install pyinstaller pyodbc
+      - run: pyinstaller --onefile --name eclinic-export eclinic_export.py
+        working-directory: tools/eclinic-export
+      - uses: softprops/action-gh-release@v2
+        with: { files: tools/eclinic-export/dist/eclinic-export.exe }

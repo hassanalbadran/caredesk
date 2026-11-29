@@ -28,9 +28,16 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   // 4) incoming call card: known and unknown
   await pg.evaluate((r) => CD.incomingCall(r), svc.callerLookup({ number: '+964 780 999 8888' })); await pg.waitForSelector('#callpop:popover-open .cp-name'); const nm = await pg.textContent('#callpop .cp-name'); console.log('CARD', nm); if (!/Caller One/.test(nm)) throw new Error('card missing the patient');
   if (!(await pg.locator('#callpop .cp-list').count())) throw new Error('card missing today sessions'); if (process.env.SHOT2) await pg.waitForTimeout(600), await pg.screenshot({ path: process.env.SHOT2 });
+  await pg.locator('#callpop .btn.ico').click(); await pg.waitForTimeout(150); if (await pg.locator('#callpop').isVisible()) throw new Error('call card stays visible after the X button');
+  await pg.evaluate((r) => CD.incomingCall(r), svc.callerLookup({ number: '+964 780 999 8888' })); await pg.waitForSelector('#callpop:popover-open .cp-name');
   await pg.locator('#callpop .btn.pri').click(); await pg.waitForSelector('dialog .pf-facts'); await pg.keyboard.press('Escape');
   await pg.evaluate((r) => CD.incomingCall(r), svc.callerLookup({ number: '07500000000' })); await pg.waitForSelector('#callpop .cp-name'); const un = await pg.textContent('#callpop .cp-name'); console.log('UNKNOWN', un);
   await pg.locator('#callpop .btn.pri').click(); await pg.waitForSelector('dialog input.in'); const pv = await pg.locator('dialog input.in').nth(1).inputValue(); console.log('PREFILL', pv); if (pv !== '07500000000') throw new Error('new patient not prefilled with the caller number');
+  await pg.keyboard.press('Escape'); await pg.evaluate(() => document.querySelectorAll('dialog[open]').forEach((d) => d.close())); await pg.waitForTimeout(150);
+  // 5) Settings -> sign in used to do nothing (the sign-in screens draw into the lock screen); now it opens the login screen and Back returns to the app
+  await pg.evaluate(() => CD.Auth.openFrom(CD.Auth.login)); await pg.waitForSelector('.auth h3'); if (!(await pg.locator('.auth input[type=password]').count())) throw new Error('login screen not shown from Settings');
+  await pg.locator('.auth .btn.flat.sm', { hasText: /رجوع|Back/ }).last().click(); await pg.waitForSelector('#rail'); console.log('SETTINGS-LOGIN back ok');
+  await pg.evaluate(() => CD.Auth.openFrom(CD.Auth.login)); await pg.waitForSelector('.auth h3'); await pg.locator('.auth .btn', { hasText: /Google|جوجل|كوكل/i }).first().click(); await pg.waitForTimeout(300); const to = await toastText(); console.log('OAUTH', to); if (!/OAuth|أوث/i.test(to)) throw new Error('google button gave no feedback');
   await pg.screenshot({ path: process.env.SHOT || '/tmp/v2.png' });
   console.log('ERRORS', errs.length, errs.slice(0, 5).join(' || ')); await b.close(); H.srv.close(); process.exit(errs.length ? 1 : 0);
 })().catch((e) => { console.error('FAIL', e.message); process.exit(1); });

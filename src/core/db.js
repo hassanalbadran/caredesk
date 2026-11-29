@@ -21,6 +21,9 @@ CREATE INDEX IF NOT EXISTS idx_b_date ON bookings(date);
 CREATE INDEX IF NOT EXISTS idx_b_patient ON bookings(patient_id);
 CREATE TABLE IF NOT EXISTS notifications(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, kind TEXT NOT NULL, payload TEXT NOT NULL DEFAULT '{}', read INTEGER NOT NULL DEFAULT 0, resolved INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS audit_log(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, actor TEXT, action TEXT NOT NULL, entity TEXT, entity_id TEXT, detail TEXT);
+CREATE TABLE IF NOT EXISTS doctors(id INTEGER PRIMARY KEY, name TEXT NOT NULL, start TEXT, end TEXT, days_off TEXT NOT NULL DEFAULT '[]', est_min INTEGER, fee REAL, active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS doctor_appointments(id INTEGER PRIMARY KEY, doctor_id INTEGER NOT NULL, patient_id INTEGER, patient_name TEXT NOT NULL, phone TEXT, age INTEGER, address TEXT, date TEXT NOT NULL, seq INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'booked', arrived_at INTEGER, finished_at INTEGER, wait_seconds INTEGER NOT NULL DEFAULT 0, added_by TEXT, archived INTEGER NOT NULL DEFAULT 0, created_at INTEGER);
+CREATE INDEX IF NOT EXISTS idx_da_doc_date ON doctor_appointments(doctor_id,date);
 CREATE TABLE IF NOT EXISTS rating_links(id INTEGER PRIMARY KEY, patient_id INTEGER, booking_id INTEGER, token TEXT UNIQUE, created_at INTEGER, score INTEGER, comment TEXT);
 `;
 
@@ -40,6 +43,7 @@ class DB {
     const add = (t, c, def) => { if (!cols(t).has(c)) this.h.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${def}`); };
     // v2 (floor view): arrival + session timers survive restarts; auto tags are distinguishable from manual ones
     add('patients', 'pref_time', 'TEXT'); add('bookings', 'arrived_at', 'INTEGER'); add('bookings', 'timer_start', 'INTEGER'); add('bookings', 'timer_min', 'INTEGER'); add('patient_tags', 'auto', 'INTEGER NOT NULL DEFAULT 0');
+    add('doctor_appointments', 'missing', 'TEXT'); add('doctor_appointments', 'kind', "TEXT NOT NULL DEFAULT 'doctor'"); add('doctor_appointments', 'time', 'TEXT');
     this.h.exec("UPDATE tags SET effect='vip' WHERE name='VIP' AND system=0 AND effect=''; UPDATE tags SET effect='committed',system=1 WHERE name='ملتزم' AND effect=''");
     for (const t of DEFAULT_TAGS) if (!this.get('SELECT 1 x FROM tags WHERE effect=? AND effect!=\'\'', t.effect) && t.effect) this.run('INSERT INTO tags(name,name_en,tone,effect,system,color) VALUES(?,?,?,?,?,?)', t.name, t.name_en, t.tone, t.effect, t.system, t.color);
     this.h.prepare("UPDATE settings SET value='2' WHERE key='schema_version'").run();

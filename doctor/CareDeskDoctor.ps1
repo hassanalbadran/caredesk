@@ -51,7 +51,7 @@ $S = @{
     proc_none = 'لا توجد نسخة CareDesk تعمل.'; proc_hang = 'نسخة CareDesk لا تستجيب (PID {0}) — أُغلقت لتبدأ من جديد.'; proc_bg = 'CareDesk يعمل أصلاً في الخلفية (PID {0}). وجوده بلا نافذة هو سبب «لا يفتح». أُغلق ليبدأ نظيفاً.'
     ev_none = 'لا توجد أخطاء تعطّل لـ CareDesk في سجل ويندوز خلال 14 يوماً (قد يكون الإغلاق من داخل البرنامج نفسه).'; ev_found = 'وُجد {0} حدث تعطّل/توقف لـ CareDesk. آخرها: {1} — وحدة: {2} — رمز: {3}'
     ev_cause = 'السبب المحتمل ({0}×): {1}'; ev_unknown = 'تعطّل بسبب غير مصنّف (وحدة {0}، رمز {1}). أرسل ملف التقرير للدعم.'; av_hit = 'برنامج الحماية (Defender) تعامل مع ملف يخص CareDesk مؤخراً — قد يكون حجره: {0}'
-    f_missing = 'ملف ناقص: {0} — غالباً حذفه برنامج الحماية أو تلف التثبيت. أعد تثبيت CareDesk (البيانات لا تُحذف).'; f_ok = 'ملفات التشغيل الأساسية سليمة ({0} ملفاً).'; f_noexe = 'لم يُعثر على CareDesk.exe في {0}'
+    f_missing = 'ملف ناقص: {0} — غالباً حذفه برنامج الحماية أو تلف التثبيت. أعد تثبيت CareDesk (البيانات لا تُحذف).'; f_size = 'حجم ملف غير مطابق: {0} — الملف مقطوع أو تالف. أعد تثبيت CareDesk (البيانات لا تُحذف).'; f_ok = 'ملفات البرنامج سليمة ({0} ملفاً).'; f_noexe = 'لم يُعثر على CareDesk.exe في {0}'
     f_asar = 'ملف app.asar يبدو ناقصاً أو تالفاً ({0}). أعد تثبيت CareDesk.'; f_asar_ok = 'ملف app.asar سليم الهيكل ({0} MB).'
     db_none = 'لم تُعثر قاعدة بيانات.'; db_found = 'قاعدة البيانات: {0} — {1} KB — آخر تعديل {2}'; db_two = 'تنبيه: توجد قاعدتان للبيانات في مكانين. التطبيق يستخدم الأولى المذكورة؛ لا تحذف أياً منهما قبل المراجعة.'
     db_bad = 'قاعدة البيانات تالفة: {0}'; db_trunc = 'حجم قاعدة البيانات لا يطابق بنيتها (ربما انقطع الحفظ): {0}'; db_ok = 'ترويسة قاعدة البيانات سليمة.'
@@ -85,7 +85,7 @@ $S = @{
     proc_none = 'No CareDesk process is running.'; proc_hang = 'CareDesk is not responding (PID {0}) — closed so it can start fresh.'; proc_bg = 'CareDesk is already running in the background (PID {0}). A running instance with no window is exactly why it "does not open". Closed so it starts clean.'
     ev_none = 'No CareDesk crash events in the Windows log for 14 days (the app may be closing itself).'; ev_found = 'Found {0} crash/hang event(s) for CareDesk. Latest: {1} — module: {2} — code: {3}'
     ev_cause = 'Likely cause ({0}x): {1}'; ev_unknown = 'Crash with an unclassified cause (module {0}, code {1}). Send the report file to support.'; av_hit = 'Windows Defender recently acted on a CareDesk file — it may have quarantined it: {0}'
-    f_missing = 'Missing file: {0} — usually removed by antivirus or a damaged install. Reinstall CareDesk (data is kept).'; f_ok = 'Core runtime files are present ({0} files).'; f_noexe = 'CareDesk.exe not found in {0}'
+    f_missing = 'Missing file: {0} — usually removed by antivirus or a damaged install. Reinstall CareDesk (data is kept).'; f_size = 'File size mismatch: {0} — truncated or damaged. Reinstall CareDesk (data is kept).'; f_ok = 'Program files are intact ({0} files).'; f_noexe = 'CareDesk.exe not found in {0}'
     f_asar = 'app.asar looks truncated or damaged ({0}). Reinstall CareDesk.'; f_asar_ok = 'app.asar structure is fine ({0} MB).'
     db_none = 'No database found.'; db_found = 'Database: {0} — {1} KB — modified {2}'; db_two = 'Notice: two databases exist in two places. The app uses the first one listed; do not delete either before reviewing.'
     db_bad = 'Database is damaged: {0}'; db_trunc = 'Database size does not match its structure (a save may have been cut): {0}'; db_ok = 'Database header is valid.'
@@ -241,12 +241,23 @@ function Step-Events {
 function Step-Files {
   Log 'head' (T 's_files')
   if (-not (Test-Path -LiteralPath $script:Exe)) { Log 'fail' ((T 'f_noexe') -f $InstallDir); $script:Actions['reinstall'] = $true; return }
-  $need = @('CareDesk.exe', 'ffmpeg.dll', 'libEGL.dll', 'libGLESv2.dll', 'resources.pak', 'icudtl.dat', 'resources\app.asar')
-  $optional = @('d3dcompiler_47.dll', 'v8_context_snapshot.bin')
-  $missing = 0
-  foreach ($f in $need) { $p = Join-Path $InstallDir $f; if (-not (Test-Path -LiteralPath $p) -or (Get-Item -LiteralPath $p).Length -eq 0) { Log 'fail' ((T 'f_missing') -f $f); $missing++; $script:Actions['reinstall'] = $true } }
-  foreach ($f in $optional) { if (-not (Test-Path -LiteralPath (Join-Path $InstallDir $f))) { Log 'warn' ((T 'f_missing') -f $f) } }
-  if ($missing -eq 0) { Log 'ok' ((T 'f_ok') -f $need.Count) }
+  $missing = 0; $man = Join-Path $script:Here 'install-manifest.json'; $checked = 0
+  if (Test-Path -LiteralPath $man) {
+    # exact list of every file the installer put there (generated at build time), so only REAL damage is reported
+    try {
+      $m = Get-Content -Raw -Encoding UTF8 -LiteralPath $man | ConvertFrom-Json
+      foreach ($f in @($m.files)) {
+        $checked++; $p = Join-Path $InstallDir (('' + $f.p).Replace('/', '\'))
+        if (-not (Test-Path -LiteralPath $p)) { Log 'fail' ((T 'f_missing') -f $f.p); $missing++; $script:Actions['reinstall'] = $true }
+        elseif (('' + $f.p) -notmatch '\.exe$' -and (Get-Item -LiteralPath $p).Length -ne [int64]$f.s) { Log 'fail' ((T 'f_size') -f $f.p); $missing++; $script:Actions['reinstall'] = $true }
+      }
+    } catch { Log 'warn' $_.Exception.Message }
+  }
+  if ($checked -eq 0) {
+    # no manifest (older build): only files every Electron build has
+    foreach ($f in @('CareDesk.exe', 'resources.pak', 'icudtl.dat', 'resources\app.asar')) { $checked++; $p = Join-Path $InstallDir $f; if (-not (Test-Path -LiteralPath $p) -or (Get-Item -LiteralPath $p).Length -eq 0) { Log 'fail' ((T 'f_missing') -f $f); $missing++; $script:Actions['reinstall'] = $true } }
+  }
+  if ($missing -eq 0) { Log 'ok' ((T 'f_ok') -f $checked) }
   $asar = Join-Path $InstallDir 'resources\app.asar'
   if (Test-Path -LiteralPath $asar) {
     try {

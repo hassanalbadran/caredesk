@@ -1,0 +1,93 @@
+'use strict';
+/* Doctor appointments: a tab per doctor, month picker, numbered queue (blank rows on top), red → yellow (live wait timer) → green (frozen). */
+(() => {
+const { h, t, ic } = CD;
+CD.addDict({ 'nav.doctors': 'حجوزات الأطباء', 'dq.none': 'لا يوجد أطباء بعد. أضف الأطباء من الإعدادات.', 'dq.toSettings': 'فتح إعدادات الأطباء', 'dq.add': 'حجز جديد', 'dq.arr': 'حضر', 'dq.fin': 'خرج', 'dq.wait': 'الانتظار', 'dq.empty': 'لا حجوزات لهذا اليوم', 'dq.off': 'يوم عطلة الطبيب', 'dq.archived': 'عرض المؤرشف', 'dq.sess': 'إضافة جلسة علاجية', 'dq.wa': 'تذكير واتساب', 'dq.arch': 'أرشفة', 'dq.unarch': 'إلغاء الأرشفة', 'dq.del': 'حذف الحجز', 'dq.delQ': 'حذف هذا الحجز نهائياً؟', 'dq.book': 'حجز موعد طبيب', 'dq.doctor': 'الطبيب', 'dq.date': 'التاريخ', 'dq.saved': 'تم الحجز — رقم {n}', 'dq.savedOff': 'تم الحجز — رقم {n} (تنبيه: يوم عطلة الطبيب)', 'dq.noPhone': 'لا يوجد رقم هاتف', 'dq.waText': 'مرحباً {name}، تذكير بموعدكم عند {doctor} بتاريخ {date}.\n{clinic}', 'dq.by': 'بواسطة', 'dq.slot': 'فارغ', 'dq.inSess': 'المراجع مسجّل — افتح ملفه لإضافة جلسة', 'dq.api': 'حجز جديد من الكول سنتر: {name} {by}', 'dq.missing': 'معلومات ناقصة (اضغط للإكمال)', 'dq.m.doctor': 'الطبيب', 'dq.m.age': 'العمر', 'dq.m.address': 'السكن', 'dq.m.phone': 'الهاتف', 'dq.noDoc': 'بدون طبيب', 'dq.edit': 'تعديل الحجز', 'dq.edit1': 'تعديل', 'dq.booked': 'محجوز', 'dq.therapyReq': 'طلب جلسة علاجية' },
+  { 'nav.doctors': 'Doctor appointments', 'dq.none': 'No doctors yet. Add them in Settings.', 'dq.toSettings': 'Open doctor settings', 'dq.add': 'New appointment', 'dq.arr': 'Arrived', 'dq.fin': 'Left', 'dq.wait': 'Waiting', 'dq.empty': 'No appointments for this day', 'dq.off': 'Doctor\'s day off', 'dq.archived': 'Show archived', 'dq.sess': 'Add therapy session', 'dq.wa': 'WhatsApp reminder', 'dq.arch': 'Archive', 'dq.unarch': 'Unarchive', 'dq.del': 'Delete appointment', 'dq.delQ': 'Delete this appointment permanently?', 'dq.book': 'Book doctor appointment', 'dq.doctor': 'Doctor', 'dq.date': 'Date', 'dq.saved': 'Booked — number {n}', 'dq.savedOff': 'Booked — number {n} (note: doctor\'s day off)', 'dq.noPhone': 'No phone number', 'dq.waText': 'Hello {name}, a reminder of your appointment with {doctor} on {date}.\n{clinic}', 'dq.by': 'by', 'dq.slot': 'Empty', 'dq.inSess': 'Patient exists — open the profile to add a session', 'dq.api': 'New call-centre booking: {name} {by}', 'dq.missing': 'Missing info (click to complete)', 'dq.m.doctor': 'doctor', 'dq.m.age': 'age', 'dq.m.address': 'address', 'dq.m.phone': 'phone', 'dq.noDoc': 'No doctor', 'dq.edit': 'Edit appointment', 'dq.edit1': 'Edit', 'dq.booked': 'Booked', 'dq.therapyReq': 'Therapy session request' });
+const st = CD.dq = CD.dq || { doctorId: null, date: null, ym: null, archived: false };
+const pad = (n) => String(n).padStart(2, '0');
+const fmtW = (s) => { s = Math.max(0, Math.floor(s)); const m = Math.floor(s / 60); return (m >= 60 ? Math.floor(m / 60) + ':' + pad(m % 60) : pad(m)) + ':' + pad(s % 60); };
+let tick = null;
+
+// ---- quick booking form (also used by the incoming-call card) ----
+CD.doctorApptForm = async (o = {}) => CD.try(async () => {
+  const docs = await CD.call('listDoctors'); if (!docs.length) { CD.toast(t('dq.none'), 'bad'); return; }
+  const e = o.edit || null; const name = h('input.in', { value: e ? e.patient_name : o.name || '', placeholder: t('name') }), phone = h('input.in', { value: e ? e.phone || '' : o.phone || '', inputmode: 'tel', dir: 'ltr', placeholder: t('phoneL') }), age = h('input.in', { type: 'number', min: 0, max: 120, placeholder: t('age'), value: e && e.age != null ? e.age : '' }), addr = h('input.in', { placeholder: t('address'), value: e ? e.address || '' : '' });
+  const sel = e ? e.doctor_id : o.doctorId || st.doctorId; const doc = h('select.in', [e && !e.doctor_id ? h('option', { value: '' }, '—') : null, ...docs.map((x) => h('option', { value: x.id, selected: x.id === sel }, x.name))]), date = h('input.in', { type: 'date', value: e ? e.date : o.date || st.date || CD.iso() });
+  const f = (l, el) => h('label', { style: { display: 'grid', gap: '4px' } }, h('small.dim', l), el);
+  const save = () => CD.try(async () => {
+    if (!name.value.trim()) throw new Error(t('req'));
+    const body = { doctorId: Number(doc.value) || 0, patientName: name.value.trim(), phone: CD.nd(phone.value.trim()), age: age.value, address: addr.value.trim(), date: date.value };
+    const r = e ? (await CD.call('updateDoctorAppt', { id: e.id, ...body }), { seq: e.seq }) : await CD.call('addDoctorAppt', body);
+    CD.toast(e ? t('saved') : t(r.dayOff ? 'dq.savedOff' : 'dq.saved', { n: r.seq })); d.close_(); st.doctorId = body.doctorId || st.doctorId; st.date = date.value; st.ym = date.value.slice(0, 7);
+    if (CD.route.name === 'doctors') CD.refresh(); o.onDone && o.onDone(r);
+  });
+  const d = CD.dialog({ title: t(e ? 'dq.edit' : 'dq.book'), cls: 'sm', body: h('div', { style: { display: 'grid', gap: '10px' } }, f(t('name'), name), f(t('phoneL'), phone), h('.grid.g2', f(t('age'), age), f(t('address'), addr)), h('.grid.g2', f(t('dq.doctor'), doc), f(t('dq.date'), date))), foot: () => [h('button.btn.pri', { onclick: save }, ic('plus', 's'), t('save'))] });
+  d.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') save(); }); setTimeout(() => (name.value ? phone : name).focus(), 60);
+});
+
+CD.addDict({ 'api.title': 'واجهة الكول سنتر (API)', 'api.help': 'تتيح لمنصة الكول سنتر قراءة الأطباء والحجوزات وإضافة حجوزات جديدة. كل مفتاح له صلاحيات (قراءة / إضافة / تعديل) ويظهر مرة واحدة فقط عند إنشائه.', 'api.enable': 'تفعيل الواجهة', 'api.port': 'المنفذ', 'api.lan': 'السماح من الشبكة (وليس هذا الجهاز فقط)', 'api.lanH': 'عند التفعيل يطلب ويندوز السماح في الجدار الناري. الاتصال HTTP بدون تشفير: للإنترنت استعمل نفقاً آمناً (Cloudflare Tunnel أو Tailscale) ولا تفتح المنفذ مباشرة.', 'api.save': 'حفظ وتطبيق', 'api.keys': 'المفاتيح', 'api.keyName': 'اسم المفتاح (مثلاً: الكول سنتر)', 'api.new': 'إنشاء مفتاح', 'api.s.read': 'قراءة', 'api.s.add': 'إضافة', 'api.s.edit': 'تعديل', 'api.once': 'انسخ المفتاح الآن — لن يظهر مرة أخرى:', 'api.copy': 'نسخ', 'api.noKeys': 'لا توجد مفاتيح', 'api.last': 'آخر استعمال', 'api.revoke': 'حذف المفتاح؟ ستتوقف أي منصة تستعمله.', 'api.on': 'يعمل على', 'api.off': 'متوقف', 'err.PORT_BUSY': 'المنفذ مستخدم من برنامج آخر', 'err.BAD_PORT': 'المنفذ يجب أن يكون بين 1024 و65535' },
+  { 'api.title': 'Call-centre API', 'api.help': 'Lets the call-centre platform read doctors and appointments and add new ones. Each key has scopes (read / add / edit) and is shown only once, when created.', 'api.enable': 'Enable the API', 'api.port': 'Port', 'api.lan': 'Allow from the network (not just this PC)', 'api.lanH': 'Windows will ask to allow it through the firewall. The connection is plain HTTP: for the internet use a secure tunnel (Cloudflare Tunnel or Tailscale), do not expose the port directly.', 'api.save': 'Save & apply', 'api.keys': 'Keys', 'api.keyName': 'Key name (e.g. Call centre)', 'api.new': 'Create key', 'api.s.read': 'Read', 'api.s.add': 'Add', 'api.s.edit': 'Edit', 'api.once': 'Copy the key now — it will not be shown again:', 'api.copy': 'Copy', 'api.noKeys': 'No keys yet', 'api.last': 'Last used', 'api.revoke': 'Delete this key? Anything using it will stop working.', 'api.on': 'Listening on', 'api.off': 'Stopped', 'err.PORT_BUSY': 'That port is used by another program', 'err.BAD_PORT': 'Port must be between 1024 and 65535' });
+CD.callApiForm = () => {
+  const box = h('.card.inset', { style: { padding: '12px', display: 'grid', gap: '10px' } }); const en = h('input.switch', { type: 'checkbox' }), port = h('input.in', { type: 'number', min: 1024, max: 65535, dir: 'ltr', style: { width: '120px' } }), lan = h('input', { type: 'checkbox' }), info = h('small.dim', { style: { direction: 'ltr', userSelect: 'text' } }), list = h('div', { style: { display: 'grid', gap: '6px' } });
+  const nm = h('input.in', { placeholder: t('api.keyName') }), sc = ['read', 'add', 'edit'].map((k) => [k, h('input', { type: 'checkbox', checked: k !== 'edit' })]);
+  const draw = (s) => { en.checked = !!s.enabled; port.value = s.port; lan.checked = !!s.lan; info.textContent = s.running ? `${t('api.on')}: ${s.urls.join('  ')}` : t('api.off');
+    CD.mount(list, s.keys.length ? s.keys.map((k) => h('.row', h('b', k.name), k.scopes.map((x) => h('span.pill', t('api.s.' + x))), h('.sp'), h('small.dim', k.last ? `${t('api.last')}: ${new Date(k.last).toLocaleString()}` : ''), h('button.btn.ico.sm.flat.bad', { onclick: () => CD.try(async () => { if (await CD.confirm(t('api.revoke'), { danger: true })) draw(await CD.sys('apiKeyDelete', { id: k.id })); }), html: ic('trash', 's') }))) : [h('small.dim', t('api.noKeys'))]); };
+  const apply = () => CD.try(async () => { draw(await CD.sys('apiSet', { enabled: en.checked, port: port.value, lan: lan.checked })); CD.toast(t('saved')); }).catch(() => {});
+  const create = () => CD.try(async () => { const r = await CD.sys('apiKeyCreate', { name: nm.value, scopes: sc.filter(([, c]) => c.checked).map(([k]) => k) }); nm.value = ''; draw(r);
+    const key = h('input.in', { value: r.key, readOnly: true, dir: 'ltr', style: { fontFamily: 'monospace' } }); const d = CD.dialog({ title: t('api.title'), cls: 'sm', body: h('div', { style: { display: 'grid', gap: '10px' } }, h('span', t('api.once')), key), foot: () => [h('button.btn.pri', { onclick: () => { key.select(); navigator.clipboard && navigator.clipboard.writeText(r.key).catch(() => {}); CD.toast(t('saved')); } }, t('api.copy')), h('button.btn', { onclick: () => d.close_() }, t('cl.close'))] }); key.select(); });
+  CD.mount(box, [h('.row', ic('link', 's'), h('b', t('api.title')), CD.help(t('api.help'))), h('label.chk.row', en, t('api.enable')), h('.row.wrap', h('label', { style: { display: 'grid', gap: '4px' } }, h('small.dim', t('api.port')), port), h('label.chk.row', lan, t('api.lan'), CD.help(t('api.lanH')))), info, h('.row', h('button.btn.pri', { onclick: apply }, ic('save', 's'), t('api.save'))),
+    h('b', t('api.keys')), list, h('.row.wrap', nm, ...sc.map(([k, c]) => h('label.chk.row', c, t('api.s.' + k))), h('button.btn', { onclick: create }, ic('plus', 's'), t('api.new')))]);
+  CD.sys('apiStatus').then(draw).catch(() => {}); return box;
+};
+CD.views.doctors = async (root) => {
+  clearInterval(tick);
+  const docs = await CD.call('listDoctors');
+  if (!docs.length) return CD.mount(root, [h('.hd', h('h1.h1', t('nav.doctors'))), h('.card', { style: { display: 'grid', gap: '10px' } }, h('span', t('dq.none')), CD.perms.includes('manage_settings') ? h('button.btn.pri', { onclick: () => CD.go('settings', 'doctors') }, t('dq.toSettings')) : null)]);
+  const pend = await CD.call('listDoctorAppts', { doctorId: 0, from: '2000-01-01', to: '2999-12-31' }); const all = pend.length ? [{ id: 0, name: t('dq.noDoc'), days_off: [], n: pend.length }, ...docs] : docs;
+  if (!all.some((d) => d.id === st.doctorId)) st.doctorId = all[0].id; st.date = st.date || CD.iso(); st.ym = st.ym || st.date.slice(0, 7);
+  const doc = () => all.find((d) => d.id === st.doctorId); const canEdit = CD.perms.includes('edit_patient'), canMark = CD.perms.includes('mark_attendance');
+  const tabs = h('.row.wrap'), cal = h('.card'), queue = h('.card', { style: { minWidth: 0 } });
+  const rerender = () => { drawTabs(); drawCal(); drawQueue(); };
+  const drawTabs = () => CD.mount(tabs, all.map((d) => h('button.btn', { class: d.id === st.doctorId ? 'pri' : '', onclick: () => { st.doctorId = d.id; rerender(); } }, ic(d.id ? 'users' : 'warn', 's'), d.name, d.n ? h('small.chip.bad', d.n) : null)));
+
+  async function drawCal() {
+    const [y, m] = st.ym.split('-').map(Number), first = new Date(y, m - 1, 1), n = new Date(y, m, 0).getDate();
+    const rows = await CD.call('listDoctorAppts', { doctorId: st.doctorId, from: `${st.ym}-01`, to: `${st.ym}-${pad(n)}` }); const cnt = {}; for (const r of rows) cnt[r.date] = (cnt[r.date] || 0) + 1;
+    const shift = (k) => { const d = new Date(y, m - 1 + k, 1); st.ym = d.getFullYear() + '-' + pad(d.getMonth() + 1); drawCal(); };
+    const cells = [...[0, 1, 2, 3, 4, 5, 6].map((d) => h('.dn', t('days' + d))), ...Array(first.getDay()).fill(0).map(() => h('span')),
+      ...Array.from({ length: n }, (_, i) => { const iso = `${st.ym}-${pad(i + 1)}`, off = (doc().days_off || []).includes(new Date(y, m - 1, i + 1).getDay());
+        return h('button.dq-day', { class: [iso === st.date ? 'sel' : '', iso === CD.iso() ? 'today' : '', off ? 'off' : ''].join(' '), onclick: () => { st.date = iso; drawCal(); drawQueue(); } }, h('span', i + 1), cnt[iso] ? h('small.chip.bad', cnt[iso]) : null); })];
+    cal.style.setProperty('--r', Math.ceil((first.getDay() + n) / 7));
+    CD.mount(cal, [h('.row', h('button.btn.ico.sm', { onclick: () => shift(-1), html: ic(CD.lang === 'ar' ? 'right' : 'left', 's') }), h('b', { style: { flex: 1, textAlign: 'center' } }, new Date(y, m - 1, 1).toLocaleDateString(CD.lang === 'ar' ? 'ar-IQ-u-nu-latn' : 'en-GB', { month: 'long', year: 'numeric' })), h('button.btn.ico.sm', { onclick: () => shift(1), html: ic(CD.lang === 'ar' ? 'left' : 'right', 's') })), h('.dq-cal', cells), h('.dq-legend', [['bad', 'dq.booked'], ['warn', 'dq.arr'], ['ok', 'dq.fin']].map(([c, k]) => h('span', h('i', { class: c }), t(k))))]);
+  }
+
+  async function drawQueue() {
+    clearInterval(tick); const d = doc(), date = st.date;
+    const rows = await CD.call('listDoctorAppts', d.id ? { doctorId: d.id, date, includeArchived: st.archived } : { doctorId: 0, from: '2000-01-01', to: '2999-12-31', includeArchived: st.archived }); const blank = d.id ? Math.max(0, Number(CD.S.doctorQueue && CD.S.doctorQueue.blankSlots) || 0) : 0;
+    const used = new Set(rows.map((r) => r.seq)); const lines = [...Array.from({ length: blank }, (_, i) => i + 1).filter((s) => !used.has(s)).map((s) => ({ blank: true, seq: s })), ...rows].sort((a, b) => (a.date || '').localeCompare(b.date || '') || a.seq - b.seq);
+    const setS = (a, status) => CD.try(async () => { await CD.call('setDoctorApptStatus', { id: a.id, status }); drawQueue(); drawCal(); });
+    const act = (icon, tip, fn, cls = '') => h('button.btn.ico.sm.flat', { class: cls, 'data-tip': tip, onclick: fn, html: ic(icon, 's') });
+    const therapy = (a) => CD.try(async () => { const m = a.phone ? (await CD.call('callerLookup', { number: a.phone })).matches : []; if (m.length) { CD.toast(t('dq.inSess')); CD.openProfile(m[0].id); } else CD.quickPatient({ name: a.patient_name, phone: a.phone || '', date: CD.iso(), onDone: () => CD.go('today') }); });
+    const wa = (a) => CD.try(async () => { if (!a.phone) throw new Error(t('dq.noPhone')); await CD.sys('whatsapp', { phone: a.phone, text: t('dq.waText', { name: a.patient_name, doctor: d.name, date: CD.fmtD(a.date), clinic: (CD.S.clinic && CD.S.clinic.name) || '' }) }); });
+    const line = (a) => {
+      if (a.blank) return h('tr.dq-blank', h('td', a.seq), h('td', { colSpan: 6 }, h('small.dim', t('dq.slot'))));
+      const s = a.status, tone = s === 'finished' ? 'ok' : s === 'arrived' ? 'warn' : 'bad';
+      const arr = h('input', { type: 'checkbox', checked: s !== 'booked', disabled: s === 'finished' || !canMark }), fin = h('input', { type: 'checkbox', checked: s === 'finished', disabled: !canMark });
+      arr.onchange = () => setS(a, arr.checked ? 'arrived' : 'booked'); fin.onchange = () => setS(a, fin.checked ? 'finished' : 'arrived');
+      const wt = h('span.dq-wait', { class: tone, 'data-from': s === 'arrived' ? a.arrived_at : '' }, s === 'booked' ? '' : fmtW(a.wait_seconds));
+      return h('tr.dq-row', { class: tone + (a.archived ? ' arch' : '') }, h('td', h('b', a.seq)),
+        h('td', h('b.dq-name', a.patient_name), a.age ? h('small.dim', ' · ' + a.age) : null, a.missing.length ? h('button.dq-miss', { 'data-tip': `${t('dq.missing')}: ${a.missing.map((m) => t('dq.m.' + m)).join('، ')}`, onclick: () => CD.doctorApptForm({ edit: a }), html: ic('warn', 's') }) : null, a.kind === 'therapy' ? h('span.chip', { style: { marginInlineStart: '6px' } }, t('dq.therapyReq')) : null, d.id && !a.time ? null : h('div', h('small.dim', [d.id ? '' : CD.fmtD(a.date), a.time ? CD.fmtT(a.time) : ''].filter(Boolean).join(' · '))), a.added_by ? h('div', h('small.dim', `${t('dq.by')} ${a.added_by}`)) : null), h('td', { style: { direction: 'ltr', textAlign: 'start' } }, a.phone || ''),
+        h('td', arr), h('td', fin), h('td', wt),
+        h('td', h('.dq-act', canEdit ? act('pencil', t('dq.edit1'), () => CD.doctorApptForm({ edit: a })) : null, canEdit ? act('plus', t('dq.sess'), () => therapy(a)) : null, act('chat', t('dq.wa'), () => wa(a)), act('phone', t('call'), () => a.phone ? CD.callPhone(a.phone) : CD.toast(t('dq.noPhone'), 'bad')),
+          canEdit ? act('archive', t(a.archived ? 'dq.unarch' : 'dq.arch'), () => CD.try(async () => { await CD.call('archiveDoctorAppt', { id: a.id, archived: !a.archived }); drawQueue(); drawCal(); })) : null,
+          CD.perms.includes('delete_patient') ? act('trash', t('dq.del'), () => CD.try(async () => { if (await CD.confirm(t('dq.delQ'), { danger: true })) { await CD.call('deleteDoctorAppt', { id: a.id }); drawQueue(); drawCal(); } }), 'bad') : null)));
+    };
+    const off = (d.days_off || []).includes(new Date(date + 'T12:00:00').getDay()); const arch = h('input', { type: 'checkbox', checked: st.archived }); arch.onchange = () => { st.archived = arch.checked; drawQueue(); };
+    CD.mount(queue, [h('.row.wrap.dq-head', h('b', d.name), h('small.dim', [d.start && d.end ? `${CD.fmtT(d.start)}–${CD.fmtT(d.end)}` : '', d.est_min ? d.est_min + '′' : '', d.fee ? CD.money(d.fee) : ''].filter(Boolean).join(' · ')), off ? h('span.pill.warn', ic('warn', 's'), t('dq.off')) : null, h('.sp'), d.id ? h('b', CD.fmtD(date)) : null, h('label.chk.row', arch, t('dq.archived')), CD.perms.includes('add_patient') && d.id ? h('button.btn.pri.sm', { onclick: () => CD.doctorApptForm({ doctorId: d.id, date }) }, ic('plus', 's'), t('dq.add')) : null),
+      h('.dq-scroll', h('table.tbl.dq', h('thead', h('tr', ['#', t('name'), t('phoneL'), t('dq.arr'), t('dq.fin'), t('dq.wait'), ''].map((x) => h('th', x)))), h('tbody', lines.map(line))), rows.length ? null : h('p.dim', { style: { textAlign: 'center' } }, t('dq.empty')))]);
+    if (rows.some((r) => r.status === 'arrived')) tick = setInterval(() => { if (!queue.isConnected) return clearInterval(tick); const now = Date.now(); queue.querySelectorAll('.dq-wait[data-from]').forEach((e) => { if (e.dataset.from) e.textContent = fmtW((now - Number(e.dataset.from)) / 1000); }); }, 1000);
+  }
+  root.classList.add('dq'); CD.mount(root, [h('.hd', h('h1.h1', t('nav.doctors'))), tabs, h('.dq-wrap', queue, cal)]); rerender();
+};
+})();

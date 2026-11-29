@@ -2,8 +2,8 @@
 const fs = require('fs'); const os = require('os'); const path = require('path');
 const { createZip, readZip } = require('./zip');
 const SUFFIX = '-CDBK.zip'; // fixed identifier every CareDesk backup file must end with
-const TABLES = ['secretaries', 'session_types', 'devices', 'device_types', 'therapists', 'therapist_devices', 'patient_groups', 'tags', 'patients', 'patient_tags', 'bookings', 'notifications', 'audit_log', 'rating_links'];
-const KEEP_SETTINGS = new Set(['lic', 'schema_version', 'account']); // never exported/overwritten: licence & cloud identity stay with the machine
+const TABLES = ['secretaries', 'session_types', 'devices', 'device_types', 'therapists', 'therapist_devices', 'patient_groups', 'tags', 'patients', 'patient_tags', 'bookings', 'doctors', 'doctor_appointments', 'notifications', 'audit_log', 'rating_links'];
+const KEEP_SETTINGS = new Set(['lic', 'schema_version', 'account', 'apikeys']); // never exported/overwritten: licence & cloud identity stay with the machine
 const csv = (rows) => { if (!rows.length) return '﻿'; const cols = Object.keys(rows[0]); const q = (v) => { const s = v == null ? '' : String(v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }; return '﻿' + [cols.join(','), ...rows.map((r) => cols.map((c) => q(r[c])).join(','))].join('\r\n'); };
 const stamp = (d = new Date()) => d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '-' + String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0');
 

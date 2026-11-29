@@ -6,6 +6,7 @@
   "githubRepo": "hassanalbadran/caredesk",
   "oauth": {
     "googleClientId": "",
+    "googleClientSecret": "",
     "microsoftClientId": ""
   },
   "integrity": "warn"

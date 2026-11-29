@@ -100,6 +100,15 @@ function grant(accountId, plan, days, source, codeId, tier) {
   const acc = accountBy(accountId); if (acc && lic.tier === 'max') { if (Number(acc.seatsPc) < 2) upd('Accounts', acc._row, { seatsPc: 2 }); if (Number(acc.seatsAndroid) < 1) upd('Accounts', acc._row, { seatsAndroid: 1 }); }
   return lic;
 }
+function finishLogin_(acc, sub, r) {
+  const plat = r.platform === 'android' ? 'android' : 'pc';
+  if (acc.status === 'banned') return { ok: false, code: 'BANNED' };
+  if (!seatCheck(acc, r.fp, r.parts, plat)) return { ok: false, code: 'DEVICE_LIMIT' };
+  touchDevice(acc, r.fp, r.parts, r.deviceName, plat, sub ? 'sub' : 'owner'); upd('Accounts', acc._row, { lastLoginAt: Date.now() });
+  const lic = bestLicense(acc.id);
+  return { ok: true, serverTime: Date.now(), account: publicAcc(acc), sub: sub ? { id: sub.subId, role: sub.role, perms: J(sub.perms, []), tempPass: String(sub.tempPass) === 'true' } : null,
+    session: hmacTok({ a: acc.id, s: sub ? sub.subId : '' }, 90 * DAY), token: lic ? issueToken(acc, lic, r.fp) : null, hasLicense: !!lic };
+}
 function accountBy(id) { const k = String(id || '').trim().toLowerCase(); return all('Accounts').filter((a) => String(a.id) === id || String(a.username).toLowerCase() === k || String(a.email).toLowerCase() === k)[0] || null; }
 function seatCheck(acc, fp, parts, plat) {
   plat = plat === 'android' ? 'android' : 'pc';
@@ -173,13 +182,32 @@ const API = {
     const rec = sub || acc; const okPw = rec && hashPw(r.password || '', rec.salt) === rec.passHash;
     if (!okPw) { cache.put('f:' + key, String(fails + 1), 900); return { ok: false, code: 'BAD_LOGIN' }; }
     cache.remove('f:' + key);
-    if (acc.status === 'banned') return { ok: false, code: 'BANNED' };
-    const plat = r.platform === 'android' ? 'android' : 'pc';
-    if (!seatCheck(acc, r.fp, r.parts, plat)) return { ok: false, code: 'DEVICE_LIMIT' };
-    touchDevice(acc, r.fp, r.parts, r.deviceName, plat, sub ? 'sub' : 'owner'); upd('Accounts', acc._row, { lastLoginAt: Date.now() });
-    const lic = bestLicense(acc.id);
-    return { ok: true, serverTime: Date.now(), account: publicAcc(acc), sub: sub ? { id: sub.subId, role: sub.role, perms: J(sub.perms, []), tempPass: String(sub.tempPass) === 'true' } : null,
-      session: hmacTok({ a: acc.id, s: sub ? sub.subId : '' }, 90 * DAY), token: lic ? issueToken(acc, lic, r.fp) : null, hasLicense: !!lic };
+    return finishLogin_(acc, sub, r);
+  },
+  // Sign in with Google / Microsoft. The desktop app does the browser sign-in (PKCE) and sends ONLY the access token; we ask the provider who it belongs to
+  // and, for Google, that it was issued to OUR client id. Needs Script Properties OAUTH_GOOGLE_CLIENT_ID / OAUTH_MS_CLIENT_ID (see docs).
+  oauthLogin(r) {
+    const bad = { ok: false, code: 'BAD_TOKEN' }; const tok = String(r.accessToken || ''); if (tok.length < 20 || tok.length > 4096) return bad;
+    const get = (url, auth) => { const x = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: auth ? { Authorization: 'Bearer ' + tok } : {} }); return x.getResponseCode() === 200 ? JSON.parse(x.getContentText()) : null; };
+    let email = '', verified = false;
+    try {
+      if (r.provider === 'google') {
+        const cid = P('OAUTH_GOOGLE_CLIENT_ID'); const ti = get('https://oauth2.googleapis.com/tokeninfo?access_token=' + encodeURIComponent(tok)); if (!cid || !ti || ti.aud !== cid) return bad;
+        const ui = get('https://www.googleapis.com/oauth2/v3/userinfo', true); if (!ui) return bad; email = String(ui.email || '').toLowerCase(); verified = ui.email_verified === true || ui.email_verified === 'true';
+      } else if (r.provider === 'microsoft') {
+        const cid = P('OAUTH_MS_CLIENT_ID'); const parts = tok.split('.'); if (cid && parts.length === 3) { try { const pl = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[1])).getDataAsString()); if (pl.appid && pl.appid !== cid) return bad; } catch (e) { /* opaque token */ } }
+        const me = get('https://graph.microsoft.com/v1.0/me', true); if (!me) return bad; email = String(me.mail || me.userPrincipalName || '').toLowerCase(); verified = !!email;
+      } else return { ok: false, code: 'BAD_PROVIDER' };
+    } catch (e) { return bad; }
+    if (!verified || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || /@hasn\.mr$/.test(email)) return bad;
+    let acc = accountBy(email);
+    if (!acc) { // first time: create the account (the provider already proved the e-mail)
+      const names = all('Accounts').map((a) => String(a.username).toLowerCase()); let base = email.split('@')[0].replace(/[^A-Za-z0-9_.]/g, '').slice(0, 18) || 'user'; if (base.length < 3) base += 'usr'; let u = base, n = 1; while (names.indexOf(u.toLowerCase()) >= 0) u = base + (n++);
+      const salt = Utilities.getUuid(); add('Accounts', { id: uid(), username: u, email: email, phone: '', passHash: hashPw(Utilities.getUuid() + Utilities.getUuid(), salt), salt: salt, promo: false, status: 'active', emailVerified: true, seatsPc: 1, seatsAndroid: 1, createdAt: Date.now(), lang: r.lang || 'ar', tempPass: false });
+      acc = accountBy(email); log('app', 'register-oauth', u);
+    } else if (!acc.emailVerified || String(acc.emailVerified) === 'false') upd('Accounts', acc._row, { emailVerified: true, status: acc.status === 'pending_email' ? 'active' : acc.status });
+    acc = accountBy(email); if (acc.status === 'banned') return { ok: false, code: 'BANNED' };
+    return finishLogin_(acc, null, r);
   },
   trialStart(r) {
     const s = readTok(r.session); const acc = s && accountBy(s.a); if (!acc) return { ok: false, code: 'AUTH' };

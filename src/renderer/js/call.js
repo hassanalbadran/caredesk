@@ -2,12 +2,12 @@
 /* MicroSIP softphone link: click-to-call buttons, incoming-call popup, Settings form. */
 (() => {
 const { h, t, ic, $ } = CD;
-CD.addDict({ call: 'اتصال', 'cl.title': 'مكالمة واردة', 'cl.unknown': 'رقم غير مسجّل', 'cl.today': 'جلسات اليوم', 'cl.next': 'الجلسة القادمة', 'cl.none': 'لا جلسات اليوم', 'cl.open': 'فتح الملف', 'cl.add': 'إضافة مراجع جديد', 'cl.close': 'إغلاق',
+CD.addDict({ call: 'اتصال', 'cl.title': 'مكالمة واردة', 'cl.unknown': 'رقم غير مسجّل', 'cl.today': 'جلسات اليوم', 'cl.next': 'الجلسة القادمة', 'cl.none': 'لا جلسات اليوم', 'cl.open': 'فتح الملف', 'cl.add': 'إضافة مراجع جديد', 'cl.doc': 'حجز موعد طبيب', 'cl.close': 'إغلاق',
     'cl.noms': 'MicroSIP غير مضبوط. حدّد مكان microsip.exe من الإعدادات ← الربط والتكامل.', 'cl.badnum': 'رقم الهاتف غير صالح', 'cl.fail': 'تعذّر تشغيل MicroSIP', 'cl.dialing': 'جارٍ الاتصال…',
     'ms.title': 'سنترال / MicroSIP', 'ms.help': 'اتصال بنقرة واحدة من ملف المراجع وقائمة اليوم، وظهور بطاقة المراجع تلقائياً عند ورود مكالمة. يعمل داخل الجهاز فقط (127.0.0.1) ولا يرسل أي شيء للإنترنت.', 'ms.enable': 'تفعيل الربط مع MicroSIP', 'ms.path': 'مسار microsip.exe', 'ms.pick': 'استعراض…', 'ms.found': 'تم العثور عليه', 'ms.missing': 'لم يُعثر على MicroSIP — حدّد المسار يدوياً',
     'ms.port': 'منفذ الاستقبال المحلي', 'ms.prefix': 'بادئة الخط الخارجي (اختياري)', 'ms.save': 'حفظ وتطبيق', 'ms.hook': 'تثبيت أمر المكالمات الواردة في MicroSIP', 'ms.hookDone': 'تمت الكتابة في MicroSIP.ini. أغلق MicroSIP تماماً (من أيقونة الساعة) ثم افتحه من جديد ليقرأ الإعداد.', 'ms.hookWarn': 'أغلق MicroSIP أولاً لأنه يعيد كتابة ملف الإعدادات عند الإغلاق.',
     'ms.test': 'تجربة مكالمة واردة', 'ms.running': 'الاستقبال يعمل على المنفذ', 'ms.stopped': 'الاستقبال متوقف', 'ms.busy': 'المنفذ مستخدم من برنامج آخر، اختر منفذاً غير ذلك', 'ms.badport': 'المنفذ يجب أن يكون بين 1024 و65535', 'ms.badpath': 'الملف المختار ليس microsip.exe', 'ms.ini': 'ملف الإعدادات', 'ms.hookLine': 'السطر المطلوب يدوياً' },
-  { call: 'Call', 'cl.title': 'Incoming call', 'cl.unknown': 'Unknown number', 'cl.today': 'Today\'s sessions', 'cl.next': 'Next session', 'cl.none': 'No sessions today', 'cl.open': 'Open profile', 'cl.add': 'Add new patient', 'cl.close': 'Close',
+  { call: 'Call', 'cl.title': 'Incoming call', 'cl.unknown': 'Unknown number', 'cl.today': 'Today\'s sessions', 'cl.next': 'Next session', 'cl.none': 'No sessions today', 'cl.open': 'Open profile', 'cl.add': 'Add new patient', 'cl.doc': 'Book doctor appointment', 'cl.close': 'Close',
     'cl.noms': 'MicroSIP is not set up. Choose microsip.exe in Settings → Integrations.', 'cl.badnum': 'Invalid phone number', 'cl.fail': 'Could not start MicroSIP', 'cl.dialing': 'Dialling…',
     'ms.title': 'PBX / MicroSIP', 'ms.help': 'One-click calling from the patient profile and today\'s list, and the patient card pops up automatically when a call comes in. Works on this PC only (127.0.0.1); nothing is sent to the internet.', 'ms.enable': 'Enable MicroSIP link', 'ms.path': 'microsip.exe path', 'ms.pick': 'Browse…', 'ms.found': 'Found', 'ms.missing': 'MicroSIP not found — choose the path manually',
     'ms.port': 'Local listening port', 'ms.prefix': 'Outside-line prefix (optional)', 'ms.save': 'Save & apply', 'ms.hook': 'Install incoming-call hook in MicroSIP', 'ms.hookDone': 'Written to MicroSIP.ini. Fully exit MicroSIP (tray icon → Exit) and start it again so it reads the setting.', 'ms.hookWarn': 'Close MicroSIP first: it rewrites its settings file when it exits.',
@@ -28,11 +28,12 @@ CD.incomingCall = (r) => {
   let box = $('#callpop'); if (!box) { box = h('div#callpop', { popover: 'manual' }); document.body.append(box); }
   const close = () => { clearTimeout(popTimer); try { box.hidePopover(); } catch { /* ok */ } };
   const when = (b) => `${b.time || ''} · ${b.type_name || ''}${b.device_name ? ' · ' + b.device_name : ''}`;
+  const docBtn = (name) => (CD.perms.includes('add_patient') ? h('button.btn.sm', { onclick: () => { close(); CD.doctorApptForm({ name, phone: r.number }); } }, ic('plus', 's'), t('cl.doc')) : null);
   const body = !r.matches.length
-    ? [h('b.cp-name', t('cl.unknown')), h('.row', h('button.btn.pri.sm', { onclick: () => { close(); CD.quickPatient({ phone: r.number }); } }, ic('plus', 's'), t('cl.add')))]
+    ? [h('b.cp-name', t('cl.unknown')), h('.row', h('button.btn.pri.sm', { onclick: () => { close(); CD.quickPatient({ phone: r.number }); } }, ic('plus', 's'), t('cl.add')), docBtn(''))]
     : r.matches.map((m) => h('div.cp-pt', h('b.cp-name', m.name), m.today.length ? h('div.cp-list', h('small.dim', t('cl.today')), ...m.today.map((b) => h('div', when(b)))) : h('small.dim', t('cl.none')),
         m.next.length ? h('small.dim', `${t('cl.next')}: ${m.next[0].date} ${when(m.next[0])}`) : null,
-        h('.row', h('button.btn.pri.sm', { onclick: () => { close(); CD.openProfile(m.id); } }, ic('eye', 's'), t('cl.open')))));
+        h('.row', h('button.btn.pri.sm', { onclick: () => { close(); CD.openProfile(m.id); } }, ic('eye', 's'), t('cl.open')), docBtn(m.name))));
   CD.mount(box, [h('.cp-head', ic('phone', 's'), h('b', t('cl.title')), h('span.cp-num', { style: { direction: 'ltr' } }, r.number), h('.sp'), h('button.btn.ico.sm', { 'data-tip': t('cl.close'), onclick: close, html: ic('x', 's') })), ...body]);
   try { if (box.matches(':popover-open')) box.hidePopover(); box.showPopover(); } catch { /* ok */ }
   clearTimeout(popTimer); popTimer = setTimeout(close, 60000); try { CD.beep && CD.beep('ok'); } catch { /* ok */ }

@@ -75,6 +75,12 @@ function onIncomingCall(number) {
   try { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); if (!win.isVisible()) win.showInactive(); win.flashFrame(true); } } catch { /* ignore */ }
   emit('call:incoming', r);
 }
+// ---- call-centre API (Settings > Doctors > Call-centre API) ----
+const apiCfg = () => ({ enabled: false, port: 3850, lan: false, ...((db && db.settings().callApi) || {}) });
+const apiKeys = () => (db ? db.getSetting('apikeys', []) : []);
+let apiInst = null; const callApi = () => apiInst || (apiInst = require('./callapi').create({ svc: () => svc, keys: apiKeys, touch: (id) => { const k = apiKeys(); const x = k.find((y) => y.id === id); if (x && Date.now() - (x.last || 0) > 60000) { x.last = Date.now(); db.setSetting('apikeys', k); } }, onChange: (e) => emit('dq:changed', e) }));
+const apiStart = async () => { const c = apiCfg(); if (!c.enabled) { await callApi().stop(); return callApi().status(); } await callApi().stop(); return callApi().start(c); };
+const needAdmin = () => { if (!actor || !svc._perms(actor).includes('manage_settings')) { const e = new Error('FORBIDDEN'); e.code = 'FORBIDDEN'; throw e; } };
 const msStart = async () => { const c = msCfg(); if (!c.enabled) { await microsip().stop(); return microsip().status(); } return microsip().start(c.port); };
 const msExe = () => require('./microsip').findExe(msCfg().path);
 const cache = { account: null };
@@ -155,13 +161,13 @@ ipcMain.handle('cd:call', wrap((method, args) => {
 }));
 
 // ---- cloud (accounts, licence) -----------------------------------------------------------
-const CLOUD_SLOW = new Set(['register', 'verifyEmail', 'resendCode', 'forgot', 'resetPassword', 'login']);
+const CLOUD_SLOW = new Set(['oauthLogin', 'register', 'verifyEmail', 'resendCode', 'forgot', 'resetPassword', 'login']);
 const CLOUD_PLAIN = new Set(['register', 'verifyEmail', 'resendCode', 'forgot', 'resetPassword', 'latest', 'ping']);
 ipcMain.handle('cd:cloud', wrap(async (action, args = {}) => {
   const body = { action, ...args, lang: db.settings().lang };
   if (!CLOUD_PLAIN.has(action)) { Object.assign(body, await devInfo()); if (cache.account && cache.account.session && !body.session) body.session = cache.account.session; }
   const res = await cloud.post(GAS(), body, CLOUD_SLOW.has(action) ? 60000 : 20000); // Apps Script cold starts / sending the e-mail can take 10-30 s
-  if (res.ok && action === 'login') {
+  if (res.ok && (action === 'login' || action === 'oauthLogin')) {
     cache.account = { ...res.account, session: res.session, sub: res.sub }; db.setSetting('account', cache.account);
     if (res.token && PAID) lic.applyServer(res);
     const name = res.sub ? res.sub.id.split('@')[0] : res.account.username; const role = res.sub && res.sub.role === 'secretary' ? 'secretary' : 'admin'; actor = localActor(name, role, res.sub ? res.sub.perms : []);
@@ -182,6 +188,14 @@ const SYS = {
   customFonts: () => { const out = []; try { for (const f of fs.readdirSync(fontsDir()).filter((x) => FONT_EXT.test(x)).slice(0, 12)) { const fp = path.join(fontsDir(), f); if (fs.statSync(fp).size > 6 * 1024 * 1024) continue; const ext = f.split('.').pop().toLowerCase(); const mime = ext === 'woff2' ? 'font/woff2' : ext === 'woff' ? 'font/woff' : ext === 'otf' ? 'font/otf' : 'font/ttf'; out.push({ family: f.replace(FONT_EXT, '').replace(/[_-]+/g, ' ').trim(), url: `data:${mime};base64,` + fs.readFileSync(fp).toString('base64') }); } } catch { /* ignore */ } return out; },
   openFontsDir: () => { shell.openPath(fontsDir()); return true; },
   zoom: ({ f }) => { const z = Math.max(0.5, Math.min(2, Number(f) || 1)); if (win && !win.isDestroyed()) win.webContents.setZoomFactor(z); return z; },
+  oauthAvailable: () => { const o = cfg.oauth || {}; return { google: !!o.googleClientId, microsoft: !!o.microsoftClientId }; },
+  oauthToken: ({ provider }) => { const o = cfg.oauth || {}; return require('./oauth').getAccessToken({ provider, clientId: provider === 'google' ? o.googleClientId : o.microsoftClientId, clientSecret: provider === 'google' ? (o.googleClientSecret || '') : '', openExternal: (u) => shell.openExternal(u) }); },
+  apiStatus: () => { needAdmin(); return { ...callApi().status(), ...apiCfg(), keys: apiKeys().map((k) => ({ id: k.id, name: k.name, scopes: k.scopes, created: k.created, last: k.last || null })) }; },
+  apiSet: async ({ enabled, port, lan }) => { needAdmin(); const p = Number(port) || 3850; if (p < 1024 || p > 65535) throw Object.assign(new Error('BAD_PORT'), { code: 'BAD_PORT' }); const next = { enabled: !!enabled, port: p, lan: !!lan }; db.setSetting('s.callApi', next);
+    try { await apiStart(); } catch (e) { db.setSetting('s.callApi', { ...next, enabled: false }); throw e; } return SYS.apiStatus(); },
+  apiKeyCreate: ({ name, scopes }) => { needAdmin(); const a = require('./callapi'); const sc = (scopes || []).filter((x) => a.SCOPES.includes(x)); const nm = String(name || '').trim().slice(0, 40); if (!nm || !sc.length) throw new Error('name and scopes required');
+    const key = a.newKey(); const list = apiKeys(); list.push({ id: require('crypto').randomBytes(4).toString('hex'), name: nm, scopes: sc, hash: a.hashKey(key), created: Date.now() }); db.setSetting('apikeys', list); return { key, ...SYS.apiStatus() }; }, // the key is shown once, only its hash is stored
+  apiKeyDelete: ({ id }) => { needAdmin(); db.setSetting('apikeys', apiKeys().filter((k) => k.id !== id)); return SYS.apiStatus(); },
   msStatus: () => { const c = msCfg(); const exe = msExe(); return { ...microsip().status(), enabled: c.enabled, path: c.path, found: exe, port: c.port, prefix: c.prefix, ini: exe ? require('./microsip').iniPathFor(exe) : '' }; },
   msSet: async ({ enabled, path: p, port, prefix }) => { const old = msCfg(); const next = { enabled: !!enabled, path: String(p || '').slice(0, 400), port: Number(port) || 3848, prefix: String(prefix || '').replace(/\D/g, '').slice(0, 4) };
     if (next.path && !require('./microsip').isMicroSip(next.path)) throw Object.assign(new Error('BAD_PATH'), { code: 'BAD_PATH' }); db.setSetting('s.microsip', next);
@@ -306,6 +320,7 @@ function verifyIntegrity() {
 }
 app.on('second-instance', () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); if (!win.isVisible()) win.show(); win.focus(); } }); // a copy hidden in the tray must come back when the user starts the app again
 app.whenReady().then(() => {
+  setTimeout(() => { apiStart().catch(() => {}); }, 4000);
   setTimeout(() => { msStart().catch(() => {}); }, 3500); // softphone bridge (only listens when enabled in Settings)
   setTimeout(() => { try { const pl = db.settings().phoneLink; if (pl && pl.enabled) phone().start(pl.port).catch(() => {}); } catch { /* ignore */ } }, 3000);
   Menu.setApplicationMenu(null);

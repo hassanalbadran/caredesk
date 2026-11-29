@@ -91,7 +91,7 @@ CD.addDict({ 'fl.newPat': 'مراجع جديد', 'fl.newPatTitle': 'مراجع �
   { 'fl.newPat': 'New patient', 'fl.newPatTitle': 'New patient', 'fl.saveAdd': 'Save and add the session here', 'fl.saveOnly': 'Save patient only', 'fl.fullForm': 'Full form…', 'fl.newPatDone': 'Patient and session added', 'fl.newPatSaved': 'Patient added', 'fl.when': 'When' });
 CD.quickPatient = async (o = {}) => {
   const cat = CD.catalogCache || (CD.catalogCache = await CD.call('getCatalog').catch(() => null)); const types = ((cat && cat.types) || []).filter((x) => x.active !== 0); const devs = ((cat && cat.devices) || []).filter((d) => d.active !== 0);
-  const name = h('input.in', { placeholder: t('name') }), phone = h('input.in', { placeholder: t('phoneL'), inputmode: 'tel', value: o.phone || '' }), age = h('input.in', { type: 'number', placeholder: t('age') }), gender = h('select.in', h('option', { value: 'M' }, t('male')), h('option', { value: 'F' }, t('female')));
+  const name = h('input.in', { placeholder: t('name'), value: o.name || '' }), phone = h('input.in', { placeholder: t('phoneL'), inputmode: 'tel', value: o.phone || '' }), age = h('input.in', { type: 'number', placeholder: t('age') }), gender = h('select.in', h('option', { value: 'M' }, t('male')), h('option', { value: 'F' }, t('female')));
   const hour0 = o.hour != null ? o.hour : (() => { const hr = CD.S.hours && CD.S.hours[new Date((o.date || CD.iso()) + 'T12:00:00').getDay()]; return hr && hr.on ? parseInt(hr.open, 10) : 9; })();
   const when = h('input.in', { type: 'time', value: String(hour0).padStart(2, '0') + ':00' });
   const typeSel = h('select.in', types.map((x) => h('option', { value: x.id, selected: x.id === o.typeId }, x.name))), devSel = h('select.in');

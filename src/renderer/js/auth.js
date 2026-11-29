@@ -8,7 +8,7 @@ CD.addDict({
   promo: 'أوافق على استلام العروض والتحديثات الإعلانية', terms: 'أوافق على الشروط والأحكام وسياسة الخصوصية', 'google': 'المتابعة عبر Google', 'microsoft': 'المتابعة عبر Microsoft', or: 'أو',
   verify: 'تأكيد البريد', verify_sub: 'أدخل الرمز المكوّن من ٦ أرقام المرسل إلى بريدك (صالح ٥ دقائق، ويظهر في عنوان الرسالة).', code: 'الرمز', resend: 'إعادة الإرسال', later: 'لاحقاً', confirm_email: 'يرجى تأكيد بريدك الإلكتروني.',
   next: 'متابعة', back: 'رجوع', ok: 'موافق', cancel: 'إلغاء', confirm: 'تأكيد', save: 'حفظ', close: 'إغلاق', loading: 'جارٍ التحميل…', delete: 'حذف', edit: 'تعديل', add: 'إضافة', yes: 'نعم', no: 'لا', all: 'الكل',
-  'oauth.soon': 'هذا الخيار يتطلب إعداد مفتاح OAuth من المطوّر.', 'lock.title': 'انتهت صلاحية الترخيص', 'lock.sub': 'اختر خطة للمتابعة أو أدخل رمز التفعيل.', 'lock.locked': 'تم قفل التطبيق على هذا الجهاز.',
+  'oauth.soon': 'هذا الخيار يتطلب إعداد مفتاح OAuth من المطوّر.', 'oauth.browser': 'يُفتح المتصفح لتسجيل الدخول…', 'err.BAD_TOKEN': 'تعذّر التحقق من حساب المزوّد', 'err.OAUTH_DENIED': 'أُلغي تسجيل الدخول', 'err.OAUTH_TIMEOUT': 'انتهت مهلة تسجيل الدخول', 'err.OAUTH_FAILED': 'فشل تسجيل الدخول عبر المتصفح', 'err.NO_CLIENT': 'غير مُعدّ', 'lock.title': 'انتهت صلاحية الترخيص', 'lock.sub': 'اختر خطة للمتابعة أو أدخل رمز التفعيل.', 'lock.locked': 'تم قفل التطبيق على هذا الجهاز.',
   buy: 'شراء / تجديد', activate: 'تفعيل', actcode: 'رمز التفعيل', 'act.needLogin': 'سجّل الدخول أولاً لتفعيل الرمز.',
   'pick.title': 'من يستخدم التطبيق؟', pin: 'الرمز السري', enter: 'دخول', newpass: 'كلمة المرور الجديدة', oldpass: 'كلمة المرور الحالية', 'force.title': 'يجب تغيير كلمة المرور المؤقتة', recover: 'استعادة كلمة المرور', 'recover.sub': 'سنرسل رمزاً إلى بريدك.', send: 'إرسال',
   'err.BAD_LOGIN': 'بيانات الدخول غير صحيحة', 'err.LOCKED': 'محاولات كثيرة، حاول لاحقاً', 'err.BANNED': 'الحساب موقوف', 'err.DEVICE_LIMIT': 'تجاوزت عدد الأجهزة المسموح لهذا الحساب', 'err.BAD_USERNAME': 'اسم المستخدم: ٣–٢٤ حرفاً إنجليزياً/أرقام', 'err.BAD_EMAIL': 'بريد غير صالح', 'err.WEAK_PASSWORD': 'كلمة المرور ٨ أحرف على الأقل',
@@ -21,7 +21,7 @@ CD.addDict({
   promo: 'I agree to receive offers and promotional updates', terms: 'I agree to the Terms and Privacy Policy', google: 'Continue with Google', microsoft: 'Continue with Microsoft', or: 'or',
   verify: 'Confirm email', verify_sub: 'Enter the 6-digit code sent to your email (valid 5 minutes, shown in the subject line).', code: 'Code', resend: 'Resend', later: 'Later', confirm_email: 'Please confirm your email.',
   next: 'Continue', back: 'Back', ok: 'OK', cancel: 'Cancel', confirm: 'Confirm', save: 'Save', close: 'Close', loading: 'Loading…', delete: 'Delete', edit: 'Edit', add: 'Add', yes: 'Yes', no: 'No', all: 'All',
-  'oauth.soon': 'This option needs an OAuth client ID configured by the developer.', 'lock.title': 'Licence expired', 'lock.sub': 'Choose a plan to continue, or enter an activation code.', 'lock.locked': 'The app is locked on this device.',
+  'oauth.soon': 'This option needs an OAuth client ID configured by the developer.', 'oauth.browser': 'Opening the browser to sign in…', 'err.BAD_TOKEN': 'Could not verify the provider account', 'err.OAUTH_DENIED': 'Sign-in was cancelled', 'err.OAUTH_TIMEOUT': 'Sign-in timed out', 'err.OAUTH_FAILED': 'Browser sign-in failed', 'err.NO_CLIENT': 'Not configured', 'lock.title': 'Licence expired', 'lock.sub': 'Choose a plan to continue, or enter an activation code.', 'lock.locked': 'The app is locked on this device.',
   buy: 'Buy / renew', activate: 'Activate', actcode: 'Activation code', 'act.needLogin': 'Sign in first to redeem a code.',
   'pick.title': 'Who is using the app?', pin: 'PIN', enter: 'Enter', newpass: 'New password', oldpass: 'Current password', 'force.title': 'You must change the temporary password', recover: 'Reset password', 'recover.sub': 'We will email you a code.', send: 'Send',
   'err.BAD_LOGIN': 'Wrong credentials', 'err.LOCKED': 'Too many attempts, try later', 'err.BANNED': 'Account suspended', 'err.DEVICE_LIMIT': 'Device limit reached for this account', 'err.BAD_USERNAME': 'Username: 3–24 letters/digits', 'err.BAD_EMAIL': 'Invalid email', 'err.WEAK_PASSWORD': 'Password needs 8+ characters',
@@ -62,10 +62,22 @@ const plansRow = () => {
 const site = async () => { const i = await CD.sys('info'); return i.site; };
 const buyBtn = () => h('button.btn', { onclick: async () => CD.sys('open', await site()) }, ic('link', 's'), t('buy'));
 const footer = () => !CD.PAID ? h('div.dim', { style: { textAlign: 'center', fontSize: '12px' } }, t('cm.free')) : h('div.dim', { style: { textAlign: 'center', fontSize: '12px' } }, h('a.clk', { onclick: async () => CD.sys('open', await site()), style: { color: 'var(--acc)' } }, 'Elaph Adnan'));
-const oauthBtns = () => ['google', 'microsoft'].map((p) => h('button.btn', { onclick: () => CD.toast(t('oauth.soon')) }, t(p)));
+const oauthBtns = () => ['google', 'microsoft'].map((p) => h('button.btn', { onclick: () => Auth.oauth(p) }, t(p)));
+// sign in through the system browser; the main process returns an access token, the server asks the provider who it is
+Auth.oauth = (p) => CD.try(async () => {
+  const av = await CD.sys('oauthAvailable'); if (!av[p]) return CD.toast(t('oauth.soon'), 'bad');
+  CD.toast(t('oauth.browser'));
+  const tok = await CD.sys('oauthToken', { provider: p }); const r = await CD.cloud('oauthLogin', { provider: p, accessToken: tok });
+  if (!r.ok) throw Object.assign(new Error(r.code), { code: r.code }); Auth.fromApp = false; localStorage.setItem('cd.welcomed', '1'); CD.afterAuth();
+});
+// the Settings buttons used to call Auth.login() while the main window was showing, but the sign-in screens draw into the lock screen -> nothing happened
+Auth.fromApp = false;
+Auth.openFrom = (fn) => { CD.showScreen(); Auth.fromApp = true; fn(); };
+const goBack = () => { if (Auth.fromApp) { Auth.fromApp = false; CD.enterApp(); } else Auth.welcome(); };
 const shell = (...kids) => CD.mount(root(), h('.auth', h('.card', ...kids)));
 
 Auth.welcome = () => {
+  Auth.fromApp = false;
   if (!CD.PAID) return Auth.welcomeFree();
   shell(logo(), plansRow(),
     h('button.btn.pri', { onclick: () => { localStorage.setItem('cd.welcomed', '1'); CD.afterAuth(); } }, t('skip')),
@@ -84,7 +96,7 @@ Auth.login = () => {
   pw.addEventListener('keydown', (e) => e.key === 'Enter' && go());
   shell(logo(), h('h3', { style: { margin: 0 } }, t('login')), fld(t('idOrEmail'), id), fld(t('password'), pw), h('button.btn.pri', { onclick: go }, t('login')),
     h('.row', h('hr', { style: { flex: 1, border: 0, borderTop: '1px solid var(--line)' } }), h('span.dim', t('or')), h('hr', { style: { flex: 1, border: 0, borderTop: '1px solid var(--line)' } })), ...oauthBtns(),
-    h('.row', h('button.btn.flat.sm', { onclick: Auth.forgot }, t('forgot')), h('.sp'), h('button.btn.flat.sm', { onclick: Auth.register }, t('create'))), h('button.btn.flat.sm', { onclick: Auth.welcome }, t('back')), footer());
+    h('.row', h('button.btn.flat.sm', { onclick: Auth.forgot }, t('forgot')), h('.sp'), h('button.btn.flat.sm', { onclick: Auth.register }, t('create'))), h('button.btn.flat.sm', { onclick: goBack }, t('back')), footer());
 };
 Auth.register = () => {
   const f = { email: inp('email'), phone: inp('tel'), username: inp('text'), pw: inp('password'), pw2: inp('password') };
@@ -99,7 +111,7 @@ Auth.register = () => {
     Auth.verify(r.id, f.email.value.trim(), { id: f.username.value.trim(), pw: f.pw.value });
   });
   shell(logo(), h('h3', { style: { margin: 0 } }, t('create')), fld(t('email'), f.email), fld(t('phone'), f.phone), fld(t('username'), f.username), fld(t('password'), f.pw), fld(t('password2'), f.pw2),
-    h('label.chk.row', promo, t('promo')), h('label.chk.row', terms, h('span', t('terms'), ' ', h('a.clk', { style: { color: 'var(--acc)' }, onclick: (e) => { e.preventDefault(); CD.termsDialog(); } }, '(' + t('cm.read') + ')'))), h('button.btn.pri', { onclick: go }, t('create')), h('button.btn.flat.sm', { onclick: Auth.welcome }, t('back')), footer());
+    h('label.chk.row', promo, t('promo')), h('label.chk.row', terms, h('span', t('terms'), ' ', h('a.clk', { style: { color: 'var(--acc)' }, onclick: (e) => { e.preventDefault(); CD.termsDialog(); } }, '(' + t('cm.read') + ')'))), h('button.btn.pri', { onclick: go }, t('create')), h('button.btn.flat.sm', { onclick: goBack }, t('back')), footer());
 };
 Auth.verify = (id, email, creds) => {
   const code = inp('text', '______', { inputmode: 'numeric', maxlength: 6, style: 'text-align:center;font-size:24px;letter-spacing:8px' });
@@ -130,6 +142,7 @@ Auth.forceChange = (old) => {
 };
 // Shown whenever the licence is unusable (expired / locked / tamper). Works offline: self-locks, only redeem/buy remain.
 Auth.lock = (st) => {
+  Auth.fromApp = false;
   const code = inp('text', 'XXXX-XXXX-XXXX');
   shell(logo(), h('.lock', ic('lock'), h('h3', { style: { margin: 0 } }, t('lock.title')), h('p.dim', { style: { margin: 0 } }, st && st.reason ? t('lock.locked') + ' (' + st.reason + ')' : t('lock.sub'))), plansRow(), buyBtn(),
     fld(t('actcode'), code), h('button.btn.pri', { onclick: () => CD.try(async () => {
@@ -138,6 +151,7 @@ Auth.lock = (st) => {
     }) }, t('activate')), h('.row', h('button.btn.sm', { onclick: Auth.login }, t('login')), h('.sp'), h('button.btn.flat.sm', { onclick: () => CD.sys('heartbeat').then(CD.boot) }, ic('refresh', 's'), t('loading').replace('…', ''))), footer());
 };
 Auth.picker = (list, out) => {
+  Auth.fromApp = false;
   const sel = h('select.in', list.map((s) => h('option', { value: s.id }, s.name))), pin = inp('password', t('pin'));
   const go = () => CD.try(async () => { const r = await CD.call('loginSecretary', { id: Number(sel.value), code: pin.value }); if (!r.ok) throw Object.assign(new Error('BAD_LOGIN'), { code: 'BAD_LOGIN' }); CD.enterApp(); });
   pin.addEventListener('keydown', (e) => e.key === 'Enter' && go());

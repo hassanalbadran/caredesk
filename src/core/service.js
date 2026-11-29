@@ -12,7 +12,8 @@ const PERM_OF = { // method -> permission needed (others need no permission)
   deletePatient: 'delete_patient', setAttendance: 'mark_attendance', updateBooking: 'edit_patient', cancelBooking: 'cancel_session',
   saveSettings: 'manage_settings', saveLook: 'settings_look', importPatients: 'import_export', exportPatients: 'import_export', saveCatalog: 'manage_settings', deleteCatalog: 'manage_settings', saveSecretary: 'manage_staff',
   monthCalendar: 'view_calendar', dayStats: 'view_stats', absentees: 'view_stats', listAudit: 'view_audit',
-  compactionApply: 'edit_patient', homeMonth: 'view_calendar', managerStats: 'view_stats', typePage: 'view_calendar', deviceDay: 'view_calendar', dayLoad: 'view_calendar', dayLoads: 'view_calendar', moveBooking: 'reschedule', addBooking: 'edit_patient', retimePatient: 'edit_patient', markArrived: 'mark_attendance', startTimer: 'mark_attendance', restartTimer: 'mark_attendance', setTimerMinutes: 'mark_attendance', finishSession: 'mark_attendance', listTimers: 'view_today', setMaintenance: 'edit_patient', patientList: 'view_today', planFromExamples: 'add_patient', planFromClass: 'add_patient', planFromPattern: 'add_patient', rememberPattern: 'add_patient', patternList: 'add_patient', reminderList: 'use_tools', reminderUpcoming: 'use_tools', callScript: 'use_tools', createRatingLinks: 'use_tools', setWaStatus: 'use_tools'
+  compactionApply: 'edit_patient', homeMonth: 'view_calendar', managerStats: 'view_stats', typePage: 'view_calendar', deviceDay: 'view_calendar', dayLoad: 'view_calendar', dayLoads: 'view_calendar', moveBooking: 'reschedule', addBooking: 'edit_patient', retimePatient: 'edit_patient', markArrived: 'mark_attendance', startTimer: 'mark_attendance', restartTimer: 'mark_attendance', setTimerMinutes: 'mark_attendance', finishSession: 'mark_attendance', listTimers: 'view_today', setMaintenance: 'edit_patient', patientList: 'view_today', planFromExamples: 'add_patient', planFromClass: 'add_patient', planFromPattern: 'add_patient', rememberPattern: 'add_patient', patternList: 'add_patient', reminderList: 'use_tools', reminderUpcoming: 'use_tools', callScript: 'use_tools', createRatingLinks: 'use_tools', setWaStatus: 'use_tools',
+  addDoctorAppt: 'add_patient', updateDoctorAppt: 'edit_patient', setDoctorApptStatus: 'mark_attendance', archiveDoctorAppt: 'edit_patient', deleteDoctorAppt: 'delete_patient'
 };
 const MONEY = new Set(['price', 'income', 'loss', 'revenue', 'paid', 'fee']);
 function redactMoney(v) { // users without view_income never receive amounts
@@ -24,14 +25,16 @@ const CAT_DEFAULTS = {
   type: { duration_min: 30, per_day: 1, min_gap_min: 0 },
   group: { days: '[]', gap_days: 1, repeat_weeks: 1 },
   therapist: { days: '[0,1,2,3,4,6]' },
-  tag: { tone: 'neg', effect: '' }
+  tag: { tone: 'neg', effect: '' },
+  doctor: { days_off: '[5]' }
 };
 const CATALOG = {
   type: { table: 'session_types', cols: ['name', 'duration_min', 'price', 'per_day', 'min_gap_min', 'color', 'active'] },
   device: { table: 'devices', cols: ['name', 'avg_min', 'active'] },
   therapist: { table: 'therapists', cols: ['name', 'days', 'start', 'end', 'active'] },
   group: { table: 'patient_groups', cols: ['name', 'days', 'gap_days', 'per_day', 'repeat_weeks', 'color', 'active'] },
-  tag: { table: 'tags', cols: ['name', 'name_en', 'tone', 'effect', 'color'] }
+  tag: { table: 'tags', cols: ['name', 'name_en', 'tone', 'effect', 'color'] },
+  doctor: { table: 'doctors', cols: ['name', 'start', 'end', 'days_off', 'est_min', 'fee', 'active'] }
 };
 
 class Service {
@@ -82,13 +85,15 @@ class Service {
     const groups = d.all('SELECT * FROM patient_groups ORDER BY id').map((x) => ({ ...x, days: json(x.days, []).map(Number) }));
     const tags = d.all('SELECT * FROM tags ORDER BY id');
     const secretaries = d.all('SELECT id,name,role,perms,active FROM secretaries ORDER BY id').map((x) => ({ ...x, perms: json(x.perms, []) }));
-    return { types, devices, therapists, groups, tags, secretaries };
+    const doctors = d.all('SELECT * FROM doctors ORDER BY id').map((x) => ({ ...x, days_off: json(x.days_off, []).map(Number) }));
+    return { types, devices, therapists, groups, tags, secretaries, doctors };
   }
   saveCatalog({ kind, item }, actor) {
     const c = CATALOG[kind]; if (!c) throw new Error('bad kind');
     const it = { ...CAT_DEFAULTS[kind], ...Object.fromEntries(Object.entries(item).filter(([, v]) => v !== undefined && v !== null && v !== '')) };
-    if (Array.isArray(it.days)) it.days = JSON.stringify(it.days);
-    for (const k of ['price', 'avg_min', 'per_day', 'start', 'end', 'color', 'name_en', 'name']) if (item[k] === '' || item[k] === null) it[k] = null;
+    for (const k of ['days', 'days_off']) if (Array.isArray(it[k])) it[k] = JSON.stringify(it[k]);
+    if (kind === 'doctor' && !String(it.name || '').trim()) throw new Error('name required');
+    for (const k of ['price', 'avg_min', 'per_day', 'start', 'end', 'color', 'name_en', 'name', 'est_min', 'fee']) if (item[k] === '' || item[k] === null) it[k] = null;
     if (kind === 'group' && !item.per_day) it.per_day = null;
     if (it.active === undefined) it.active = 1; it.active = it.active ? 1 : 0;
     const cols = c.cols.filter((k) => k !== 'active' || kind !== 'tag');
@@ -110,6 +115,71 @@ class Service {
     this._log(actor, 'catalog.delete', kind, id);
     return true;
   }
+
+  // -- doctors & their appointment queue -----------------------------------------
+  // Doctors are created/edited/deleted through saveCatalog/deleteCatalog({kind:'doctor'}); this block is the appointment queue.
+  listDoctors({ all = false } = {}) {
+    return this.db.all(`SELECT * FROM doctors ${all ? '' : 'WHERE active=1'} ORDER BY id`).map((x) => ({ ...x, days_off: json(x.days_off, []).map(Number) }));
+  }
+  _dappt(r) { // adds the live waiting time: running while 'arrived', frozen once 'finished'
+    const wait = r.status === 'arrived' && r.arrived_at ? Math.max(0, Math.floor((this.now() - r.arrived_at) / 1000)) : r.wait_seconds;
+    return { ...r, wait_seconds: wait, missing: r.missing ? r.missing.split(',') : [] };
+  }
+  listDoctorAppts({ doctorId, date, from, to, includeArchived = false }) {
+    const w = ['doctor_id=?']; const p = [doctorId];
+    if (date) { w.push('date=?'); p.push(date); } else { if (from) { w.push('date>=?'); p.push(from); } if (to) { w.push('date<=?'); p.push(to); } }
+    if (!includeArchived) w.push('archived=0');
+    return this.db.all(`SELECT * FROM doctor_appointments WHERE ${w.join(' AND ')} ORDER BY date,seq`, ...p).map((r) => this._dappt(r));
+  }
+  // numbering starts after the configured blank rows (Settings > Doctors > blank queue slots)
+  _missing(doctorId, age, address, phone, kind = 'doctor') {
+    if (kind === 'therapy') return String(phone || '').trim() ? null : 'phone'; // a therapy request only needs name + phone; the secretary schedules it
+    // what the secretary still has to complete (shown as a warning icon in the queue)
+    return [!doctorId && 'doctor', (age === null || age === undefined || age === '') && 'age', !String(address || '').trim() && 'address', !String(phone || '').trim() && 'phone'].filter(Boolean).join(',') || null;
+  }
+  _nextSeq(doctorId, date) { const blank = Math.max(0, Number(this.db.settings().doctorQueue?.blankSlots) || 0); return Math.max(blank, this.db.get('SELECT COALESCE(MAX(seq),0) m FROM doctor_appointments WHERE doctor_id=? AND date=?', doctorId, date).m) + 1; }
+  // doctorId 0/empty = not chosen yet (flagged "doctor" in missing). Numbering starts after the configured blank rows.
+  addDoctorAppt({ doctorId = 0, patientName, phone = '', age = null, address = '', date = null, patientId = null, addedBy = null, kind = 'doctor', time = null }, actor) {
+    if (!['doctor', 'therapy'].includes(kind)) throw new Error('bad kind'); const did = kind === 'therapy' ? 0 : Number(doctorId) || 0; const doc = did ? this.db.get('SELECT * FROM doctors WHERE id=? AND active=1', did) : null; if (did && !doc) throw new Error('doctor not found');
+    const name = String(patientName || '').trim(); if (!name) throw new Error('name required');
+    const d = date || this.today(); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new Error('bad date');
+    const ag = age === '' || age == null ? null : Number(age); if (ag !== null && !(ag >= 0 && ag <= 120)) throw new Error('bad age');
+    const tm = time ? String(time) : null; if (tm && !/^([01]\d|2[0-3]):[0-5]\d$/.test(tm)) throw new Error('bad time');
+    if (tm && doc && doc.start && doc.end && (tm < doc.start || tm >= doc.end)) throw new Error('time outside the doctor hours');
+    let id; let seq;
+    this.db.tx(() => {
+      seq = this._nextSeq(did, d);
+      id = Number(this.db.run('INSERT INTO doctor_appointments(doctor_id,patient_id,patient_name,phone,age,address,date,seq,added_by,created_at,missing,kind,time) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)', did, patientId || null, name, String(phone || '').trim() || null, ag, String(address || '').trim() || null, d, seq, addedBy || (actor && actor.name) || null, this.now(), this._missing(did, ag, address, phone, kind), kind, tm).lastInsertRowid);
+    });
+    const dow = new Date(d + 'T00:00:00Z').getUTCDay();
+    this._log(actor, 'doctor.appt.add', 'doctor_appointment', id, { doctorId: did, date: d });
+    return { id, seq, missing: (this.db.get('SELECT missing m FROM doctor_appointments WHERE id=?', id).m || '').split(',').filter(Boolean), dayOff: !!doc && json(doc.days_off, []).map(Number).includes(dow) }; // dayOff = warning only, the booking is still saved
+  }
+  updateDoctorAppt({ id, patientName, phone, age, address, date, doctorId, time }, actor) {
+    const r = this.db.get('SELECT * FROM doctor_appointments WHERE id=?', id); if (!r) throw new Error('not found');
+    const n = { patient_name: patientName ?? r.patient_name, phone: phone ?? r.phone, age: age === undefined ? r.age : (age === '' || age === null ? null : Number(age)), address: address ?? r.address, date: date ?? r.date, doctor_id: doctorId === undefined ? r.doctor_id : Number(doctorId) || 0 };
+    if (!String(n.patient_name).trim()) throw new Error('name required');
+    if (n.age !== null && !(n.age >= 0 && n.age <= 120)) throw new Error('bad age');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(n.date)) throw new Error('bad date');
+    if (n.doctor_id && !this.db.get('SELECT 1 x FROM doctors WHERE id=? AND active=1', n.doctor_id)) throw new Error('doctor not found');
+    const seq = n.date !== r.date || n.doctor_id !== r.doctor_id ? this._nextSeq(n.doctor_id, n.date) : r.seq; // moved to another day/doctor: goes to the end of that queue
+    this.db.run('UPDATE doctor_appointments SET patient_name=?,phone=?,age=?,address=?,date=?,doctor_id=?,seq=?,missing=?,time=? WHERE id=?', String(n.patient_name).trim(), n.phone || null, n.age, n.address || null, n.date, n.doctor_id, seq, this._missing(n.doctor_id, n.age, n.address, n.phone, r.kind), time === undefined ? r.time : (time || null), id);
+    this._log(actor, 'doctor.appt.update', 'doctor_appointment', id);
+    return true;
+  }
+  // booked (red) -> arrived (yellow, waiting timer runs) -> finished (green, timer frozen). Going back to 'booked' resets the timer.
+  setDoctorApptStatus({ id, status }, actor) {
+    if (!['booked', 'arrived', 'finished'].includes(status)) throw new Error('bad status');
+    const r = this.db.get('SELECT * FROM doctor_appointments WHERE id=?', id); if (!r) throw new Error('not found');
+    const now = this.now();
+    if (status === 'booked') this.db.run("UPDATE doctor_appointments SET status='booked',arrived_at=NULL,finished_at=NULL,wait_seconds=0 WHERE id=?", id);
+    else if (status === 'arrived') this.db.run("UPDATE doctor_appointments SET status='arrived',arrived_at=COALESCE(arrived_at,?),finished_at=NULL,wait_seconds=0 WHERE id=?", now, id);
+    else { const from = r.arrived_at || now; this.db.run("UPDATE doctor_appointments SET status='finished',arrived_at=?,finished_at=?,wait_seconds=? WHERE id=?", from, now, Math.max(0, Math.floor((now - from) / 1000)), id); }
+    this._log(actor, 'doctor.appt.status', 'doctor_appointment', id, { status });
+    return this._dappt(this.db.get('SELECT * FROM doctor_appointments WHERE id=?', id));
+  }
+  archiveDoctorAppt({ id, archived = true }, actor) { this.db.run('UPDATE doctor_appointments SET archived=? WHERE id=?', archived ? 1 : 0, id); this._log(actor, 'doctor.appt.archive', 'doctor_appointment', id); return true; }
+  deleteDoctorAppt({ id }, actor) { this.db.run('DELETE FROM doctor_appointments WHERE id=?', id); this._log(actor, 'doctor.appt.delete', 'doctor_appointment', id); return true; }
 
   // -- staff -------------------------------------------------------------------
   saveSecretary({ id, name, code, role = 'secretary', perms = [], active = 1 }, actor) {

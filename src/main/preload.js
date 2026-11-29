@@ -1,6 +1,6 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
-const ALLOWED_ON = new Set(['license:changed', 'notify', 'scan', 'diag:open', 'update:ready', 'call:incoming']);
+const ALLOWED_ON = new Set(['license:changed', 'notify', 'scan', 'diag:open', 'update:ready', 'call:incoming', 'dq:changed']);
 contextBridge.exposeInMainWorld('cd', {
   call: (method, args) => ipcRenderer.invoke('cd:call', method, args),
   cloud: (action, args) => ipcRenderer.invoke('cd:cloud', action, args),
