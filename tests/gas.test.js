@@ -82,7 +82,7 @@ test('offline-provisional trial: heartbeat registers it, keeps original start, l
   assert.strictEqual(g.api('check', { fp: 'fp-B', parts: { uuid: 'UA' }, provisionalStart: g.clock.t }).code, 'TRIAL_USED');
 });
 test('activation by code is gone (open edition); device seat limit still enforced', () => {
-  const g = boot(); const a = g.signup('gina', D1); const tok = g.run('hmacTok')({ admin: true }, 3600000);
+  const g = boot(); const a = g.signup('gina', D1); const tok = g.run('hmacTok_')({ admin: true }, 3600000);
   assert.strictEqual(g.api('redeem', { session: a.session, code: 'ANY', ...D1 }).code, 'UNKNOWN_ACTION');
   assert.ok(g.api('login', { id: 'gina', password: 'Passw0rd!', ...D1 }).ok);
   const D2 = { fp: 'fp-2', parts: { uuid: 'U2' }, deviceName: 'PC-2' };
@@ -90,7 +90,7 @@ test('activation by code is gone (open edition); device seat limit still enforce
   g.adm('adm_saveAccount', tok, 'gina', { seatsPc: 2 }); assert.ok(g.api('login', { id: 'gina', password: 'Passw0rd!', ...D2 }).ok);
 });
 test('sub-accounts (name@hasn.mr) log in on a second seat with their own password; temp password flag', () => {
-  const g = boot(); const a = g.signup('hana', D1); const tok = g.run('hmacTok')({ admin: true }, 3600000);
+  const g = boot(); const a = g.signup('hana', D1); const tok = g.run('hmacTok_')({ admin: true }, 3600000);
   g.adm('adm_saveAccount', tok, 'hana', { seatsPc: 2 });
   const s = g.adm('adm_createSub', tok, 'hana', 'desk2', 'secretary', ['view_today']); assert.strictEqual(s.subId, 'desk2@hasn.mr');
   const l = g.api('login', { id: 'desk2@hasn.mr', password: s.password, fp: 'fp-2', parts: { uuid: 'U2' } });
@@ -108,20 +108,33 @@ test('login brute force locks; admin needs password + e-mailed code; admin funct
   const v = g.adm('adm_verify', g.mailCode('owner@gmail.com')); assert.ok(v.ok); assert.strictEqual(g.adm('adm_accounts', v.token, '').length, 1);
 });
 test('alerts list licences expiring within 7 days; unsubscribe only affects promo mail', () => {
-  const g = boot(); const a = g.signup('jane', D1); const tok = g.run('hmacTok')({ admin: true }, 3600000);
+  const g = boot(); const a = g.signup('jane', D1); const tok = g.run('hmacTok_')({ admin: true }, 3600000);
   g.adm('adm_grant', tok, 'jane', 'custom', 5); assert.strictEqual(g.adm('adm_alerts', tok).length, 1);
   g.api('trialStart', { session: a.session, ...D1 });
-  const link = g.run('unsubUrl')({ id: g.adm('adm_accounts', tok, 'jane')[0].id }).split('t=')[1];
+  const link = g.run('unsubUrl_')({ id: g.adm('adm_accounts', tok, 'jane')[0].id }).split('t=')[1];
   g.run('doGet')({ parameter: { a: 'unsub', t: decodeURIComponent(link) } });
   assert.strictEqual(g.adm('adm_accounts', tok, 'jane')[0].promo, false);
 });
 
 test('error reports are deduplicated, bad codes rejected, notices published to the app', () => {
-  const g = boot(); const tok = g.run('hmacTok')({ admin: true }, 3600000);
+  const g = boot(); const tok = g.run('hmacTok_')({ admin: true }, 3600000);
   assert.strictEqual(g.api('report', { code: 'nope' }).code, 'BAD_REPORT');
   g.api('report', { code: 'E102', desc: 'x', account: 'gina', version: '0.1.0-beta.2', count: 1 }); g.api('report', { code: 'E102', desc: 'x', account: 'gina', version: '0.1.0-beta.2', count: 2 });
   const rows = g.adm('adm_errors', tok, false); assert.strictEqual(rows.length, 1); assert.strictEqual(Number(rows[0].count), 3);
   g.adm('adm_handleError', tok, rows[0].id, true); assert.strictEqual(g.adm('adm_errors', tok, true).length, 0);
   assert.ok(g.adm('adm_errorCatalog', tok).some((c) => c.code === 'E901'));
   g.adm('adm_saveNotice', tok, { title: 'مرحبا', body: 'b', kind: 'info', active: true }); assert.strictEqual(g.api('notices', {}).items[0].title, 'مرحبا');
+});
+
+test('CareDesk Link token: off without LINK_SECRET, needs a centre and a licence, verifies with the hub algorithm; only admins mint phone tokens', () => {
+  const g = boot(); const a = g.signup('lina', D1); g.api('trialStart', { session: a.session, ...D1 });
+  assert.strictEqual(g.api('linkToken', { session: a.session }).code, 'LINK_OFF'); g.props.LINK_SECRET = 'link-secret';
+  assert.strictEqual(g.api('linkToken', { session: 'bad' }).code, 'AUTH'); assert.strictEqual(g.api('linkToken', { session: a.session }).code, 'NO_CENTER');
+  const adm = g.run('hmacTok_')({ admin: true }, 3600000); g.adm('adm_setCenter', adm, 'lina', 'Babil');
+  const r = g.api('linkToken', { session: a.session }); assert.ok(r.ok); assert.strictEqual(r.center, 'babil');
+  const [body, sig] = r.token.split('.'); assert.strictEqual(sig, require('crypto').createHmac('sha256', 'link-secret').update(body).digest('hex'));
+  const p = JSON.parse(Buffer.from(body.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString()); assert.deepStrictEqual([p.k, p.c], ['dev', 'babil']); assert.ok(p.exp > Date.now());
+  assert.strictEqual(JSON.parse(Buffer.from(g.api('linkToken', { session: a.session, kind: 'own' }).token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString()).k, 'own');
+  assert.throws(() => g.adm('adm_linkToken', 'forged'), /AUTH/); assert.ok(g.adm('adm_linkToken', adm).split('.').length === 2);
+  assert.throws(() => g.adm('adm_setCenter', adm, 'lina', 'bad center!'), /BAD_CENTER/);
 });

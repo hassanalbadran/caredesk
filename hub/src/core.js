@@ -1,0 +1,60 @@
+// CareDesk Link — room logic (one room per centre). Pure JS: the Durable Object only supplies sockets + storage, so it is unit-testable.
+// Wire protocol (JSON text frames):
+//   desktop -> hub : {t:'hello',name,version} | {t:'hb'} | {t:'res',id,status,json} | {t:'event',name,data,push?}
+//   hub -> desktop : {t:'req',id,method,path,body} (== the local HTTP API)  | {t:'cmd',id,cmd,args}
+export const LIVE_MS = 120000, CALL_MS = 12000, QUEUE_MAX = 200, QUEUE_TTL = 24 * 3600000, EV_MAX = 100;
+const QUEUABLE = /^POST api\/appointments$/;
+
+export class RoomCore {
+  // sockets(): [{ws, info}] · touch(ws, patch) · storage: {get,put} · push(evt) · now()
+  constructor({ sockets, touch, storage, push = async () => {}, now = Date.now }) { Object.assign(this, { sockets, touch, storage, push, now }); this.pending = new Map(); this.seq = 0; this.chain = Promise.resolve(); }
+  mutex(fn) { const r = this.chain.then(fn, fn); this.chain = r.catch(() => {}); return r; } // storage read-modify-write must not interleave
+  live() { return this.sockets().filter((s) => this.now() - (s.info.lastSeen || 0) < LIVE_MS).sort((a, b) => (b.info.connectedAt || 0) - (a.info.connectedAt || 0)); }
+  async status() { const q = (await this.storage.get('q')) || []; return { online: this.live().length > 0, devices: this.sockets().map((s) => ({ name: s.info.name || '', version: s.info.version || '', connectedAt: s.info.connectedAt, lastSeen: s.info.lastSeen, live: this.now() - (s.info.lastSeen || 0) < LIVE_MS })), queued: q.length, lastOnline: (await this.storage.get('last')) || null }; }
+
+  roundTrip(frame, timeout = CALL_MS) {
+    const dev = this.live()[0]; if (!dev) return Promise.resolve({ status: 503, json: { ok: false, error: 'offline' } });
+    const id = 'r' + (++this.seq) + '_' + this.now().toString(36);
+    return new Promise((resolve) => {
+      const t = setTimeout(() => { this.pending.delete(id); resolve({ status: 504, json: { ok: false, error: 'timeout' } }); }, timeout);
+      this.pending.set(id, (r) => { clearTimeout(t); resolve(r); });
+      try { dev.ws.send(JSON.stringify({ ...frame, id })); } catch { clearTimeout(t); this.pending.delete(id); resolve({ status: 503, json: { ok: false, error: 'offline' } }); }
+    });
+  }
+  async call(method, path, body) {
+    if (!this.live().length) {
+      if (QUEUABLE.test(method + ' ' + path.split('?')[0])) { // store-and-forward: a booking made while the clinic PC is off is delivered when it comes back
+        return this.mutex(async () => { const q = ((await this.storage.get('q')) || []).filter((x) => this.now() - x.at < QUEUE_TTL); if (q.length >= QUEUE_MAX) return { status: 429, json: { ok: false, error: 'queue full' } };
+          q.push({ qid: 'q' + this.now().toString(36) + (++this.seq), at: this.now(), method, path, body }); await this.storage.put('q', q); return { status: 202, json: { ok: true, queued: true, data: { id: null, seq: null, missing: [] } } }; });
+      }
+      return { status: 503, json: { ok: false, error: 'offline' } };
+    }
+    return this.roundTrip({ t: 'req', method, path, body });
+  }
+  cmd(cmd, args) { return this.roundTrip({ t: 'cmd', cmd, args: args || {} }); }
+
+  async onMessage(ws, raw) {
+    let m; try { m = JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw)); } catch { return; }
+    const now = this.now();
+    if (m.t === 'hello') { this.touch(ws, { name: String(m.name || '').slice(0, 60), version: String(m.version || '').slice(0, 20), lastSeen: now }); await this.flush(); }
+    else if (m.t === 'hb') this.touch(ws, { lastSeen: now });
+    else if (m.t === 'res') { const f = this.pending.get(m.id); if (f) { this.pending.delete(m.id); f({ status: Number(m.status) || 200, json: m.json }); } }
+    else if (m.t === 'event') await this.addEvent({ name: String(m.name || '').slice(0, 40), data: m.data || {}, push: !!m.push });
+  }
+  addEvent(e) { return this.mutex(() => this.addEvent_(e)); }
+  async addEvent_(e) {
+    const list = ((await this.storage.get('ev')) || []); list.push({ ts: this.now(), name: e.name, data: e.data }); await this.storage.put('ev', list.slice(-EV_MAX));
+    if (e.push) await this.push({ type: e.data.type || e.name, title: e.data.title || e.name, body: e.data.body || '' });
+  }
+  async events(since = 0) { return ((await this.storage.get('ev')) || []).filter((e) => e.ts > since); }
+  async flush() {
+    const q = ((await this.storage.get('q')) || []).filter((x) => this.now() - x.at < QUEUE_TTL); if (!q.length) return 0;
+    for (const it of q) this.roundTrip({ t: 'req', method: it.method, path: it.path, body: { ...it.body, queuedAt: it.at } }).then(async (r) => {
+      if (r.status < 300 || (r.status >= 400 && r.status < 500 && r.status !== 429)) { await this.mutex(async () => { const cur = ((await this.storage.get('q')) || []).filter((x) => x.qid !== it.qid); await this.storage.put('q', cur); }); await this.addEvent({ name: r.status < 300 ? 'queued.delivered' : 'queued.rejected', data: { path: it.path, status: r.status } }); }
+    });
+    return q.length;
+  }
+  async onClose() { if (!this.live().length) await this.storage.put('last', this.now()); }
+  // alarm: ~3 min after the last device left; tell the owner's phone if nobody came back
+  async checkOffline(center) { if (!this.live().length) await this.push({ type: 'offline', title: 'المركز غير متصل', body: 'انقطع اتصال ' + (center || 'المركز') + ' بالنظام منذ دقائق' }); }
+}

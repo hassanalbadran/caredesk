@@ -4,14 +4,21 @@ Static dashboard (`public/`) + two small Pages Functions (`functions/`). Not par
 
 **Why a proxy:** the clinic API keys must never reach the browser. The dashboard talks only to its own site; the Functions check the agent's sign-in and call the clinics' CareDesk API with the keys kept as Cloudflare secrets. The agent name stored on every booking comes from the signed session, not from the browser.
 
-## Deploy
+## Deploy (no KV, no wrangler needed)
 1. **Expose each clinic's API** (CareDesk → Settings → Doctors → Call-centre API: enable, create a key with scopes read + add + edit). The API is plain HTTP on the clinic PC; publish it with a tunnel, e.g. `cloudflared tunnel --url http://localhost:3850` (named tunnel → `https://babil-api.example.com`). Do not open the port on the router.
-2. `npm i -g wrangler`, then in this folder: `wrangler kv namespace create USERS` → put the id in `wrangler.toml`.
-3. Create the Pages project (`wrangler pages deploy public --project-name caredesk-callcenter`, or connect the repo with root `callcenter`, output `public`). Bind the KV namespace as `USERS`.
-4. Secrets (Settings → Variables and Secrets):
-   - `SESSION_SECRET` = long random string
-   - `CENTERS` = `[{"id":"babil","name":"مركز بابل","url":"https://babil-api.example.com","key":"cdk_…"},{"id":"najaf","name":"مركز النجف","url":"https://najaf-api.example.com","key":"cdk_…"}]`
-5. Add agents: `node scripts/add-user.mjs "Sara Ali" sara@call.co` → prints a temporary password + the `wrangler kv key put` command. Only `@call.co` addresses are accepted; the agent must choose a new password at first sign-in. The session is kept in the browser for 30 days.
+2. Cloudflare → Workers & Pages → Create → Pages → connect the repo, **Root directory** `callcenter`, **Build output** `public`, no build command. (Or `wrangler pages deploy public`.)
+3. Pages project → Settings → **Variables and Secrets** → add (type *Secret*), then **redeploy** (Deployments → Retry/Redeploy), because variables apply only to new deployments:
+   - `SESSION_SECRET` = any long random text (16+ chars)
+   - `AGENTS` = one agent per line: `email|password|Full name`, e.g.
+     ```
+     sara@call.co|Sara-2026!|Sara Ali
+     omar@call.co|Omar-2026!|Omar Hasan
+     ```
+     (avoid `|` and `;` inside passwords). To add/remove/change an agent just edit this value and redeploy.
+   - `BABIL_URL`, `BABIL_KEY`, `NAJAF_URL`, `NAJAF_KEY` = the tunnel URL and the `cdk_…` key of each clinic. (For more centers use a `CENTERS` JSON instead.)
+4. Open `https://<your-site>/auth/health`: it lists the configured agents/centers (never the values). If something is missing it shows here.
+
+The session is kept in the browser for 30 days.
 
 `public/config.js` only holds the title and polling interval (default 30 s).
 

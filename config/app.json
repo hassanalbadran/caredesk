@@ -4,6 +4,7 @@
   "heartbeatHours": 6,
   "paid": false,
   "githubRepo": "hassanalbadran/caredesk",
+  "hubUrl": "https://caredesk-link.hassanalbadrab.workers.dev",
   "oauth": {
     "googleClientId": "",
     "googleClientSecret": "",

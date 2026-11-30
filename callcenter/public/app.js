@@ -34,7 +34,6 @@ function logout() { if (S.worker) S.worker.postMessage({ cmd: 'stop' }); S.me = 
 function showGate(w) { $('#login').hidden = false; $('#loginForm').hidden = w !== 'login'; $('#changeForm').hidden = w !== 'change'; $('#lErr').textContent = $('#cErr').textContent = ''; (w === 'login' ? $('#lEmail') : $('#cNew')).focus(); }
 $('#loginForm').addEventListener('submit', async (e) => {
   e.preventDefault(); const email = $('#lEmail').value.trim().toLowerCase(), err = $('#lErr'), btn = $('#lGo'); err.textContent = '';
-  if (!/@call\.co$/.test(email)) { err.textContent = 'استخدم بريد الشركة (name@call.co)'; return; }
   btn.disabled = true; try { const j = await api('/auth/login', { method: 'POST', body: { email, password: $('#lPass').value } }); saveSession(j); $('#lPass').value = ''; j.must ? showGate('change') : enter(); } catch (x) { err.textContent = x.message; } finally { btn.disabled = false; }
 });
 $('#changeForm').addEventListener('submit', async (e) => {
@@ -140,7 +139,9 @@ function openModal(kind) {
     if (kind === 'doctor') { if (!f.doc.value) return void (err.textContent = 'اختر الطبيب'); if (f.time.disabled) return void (err.textContent = 'لا توجد أوقات متاحة، اختر يوماً آخر'); body.doctorId = Number(f.doc.value); if (f.time.value) body.time = f.time.value; } else body.type = 'therapy';
     go.disabled = true; go.textContent = 'جارٍ الحفظ…';
     try {
-      const j = await api(`/api/${S.cid}/appointments`, { method: 'POST', body }); close(); toast(kind === 'doctor' ? `تم الحجز — رقم ${j.data.seq}` : 'تم إرسال طلب الجلسة العلاجية');
+      const j = await api(`/api/${S.cid}/appointments`, { method: 'POST', body }); close();
+      if (j.queued) { toast('المركز غير متصل الآن — حُفظ الحجز وسيصل تلقائياً عند عودته'); return; }
+      toast(kind === 'doctor' ? `تم الحجز — رقم ${j.data.seq}` : 'تم إرسال طلب الجلسة العلاجية');
       const dd = D(); if (dd.rows && body.date.startsWith(S.ym)) { dd.rows.push({ id: j.data.id, doctor_id: body.doctorId || 0, patient_name: nm, phone: ph, age: body.age, address: body.address, date: body.date, seq: j.data.seq, status: 'booked', added_by: S.me.name, missing: j.data.missing, kind: kind === 'therapy' ? 'therapy' : 'doctor', time: body.time || null }); S.fresh.add(j.data.id); }
       if (body.date.startsWith(S.ym)) S.day = body.date; render(); S.worker.postMessage({ cmd: 'refresh' });
     } catch (x) { err.textContent = x.message; go.disabled = false; go.textContent = 'حفظ الحجز'; }

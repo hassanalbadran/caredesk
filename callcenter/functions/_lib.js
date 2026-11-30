@@ -1,9 +1,6 @@
 // Shared helpers for the Pages Functions (not routed: file name starts with "_").
 const enc = new TextEncoder();
-export const DOMAIN = '@call.co';
-export const EMAIL = /^[a-z0-9._+-]{2,64}@call\.co$/;
 export const SESSION_DAYS = 30;
-export const ITER = 100000; // Cloudflare Workers caps PBKDF2 at 100k iterations
 
 export const b64u = (buf) => { const b = new Uint8Array(buf); let s = ''; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 export const unb64u = (s) => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const r = atob(s); const b = new Uint8Array(r.length); for (let i = 0; i < r.length; i++) b[i] = r.charCodeAt(i); return b; };
@@ -17,8 +14,19 @@ export async function verifyToken(secret, token) {
   const good = b64u(await crypto.subtle.sign('HMAC', await hmacKey(secret), enc.encode(body))); if (!same(good, sig)) return null;
   try { const p = JSON.parse(new TextDecoder().decode(unb64u(body))); return p.exp > Date.now() ? p : null; } catch { return null; }
 }
-export async function hashPassword(password, salt) { const k = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']); return b64u(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: typeof salt === 'string' ? unb64u(salt) : salt, iterations: ITER }, k, 256)); }
-export const newSalt = () => b64u(crypto.getRandomValues(new Uint8Array(16)));
-export const session = (env, u) => signToken(env.SESSION_SECRET, { e: u.email, n: u.name, m: !!u.must, exp: Date.now() + SESSION_DAYS * 864e5 });
+export const session = (env, u) => signToken(env.SESSION_SECRET, { e: u.email, n: u.name, m: false, exp: Date.now() + SESSION_DAYS * 864e5 });
 export async function whoami(request, env) { const h = request.headers.get('Authorization') || ''; return h.startsWith('Bearer ') ? verifyToken(env.SESSION_SECRET, h.slice(7).trim()) : null; }
 export const body = async (request) => { try { return await request.json(); } catch { return {}; } };
+
+// ---- settings (all plain Cloudflare variables/secrets, no KV) ----
+// AGENTS: one agent per line:  email|password|Full name      (lines may also be separated by ;)
+export function parseAgents(env) {
+  return String(env.AGENTS || '').split(/[\r\n;]+/).map((l) => l.trim()).filter(Boolean).map((l) => { const [email, password, ...n] = l.split('|'); return { email: String(email || '').trim().toLowerCase(), password: String(password || '').trim(), name: n.join('|').trim() || String(email || '').split('@')[0] }; }).filter((a) => a.email && a.password);
+}
+// Centers: either BABIL_URL/BABIL_KEY/NAJAF_URL/NAJAF_KEY, or a CENTERS JSON array (for more than two centers)
+export function getCenters(env) {
+  let list = []; if (env.CENTERS) { try { list = JSON.parse(env.CENTERS); } catch { list = []; } }
+  const pre = [['babil', 'مركز بابل', 'BABIL'], ['najaf', 'مركز النجف', 'NAJAF']];
+  for (const [id, name, P] of pre) if (env[P + '_URL'] && env[P + '_KEY'] && !list.some((c) => c.id === id)) list.push({ id, name, url: String(env[P + '_URL']).trim(), key: String(env[P + '_KEY']).trim() });
+  return list;
+}

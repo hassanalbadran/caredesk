@@ -69,3 +69,14 @@ test('therapy request (no doctor) and doctor appointment with a time slot', asyn
   const l = (await o.call('GET', '/api/appointments?date=2026-12-01', o.rk)).body.data; const th = l.find((x) => x.patient_name === 'مريض علاج'); assert.deepStrictEqual([th.kind, th.doctor_id], ['therapy', 0]); assert.strictEqual(l.find((x) => x.patient_name === 'ok').time, '16:10');
   await o.srv.stop();
 });
+
+test('internal (CareDesk Link): same routes and validation without a socket or key', async () => {
+  const o = await boot();
+  let r = await o.srv.internal('GET', 'api/doctors'); assert.strictEqual(r.status, 200); assert.strictEqual(r.json.data[0].name, 'د. زيد');
+  r = await o.srv.internal('POST', 'api/appointments', { doctorId: o.doc, patientName: 'علي', phone: '07701234567', date: '2026-12-01', agent: 'Sara' }); assert.strictEqual(r.status, 201); assert.deepStrictEqual(r.json.data.missing.sort(), ['address', 'age']);
+  r = await o.srv.internal('POST', 'api/appointments', { date: '2026-12-01' }); assert.strictEqual(r.status, 400);
+  r = await o.srv.internal('GET', 'api/appointments?date=2026-12-01'); assert.strictEqual(r.json.data.length, 1); assert.strictEqual(r.json.data[0].added_by, 'Sara');
+  r = await o.srv.internal('PATCH', 'api/appointments/' + r.json.data[0].id, { age: 30 }); assert.strictEqual(r.status, 200);
+  assert.strictEqual((await o.srv.internal('GET', 'api/nothing')).status, 404);
+  await o.srv.stop();
+});

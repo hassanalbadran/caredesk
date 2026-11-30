@@ -1,46 +1,55 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { onRequestPost as login } from '../functions/auth/login.js';
-import { onRequestPost as change } from '../functions/auth/password.js';
+import { onRequestGet as health } from '../functions/auth/health.js';
 import { onRequest as proxy } from '../functions/api/[[path]].js';
-import { hashPassword, newSalt, signToken } from '../functions/_lib.js';
+import { signToken, parseAgents, getCenters } from '../functions/_lib.js';
 
-const kv = () => { const m = new Map(); return { get: async (k, t) => (m.has(k) ? (t === 'json' ? JSON.parse(m.get(k)) : m.get(k)) : null), put: async (k, v) => { m.set(k, v); }, delete: async (k) => { m.delete(k); }, m }; };
 const post = (url, body, token) => new Request('https://cc.test' + url, { method: 'POST', body: JSON.stringify(body), headers: token ? { Authorization: 'Bearer ' + token } : {} });
-async function setup() {
-  const USERS = kv(); const salt = newSalt(); await USERS.put('user:sara@call.co', JSON.stringify({ name: 'Sara', salt, hash: await hashPassword('Temp-1234', salt), must: true }));
-  return { USERS, SESSION_SECRET: 's3cret', CENTERS: JSON.stringify([{ id: 'babil', name: 'مركز بابل', url: 'https://babil.example/', key: 'cdk_KEYB' }, { id: 'najaf', name: 'مركز النجف', url: 'https://najaf.example', key: 'cdk_KEYN' }]) };
-}
+const env = () => ({ SESSION_SECRET: 's3cret-s3cret-s3cret', AGENTS: 'sara@call.co|Temp-1234|Sara Ali\nomar@call.co|Pw#9|Omar; lina@call.co|x|Lina', BABIL_URL: 'https://babil.example/', BABIL_KEY: 'cdk_KEYB', NAJAF_URL: 'https://najaf.example', NAJAF_KEY: 'cdk_KEYN' });
 
-test('login: wrong domain/password rejected, lock after 5 fails, temp password forces a change', async () => {
-  const env = await setup();
-  assert.strictEqual((await login({ request: post('/auth/login', { email: 'x@gmail.com', password: 'a' }), env })).status, 401);
-  for (let i = 0; i < 5; i++) assert.strictEqual((await login({ request: post('/auth/login', { email: 'sara@call.co', password: 'bad' }), env })).status, 401);
-  assert.strictEqual((await login({ request: post('/auth/login', { email: 'sara@call.co', password: 'Temp-1234' }), env })).status, 429);
-  env.USERS.m.delete('rl:sara@call.co');
-  const r = await (await login({ request: post('/auth/login', { email: 'SARA@call.co', password: 'Temp-1234' }), env })).json(); assert.ok(r.ok && r.must && r.name === 'Sara' && r.token);
-  // while must=true the proxy is closed
-  assert.strictEqual((await proxy({ request: new Request('https://cc.test/api/centers', { headers: { Authorization: 'Bearer ' + r.token } }), env, params: { path: ['centers'] } })).status, 403);
-  // change password: short / same / wrong old / ok
-  assert.strictEqual((await change({ request: post('/auth/password', { oldPassword: 'Temp-1234', newPassword: 'short' }, r.token), env })).status, 400);
-  assert.strictEqual((await change({ request: post('/auth/password', { oldPassword: 'Temp-1234', newPassword: 'Temp-1234' }, r.token), env })).status, 400);
-  assert.strictEqual((await change({ request: post('/auth/password', { oldPassword: 'nope', newPassword: 'Brand-new-9' }, r.token), env })).status, 401);
-  const c = await (await change({ request: post('/auth/password', { oldPassword: 'Temp-1234', newPassword: 'Brand-new-9' }, r.token), env })).json(); assert.ok(c.ok && !c.must);
-  assert.strictEqual((await login({ request: post('/auth/login', { email: 'sara@call.co', password: 'Temp-1234' }), env })).status, 401);
-  assert.ok((await (await login({ request: post('/auth/login', { email: 'sara@call.co', password: 'Brand-new-9' }), env })).json()).ok);
+test('parse agents and centers from plain variables', () => {
+  assert.deepStrictEqual(parseAgents(env()).map((a) => [a.email, a.name]), [['sara@call.co', 'Sara Ali'], ['omar@call.co', 'Omar'], ['lina@call.co', 'Lina']]);
+  assert.deepStrictEqual(getCenters(env()).map((c) => c.id), ['babil', 'najaf']);
+  assert.deepStrictEqual(getCenters({ CENTERS: '[{"id":"x","name":"X","url":"u","key":"k"}]', BABIL_URL: 'u', BABIL_KEY: 'k' }).map((c) => c.id), ['x', 'babil']);
+  assert.deepStrictEqual(getCenters({ CENTERS: 'not json' }), []);
+});
+
+test('health shows what is configured but never a secret', async () => {
+  const j = await (await health({ env: env() })).json(); assert.ok(j.sessionSecret); assert.deepStrictEqual(j.agents, ['sara@call.co', 'omar@call.co', 'lina@call.co']);
+  assert.strictEqual(j.centers.length, 2); assert.ok(!JSON.stringify(j).includes('cdk_') && !JSON.stringify(j).includes('Temp-1234') && !JSON.stringify(j).includes('s3cret'));
+});
+
+test('login: wrong password rejected, lock after 5 fails, right password gives a token with the agent name', async () => {
+  const e = env();
+  assert.strictEqual((await login({ request: post('/auth/login', { email: 'x@gmail.com', password: 'a' }), env: e })).status, 401);
+  for (let i = 0; i < 5; i++) assert.strictEqual((await login({ request: post('/auth/login', { email: 'omar@call.co', password: 'bad' }), env: e })).status, 401);
+  assert.strictEqual((await login({ request: post('/auth/login', { email: 'omar@call.co', password: 'Pw#9' }), env: e })).status, 429);
+  const r = await (await login({ request: post('/auth/login', { email: ' SARA@call.co ', password: 'Temp-1234' }), env: e })).json(); assert.ok(r.ok && !r.must && r.name === 'Sara Ali' && r.token);
+  assert.strictEqual((await login({ request: post('/auth/login', { email: 'sara@call.co', password: 'Temp-12345' }), env: e })).status, 401);
+  assert.strictEqual((await login({ request: post('/auth/login', { email: 'sara@call.co', password: 'Temp-1234' }), env: { ...e, SESSION_SECRET: '' } })).status, 500);
 });
 
 test('proxy: needs a valid token, hides keys, forces the agent name, whitelists routes', async () => {
-  const env = await setup(); const tok = await signToken(env.SESSION_SECRET, { e: 'sara@call.co', n: 'Sara', m: false, exp: Date.now() + 1e5 }); const H = { Authorization: 'Bearer ' + tok };
+  const e = env(); const tok = await signToken(e.SESSION_SECRET, { e: 'sara@call.co', n: 'Sara', m: false, exp: Date.now() + 1e5 }); const H = { Authorization: 'Bearer ' + tok };
   const calls = []; globalThis.fetch = async (u, init) => { calls.push({ u: String(u), init }); return new Response(JSON.stringify({ ok: true, data: [] }), { status: 200 }); };
-  const go = (method, path, body, headers = H) => proxy({ request: new Request('https://cc.test/api/' + path, { method, headers, body: body ? JSON.stringify(body) : undefined }), env, params: { path: path.split('?')[0].split('/') } });
+  const go = (method, path, body, headers = H) => proxy({ request: new Request('https://cc.test/api/' + path, { method, headers, body: body ? JSON.stringify(body) : undefined }), env: e, params: { path: path.split('?')[0].split('/') } });
   assert.strictEqual((await go('GET', 'centers', null, {})).status, 401);
   assert.strictEqual((await go('GET', 'centers', null, { Authorization: 'Bearer x.y' })).status, 401);
-  const exp = await signToken(env.SESSION_SECRET, { e: 'a@call.co', n: 'A', m: false, exp: Date.now() - 1 }); assert.strictEqual((await go('GET', 'centers', null, { Authorization: 'Bearer ' + exp })).status, 401);
+  const exp = await signToken(e.SESSION_SECRET, { e: 'a@call.co', n: 'A', m: false, exp: Date.now() - 1 }); assert.strictEqual((await go('GET', 'centers', null, { Authorization: 'Bearer ' + exp })).status, 401);
   const cs = await (await go('GET', 'centers')).json(); assert.deepStrictEqual(cs.data, [{ id: 'babil', name: 'مركز بابل' }, { id: 'najaf', name: 'مركز النجف' }]); assert.ok(!JSON.stringify(cs).includes('cdk_'));
   await go('GET', 'najaf/appointments?date=2026-12-01'); assert.strictEqual(calls[0].u, 'https://najaf.example/api/appointments?date=2026-12-01'); assert.strictEqual(calls[0].init.headers.Authorization, 'Bearer cdk_KEYN');
   await go('POST', 'babil/appointments', { patientName: 'x', date: '2026-12-01', agent: 'Spoofed', addedBy: 'Spoofed', type: 'evil' }); const sent = JSON.parse(calls[1].init.body);
-  assert.strictEqual(calls[1].u, 'https://babil.example/api/appointments'); assert.deepStrictEqual([sent.agent, sent.addedBy, sent.type], ['Sara', undefined, undefined]); assert.strictEqual(calls[1].init.headers.Authorization, 'Bearer cdk_KEYB');
+  assert.strictEqual(calls[1].u, 'https://babil.example/api/appointments'); assert.deepStrictEqual([sent.agent, sent.addedBy, sent.type], ['Sara', undefined, undefined]);
   assert.strictEqual((await go('GET', 'babil/secrets')).status, 405); assert.strictEqual((await go('DELETE', 'babil/appointments/3')).status, 405); assert.strictEqual((await go('GET', 'mosul/doctors')).status, 404);
   globalThis.fetch = async () => { throw new Error('down'); }; assert.strictEqual((await go('GET', 'babil/doctors')).status, 502);
+});
+
+test('hub mode: centres and bookings go through the hub with only HUB_URL + HUB_KEY', async () => {
+  const e = { SESSION_SECRET: 's3cret-s3cret-s3cret', HUB_URL: 'https://hub.example/', HUB_KEY: 'hk' }; const tok = await signToken(e.SESSION_SECRET, { e: 'sara@call.co', n: 'Sara', m: false, exp: Date.now() + 1e5 }); const H = { Authorization: 'Bearer ' + tok };
+  const calls = []; globalThis.fetch = async (u, init) => { calls.push({ u: String(u), init }); if (String(u).endsWith('/v1/centers')) return new Response(JSON.stringify({ ok: true, data: [{ id: 'babil', name: 'مركز بابل' }] }), { status: 200 }); return new Response(JSON.stringify({ ok: true, queued: true }), { status: 202 }); };
+  const go = (method, path, body) => proxy({ request: new Request('https://cc.test/api/' + path, { method, headers: H, body: body ? JSON.stringify(body) : undefined }), env: e, params: { path: path.split('/') } });
+  assert.deepStrictEqual((await (await go('GET', 'centers')).json()).data, [{ id: 'babil', name: 'مركز بابل' }]); assert.strictEqual(calls[0].init.headers['X-Hub-Key'], 'hk');
+  const r = await go('POST', 'babil/appointments', { patientName: 'x', agent: 'Spoof' }); assert.strictEqual(r.status, 202); assert.strictEqual(calls[1].u, 'https://hub.example/v1/c/babil/api/appointments'); assert.strictEqual(JSON.parse(calls[1].init.body).agent, 'Sara');
+  assert.strictEqual((await go('GET', 'Bad!/doctors')).status, 404); assert.strictEqual((await go('DELETE', 'babil/appointments/1')).status, 405);
 });

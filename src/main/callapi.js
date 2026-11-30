@@ -9,6 +9,7 @@ const http = require('http'); const crypto = require('crypto'); const { ips } = 
 const SCOPES = ['read', 'add', 'edit'];
 const hashKey = (k) => crypto.createHash('sha256').update(String(k)).digest('hex');
 const newKey = () => 'cdk_' + crypto.randomBytes(24).toString('hex');
+const LINK_KEY = { id: 'link', name: 'Link', scopes: SCOPES }; // requests that arrive through the hub were already authorised there
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const txt = (v, n) => (v == null ? undefined : String(v).trim().slice(0, n));
 
@@ -24,8 +25,8 @@ function create({ svc, keys, touch = () => {}, onChange = () => {} }) {
   const fields = (b, key) => ({ doctorId: b.doctorId == null ? undefined : Number(b.doctorId) || 0, patientName: txt(b.patientName ?? b.name, 120), phone: txt(b.phone, 30), time: txt(b.time, 5), kind: b.type === 'therapy' ? 'therapy' : undefined, age: b.age === undefined ? undefined : (b.age === null || b.age === '' ? null : Number(b.age)), address: txt(b.address, 200), date: txt(b.date, 10), by: txt(b.agent ?? b.addedBy, 60) || key.name });
   const handler = async (req, res) => {
     if (req.method === 'OPTIONS') return send(res, 204, {});
-    const ip = req.socket.remoteAddress || '?'; const f = fails.get(ip) || { n: 0, until: 0 }; if (Date.now() < f.until) return err(res, 429, 'too many failed attempts');
-    const key = auth(req); if (!key) { f.n++; if (f.n >= 10) { f.n = 0; f.until = Date.now() + 5 * 60000; } fails.set(ip, f); return err(res, 401, 'invalid API key'); } fails.delete(ip);
+    const ip = (req.socket && req.socket.remoteAddress) || '?'; const f = fails.get(ip) || { n: 0, until: 0 }; if (Date.now() < f.until) return err(res, 429, 'too many failed attempts');
+    const key = req.__link ? LINK_KEY : auth(req); if (!key) { f.n++; if (f.n >= 10) { f.n = 0; f.until = Date.now() + 5 * 60000; } fails.set(ip, f); return err(res, 401, 'invalid API key'); } fails.delete(ip);
     const u = new URL(req.url || '/', 'http://x'); const p = u.pathname.replace(/\/+$/, ''); const need = (s) => { if (!(key.scopes || []).includes(s)) { err(res, 403, 'key lacks scope: ' + s); return false; } return true; };
     const actor = { id: 0, name: 'API: ' + key.name }; touch(key.id);
     try {
@@ -52,8 +53,13 @@ function create({ svc, keys, touch = () => {}, onChange = () => {} }) {
     } catch (e) { return err(res, e.message === 'not found' ? 404 : 400, String(e.message || e).slice(0, 120)); }
   };
   const status = () => ({ running: !!server, port, lan, urls: lan ? ips().map((a) => `http://${a}:${port}`) : [`http://127.0.0.1:${port}`] });
+  // in-process call for CareDesk Link (no socket, no key): same routes, same validation, same scopes
+  const internal = (method, pathq, body) => new Promise((ok) => {
+    const { Readable } = require('stream'); const req = Object.assign(Readable.from(body == null ? [] : [JSON.stringify(body)]), { method, url: '/' + String(pathq).replace(/^\/+/, ''), headers: {}, socket: {}, __link: true });
+    handler(req, { writeHead(c) { this.c = c; }, end(t) { let j = {}; try { j = JSON.parse(t || '{}'); } catch { /* empty */ } ok({ status: this.c, json: j }); } });
+  });
   return {
-    status, SCOPES,
+    status, SCOPES, internal,
     start(o = {}) { if (server) return Promise.resolve(status()); port = Number(o.port) || port; lan = !!o.lan; return new Promise((ok, bad) => { const s = http.createServer((q, r) => { handler(q, r).catch((e) => err(r, 400, String(e.message || e).slice(0, 120))); }); s.once('error', (e) => bad(Object.assign(new Error(e.code === 'EADDRINUSE' ? 'PORT_BUSY' : 'LISTEN_FAILED'), { code: e.code === 'EADDRINUSE' ? 'PORT_BUSY' : 'LISTEN_FAILED' }))); s.listen(port, lan ? '0.0.0.0' : '127.0.0.1', () => { server = s; ok(status()); }); }); },
     stop() { if (!server) return Promise.resolve(status()); return new Promise((ok) => { const s = server; server = null; s.close(() => ok(status())); s.closeAllConnections && s.closeAllConnections(); }); }
   };

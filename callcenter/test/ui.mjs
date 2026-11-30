@@ -11,22 +11,20 @@ const rows = { babil: [{ id: 1, doctor_id: 1, patient_name: 'علي حسن', pho
 (async () => {
   const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1360, height: 860 } }); const pg = await ctx.newPage(); const errs = []; const posts = []; let logins = 0, must = true;
   pg.on('pageerror', (e) => errs.push(e.message)); pg.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|fonts/.test(m.text())) errs.push(m.text()); });
+  const off = (() => { const n = new Date(), t = new Date(n); t.setHours(8, 0, 0, 0); return t - n; })(); // the browser clock is pinned to 08:00 today so the test does not depend on the time of day
+  await pg.addInitScript(`(() => { const O = ${off}, R = Date; class D extends R { constructor(...a) { a.length ? super(...a) : super(R.now() + O); } static now() { return R.now() + O; } } globalThis.Date = D; })();`);
   await pg.addInitScript(() => { window.CC_CONFIG = { pollMs: 700 }; });
   await pg.route('**/fonts.g*/**', (r) => r.abort());
-  await pg.route('**/auth/login', async (r) => { logins++; const j = r.request().postDataJSON(); if (j.password !== 'Temp-1234' && j.password !== 'New-pass-99') return r.fulfill({ status: 401, json: { ok: false, error: 'البريد أو كلمة المرور غير صحيحة' } }); r.fulfill({ json: { ok: true, token: tok({ e: j.email, n: 'Sara', m: must && j.password === 'Temp-1234', exp: Date.now() + 1e9 }), name: 'Sara', email: j.email, must: must && j.password === 'Temp-1234' } }); });
-  await pg.route('**/auth/password', (r) => { must = false; r.fulfill({ json: { ok: true, token: tok({ e: 'sara@call.co', n: 'Sara', m: false, exp: Date.now() + 1e9 }), name: 'Sara', email: 'sara@call.co', must: false } }); });
+  await pg.route('**/auth/login', async (r) => { logins++; const j = r.request().postDataJSON(); if (j.password !== 'Temp-1234') return r.fulfill({ status: 401, json: { ok: false, error: 'البريد أو كلمة المرور غير صحيحة' } }); r.fulfill({ json: { ok: true, token: tok({ e: j.email, n: 'Sara', m: false, exp: Date.now() + 1e9 }), name: 'Sara', email: j.email, must: false } }); });
   await pg.route('**/api/**', async (r) => { const u = new URL(r.request().url()), p = u.pathname.split('/').filter(Boolean).slice(1), m = r.request().method();
     if (p[0] === 'centers') return r.fulfill({ json: { ok: true, data: [{ id: 'babil', name: 'مركز بابل' }, { id: 'najaf', name: 'مركز النجف' }] } });
     if (p[1] === 'doctors') return r.fulfill({ json: { ok: true, data: doctors[p[0]] } });
     if (m === 'POST') { const body = r.request().postDataJSON(); posts.push({ c: p[0], body }); const id = 100 + posts.length; rows[p[0]].push({ id, doctor_id: body.doctorId || 0, patient_name: body.patientName, phone: body.phone, age: body.age, address: body.address, date: body.date, seq: 5, status: 'booked', added_by: 'Sara', missing: [], kind: body.type || 'doctor', time: body.time || null }); return r.fulfill({ status: 201, json: { ok: true, data: { id, seq: 5, missing: [], dayOff: false } } }); }
     r.fulfill({ json: { ok: true, data: rows[p[0]] } }); });
   await pg.goto(base); await pg.waitForSelector('#loginForm:not([hidden])');
-  // 1) wrong domain / wrong password / temp password -> forced change -> app
-  await pg.fill('#lEmail', 'x@gmail.com'); await pg.fill('#lPass', 'a'); await pg.click('#lGo'); ok(/call\.co/.test(await pg.textContent('#lErr')), 'domain rule'); ok(logins === 0, 'no request for foreign domain');
+  // 1) wrong password -> error, right password -> app
   await pg.fill('#lEmail', 'sara@call.co'); await pg.fill('#lPass', 'wrong'); await pg.click('#lGo'); await pg.waitForFunction(() => document.querySelector('#lErr').textContent.includes('غير صحيحة'));
-  await pg.fill('#lPass', 'Temp-1234'); await pg.click('#lGo'); await pg.waitForSelector('#changeForm:not([hidden])');
-  await pg.fill('#cOld', 'Temp-1234'); await pg.fill('#cNew', 'New-pass-99'); await pg.fill('#cNew2', 'different'); await pg.click('#cGo'); ok(/غير متطابقتين/.test(await pg.textContent('#cErr')), 'mismatch');
-  await pg.fill('#cNew2', 'New-pass-99'); await pg.click('#cGo'); await pg.waitForSelector('#app:not([hidden])'); await pg.waitForSelector('.row');
+  await pg.fill('#lPass', 'Temp-1234'); await pg.click('#lGo'); await pg.waitForSelector('#app:not([hidden])'); await pg.waitForSelector('.row');
   // 2) tabs, calendar chip, day list
   ok((await pg.locator('.tab').count()) === 2, 'two center tabs'); ok(/مركز بابل/.test(await pg.locator('.tab.on').textContent()), 'babil active');
   ok(await pg.locator('.d.today .c').textContent() === '2', 'calendar count'); ok((await pg.locator('.row').count()) === 2 && (await pg.locator('.grp').count()) === 2, 'rows grouped by doctor');
@@ -41,7 +39,7 @@ const rows = { babil: [{ id: 1, doctor_id: 1, patient_name: 'علي حسن', pho
   await pg.selectOption('#modal select >> nth=0', '2'); ok((await pg.locator('#modal select >> nth=2').locator('option').allTextContents())[0].includes('حسب الدور'), 'doctor without hours -> queue');
   await pg.selectOption('#modal select >> nth=0', '1'); await pg.click('#modal .btn.pri'); ok(/الاسم مطلوب/.test(await pg.textContent('#modal .err')), 'name required');
   await pg.fill('#modal input >> nth=0', 'مراجع جديد'); await pg.fill('#modal input >> nth=1', '٠٧٧٠١١١٢٢٢٣'); await pg.fill('#modal input[type=number]', '41'); await pg.click('#modal .btn.pri'); await pg.waitForSelector('#modal', { state: 'hidden' });
-  ok(posts.length === 1 && posts[0].c === 'babil' && posts[0].body.doctorId === 1 && posts[0].body.phone === '07701112223' && posts[0].body.age === 41 && /^(16|17):\d\d$/.test(posts[0].body.time), 'doctor POST body ' + JSON.stringify(posts[0])); ok(await pg.locator('.row', { hasText: 'مراجع جديد' }).count() === 1, 'optimistic row');
+  ok(posts.length === 1 && posts[0].c === 'babil' && posts[0].body.doctorId === 1 && posts[0].body.phone === '07701112223' && posts[0].body.age === 41 && /^(16|17):\d\d$/.test(posts[0].body.time), 'doctor POST body ' + JSON.stringify(posts[0])); ok(await pg.locator('.row', { hasText: 'مراجع جديد' }).count() === 1, 'optimistic row ' + posts[0].body.date + ' sel=' + await pg.locator('.d.sel').textContent());
   // 5) therapy request
   await pg.click('#addBtn'); await pg.click('.pk >> text=جلسة علاجية'); await pg.fill('#modal input >> nth=0', 'مريض علاج'); await pg.fill('#modal input >> nth=1', '07801234567'); await pg.click('#modal .btn.pri'); await pg.waitForSelector('#modal', { state: 'hidden' });
   ok(posts[1].body.type === 'therapy' && !('doctorId' in posts[1].body) && posts[1].body.age === null, 'therapy POST body');

@@ -25,7 +25,7 @@ let win, db, svc, lic, fpInfo, actor = null, importCache = null, rep = null, dev
 let phoneInst = null; const phone = () => phoneInst || (phoneInst = require('./phonelink').create({ svc, redact: require('../core/service').redactMoney, onEvent: (k, ip) => { try { svc._log({ name: 'Phone' }, 'phone.' + k, 'ip', null, { ip }); } catch { /* ignore */ } } }));
 const GAS = () => cfg.gasUrl || String((db && db.settings && db.settings().gasUrl) || ''); // config wins; else the address saved from Settings
 const DEV_HASH = 'e48d2866776284d1a08812a4bca3af39c9cf2deea37bb6e00cad136f214524e1'; // sha256('cd-dev-v1:' + code); the code itself is never stored
-const report = (code, desc, solved = false) => { try { const c = diag.byCode(code); rep && rep.add({ code, name: c.name, desc: desc || c.en, solved, account: (cache.account && cache.account.username) || (actor && actor.name) || '' }); flushReports(); } catch { /* ignore */ } };
+const report = (code, desc, solved = false) => { try { const c = diag.byCode(code); if (/^E8/.test(code) && linkInst) linkInst.event('error', { type: 'error', title: 'تنبيه أمني ' + code, body: String(desc || c.en).slice(0, 200) }, true); rep && rep.add({ code, name: c.name, desc: desc || c.en, solved, account: (cache.account && cache.account.username) || (actor && actor.name) || '' }); flushReports(); } catch { /* ignore */ } };
 const flushReports = () => { if (!rep || !GAS()) return; rep.flush(async (e) => { const r = await cloud.post(GAS(), { action: 'report', code: e.code, name: e.name, desc: e.desc, solved: e.solved, account: e.account, version: e.version, count: e.count, ts: e.ts, fp: fpInfo && fpInfo.fp }); return !!(r && r.ok); }); };
 
 // ---- updates: check -> download in background -> install silently when the app is closed (or on "restart now") ----
@@ -78,8 +78,20 @@ function onIncomingCall(number) {
 // ---- call-centre API (Settings > Doctors > Call-centre API) ----
 const apiCfg = () => ({ enabled: false, port: 3850, lan: false, ...((db && db.settings().callApi) || {}) });
 const apiKeys = () => (db ? db.getSetting('apikeys', []) : []);
-let apiInst = null; const callApi = () => apiInst || (apiInst = require('./callapi').create({ svc: () => svc, keys: apiKeys, touch: (id) => { const k = apiKeys(); const x = k.find((y) => y.id === id); if (x && Date.now() - (x.last || 0) > 60000) { x.last = Date.now(); db.setSetting('apikeys', k); } }, onChange: (e) => emit('dq:changed', e) }));
+let apiInst = null; const callApi = () => apiInst || (apiInst = require('./callapi').create({ svc: () => svc, keys: apiKeys, touch: (id) => { const k = apiKeys(); const x = k.find((y) => y.id === id); if (x && Date.now() - (x.last || 0) > 60000) { x.last = Date.now(); db.setSetting('apikeys', k); } }, onChange: (e) => { emit('dq:changed', e); try { link().event('booking', e, false); } catch { /* link off */ } } }));
 const apiStart = async () => { const c = apiCfg(); if (!c.enabled) { await callApi().stop(); return callApi().status(); } await callApi().stop(); return callApi().start(c); };
+// ---- CareDesk Link: one outbound WebSocket to the hub (no tunnel / port / key to hand out). See docs/link.md ----
+const linkCfg = () => ({ enabled: false, ...((db && db.settings().link) || {}) }); const linkInfo = { center: '', error: '' };
+const linkGetToken = async () => { const r = await cloud.post(GAS(), { action: 'linkToken', session: cache.account && cache.account.session, ...(await devInfo()) }); linkInfo.center = (r && r.center) || ''; linkInfo.error = r && r.ok ? '' : (r && (r.code || (r.offline ? 'OFFLINE' : 'ERR'))) || 'ERR'; return r && r.ok ? r.token : null; };
+async function linkCommand(cmd, a) {
+  if (cmd === 'ping') return { version: pkg.version, time: Date.now(), clinic: (db.settings().clinic || {}).name || '' };
+  if (cmd === 'stats') { const t = svc.today(); return { today: t, bookings: db.get('SELECT COUNT(*) n FROM bookings WHERE date=?', t).n, doctorAppts: db.get('SELECT COUNT(*) n FROM doctor_appointments WHERE date=? AND archived=0', t).n, patients: db.get('SELECT COUNT(*) n FROM patients').n }; }
+  if (cmd === 'notify') { const title = String(a.title || '').slice(0, 80), body = String(a.body || '').slice(0, 300); if (!title) throw new Error('title required'); emit('notify', { title, body }); try { new Notification({ title, body }).show(); } catch { /* no desktop */ } return true; }
+  if (cmd === 'backup') { const out = exportBackup(db, { accountId: cache.account ? cache.account.username : 'local', appVersion: pkg.version }); const d = path.join(app.getPath('userData'), 'link-backups'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, out.fileName), out.buffer); for (const f of fs.readdirSync(d).sort().slice(0, -5)) { try { fs.unlinkSync(path.join(d, f)); } catch { /* ignore */ } } return { file: out.fileName, bytes: out.buffer.length }; }
+  throw new Error('unknown command');
+}
+let linkInst = null; const link = () => linkInst || (linkInst = require('./link').create({ hubUrl: cfg.hubUrl || '', getToken: linkGetToken, handle: (m, p, b) => callApi().internal(m, p, b), command: linkCommand, name: () => require('os').hostname(), version: () => pkg.version, onState: (st) => emit('link:state', st) }));
+const linkSync = () => { const c = linkCfg(); if (!cfg.hubUrl || !c.enabled || !cache.account || !cache.account.session) return link().stop(); link().start(); };
 const needAdmin = () => { if (!actor || !svc._perms(actor).includes('manage_settings')) { const e = new Error('FORBIDDEN'); e.code = 'FORBIDDEN'; throw e; } };
 const msStart = async () => { const c = msCfg(); if (!c.enabled) { await microsip().stop(); return microsip().status(); } return microsip().start(c.port); };
 const msExe = () => require('./microsip').findExe(msCfg().path);
@@ -175,7 +187,7 @@ ipcMain.handle('cd:cloud', wrap(async (action, args = {}) => {
   } else if (PAID && res.ok && ['trialStart', 'redeem'].includes(action) && res.token) lic.applyServer(res);
   else if (res.ok && action === 'verifyEmail' && cache.account) { cache.account.emailVerified = true; db.setSetting('account', cache.account); }
   else if (PAID && !res.ok && res.code && !res.offline) { if (['TRIAL_USED', 'EXPIRED', 'REVOKED', 'DEVICE_LIMIT', 'BANNED'].includes(res.code)) lic.applyServer(res); }
-  emit('license:changed', licStatus());
+  emit('license:changed', licStatus()); if (res.ok && (action === 'login' || action === 'oauthLogin')) linkSync();
   if (res.session) delete res.session; // session token stays in the main process
   return res;
 }));
@@ -195,6 +207,8 @@ const SYS = {
     try { await apiStart(); } catch (e) { db.setSetting('s.callApi', { ...next, enabled: false }); throw e; } return SYS.apiStatus(); },
   apiKeyCreate: ({ name, scopes }) => { needAdmin(); const a = require('./callapi'); const sc = (scopes || []).filter((x) => a.SCOPES.includes(x)); const nm = String(name || '').trim().slice(0, 40); if (!nm || !sc.length) throw new Error('name and scopes required');
     const key = a.newKey(); const list = apiKeys(); list.push({ id: require('crypto').randomBytes(4).toString('hex'), name: nm, scopes: sc, hash: a.hashKey(key), created: Date.now() }); db.setSetting('apikeys', list); return { key, ...SYS.apiStatus() }; }, // the key is shown once, only its hash is stored
+  linkStatus: () => { needAdmin(); return { available: !!cfg.hubUrl, enabled: linkCfg().enabled, signedIn: !!(cache.account && cache.account.session), center: linkInfo.center, error: linkInfo.error, ...link().status() }; },
+  linkSet: ({ enabled }) => { needAdmin(); db.setSetting('s.link', { enabled: !!enabled }); linkSync(); return SYS.linkStatus(); },
   apiKeyDelete: ({ id }) => { needAdmin(); db.setSetting('apikeys', apiKeys().filter((k) => k.id !== id)); return SYS.apiStatus(); },
   msStatus: () => { const c = msCfg(); const exe = msExe(); return { ...microsip().status(), enabled: c.enabled, path: c.path, found: exe, port: c.port, prefix: c.prefix, ini: exe ? require('./microsip').iniPathFor(exe) : '' }; },
   msSet: async ({ enabled, path: p, port, prefix }) => { const old = msCfg(); const next = { enabled: !!enabled, path: String(p || '').slice(0, 400), port: Number(port) || 3848, prefix: String(prefix || '').replace(/\D/g, '').slice(0, 4) };
@@ -320,7 +334,7 @@ function verifyIntegrity() {
 }
 app.on('second-instance', () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); if (!win.isVisible()) win.show(); win.focus(); } }); // a copy hidden in the tray must come back when the user starts the app again
 app.whenReady().then(() => {
-  setTimeout(() => { apiStart().catch(() => {}); }, 4000);
+  setTimeout(() => { apiStart().catch(() => {}); linkSync(); }, 4000);
   setTimeout(() => { msStart().catch(() => {}); }, 3500); // softphone bridge (only listens when enabled in Settings)
   setTimeout(() => { try { const pl = db.settings().phoneLink; if (pl && pl.enabled) phone().start(pl.port).catch(() => {}); } catch { /* ignore */ } }, 3000);
   Menu.setApplicationMenu(null);

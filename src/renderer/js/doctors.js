@@ -40,6 +40,16 @@ CD.callApiForm = () => {
     h('b', t('api.keys')), list, h('.row.wrap', nm, ...sc.map(([k, c]) => h('label.chk.row', c, t('api.s.' + k))), h('button.btn', { onclick: create }, ic('plus', 's'), t('api.new')))]);
   CD.sys('apiStatus').then(draw).catch(() => {}); return box;
 };
+CD.addDict({ 'lk.title': 'الربط السحابي (CareDesk Link)', 'lk.help': 'يربط هذا الجهاز بالكول سنتر وتطبيق الأندرويد عبر اتصال خارجي آمن واحد — دون تثبيت أي شيء أو فتح منافذ أو مفاتيح. يُستخدم حساب CareDesk المسجّل في هذا الجهاز.', 'lk.enable': 'تفعيل الربط', 'lk.off': 'متوقف', 'lk.online': 'متصل بالخدمة', 'lk.connecting': 'جارٍ الاتصال…', 'lk.offline': 'غير متصل — سيعيد المحاولة تلقائياً', 'lk.nohub': 'الخدمة لم تُفعَّل من المطوّر بعد', 'lk.signin': 'سجّل الدخول بحساب CareDesk أولاً', 'lk.NO_CENTER': 'حسابك غير مرتبط بمركز بعد — راسل المطوّر ليحدد مركزك', 'lk.center': 'المركز' },
+  { 'lk.title': 'Cloud link (CareDesk Link)', 'lk.help': 'Connects this PC to the call centre and the Android app through one secure outbound connection — nothing to install, no ports, no keys. Uses the CareDesk account signed in on this PC.', 'lk.enable': 'Enable link', 'lk.off': 'Off', 'lk.online': 'Connected', 'lk.connecting': 'Connecting…', 'lk.offline': 'Offline — retrying automatically', 'lk.nohub': 'Service not enabled by the developer yet', 'lk.signin': 'Sign in with your CareDesk account first', 'lk.NO_CENTER': 'Your account has no centre yet — ask the developer to set it', 'lk.center': 'Centre' });
+CD.linkForm = () => {
+  const box = h('.card.inset', { style: { padding: '12px', display: 'grid', gap: '10px' } }); const en = h('input.switch', { type: 'checkbox' }), info = h('small.dim');
+  const draw = (s) => { en.checked = !!s.enabled; en.disabled = !s.available; info.textContent = !s.available ? t('lk.nohub') : !s.signedIn ? t('lk.signin') : s.error === 'NO_CENTER' ? t('lk.NO_CENTER') : !s.enabled ? t('lk.off') : s.state === 'online' ? t('lk.online') + (s.center ? ` · ${t('lk.center')}: ${s.center}` : '') : s.state === 'connecting' ? t('lk.connecting') : t('lk.offline'); };
+  const load = () => CD.sys('linkStatus').then(draw).catch(() => {});
+  en.onchange = () => CD.try(async () => { draw(await CD.sys('linkSet', { enabled: en.checked })); }).catch(() => {});
+  CD.on && CD.on('link:state', load); const iv = setInterval(() => { if (!box.isConnected) return clearInterval(iv); load(); }, 5000);
+  CD.mount(box, [h('.row', ic('link', 's'), h('b', t('lk.title')), CD.help(t('lk.help'))), h('label.chk.row', en, t('lk.enable')), info]); load(); return box;
+};
 CD.views.doctors = async (root) => {
   clearInterval(tick);
   const docs = await CD.call('listDoctors');

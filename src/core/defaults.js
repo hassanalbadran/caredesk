@@ -21,6 +21,7 @@ const DEFAULTS = {
   backgroundOnMinimize: false, // minimise to tray and keep running
   backgroundOnClose: false,
   doctorQueue: { blankSlots: 3 }, // empty numbered rows kept at the top of each doctor's daily queue
+  link: { enabled: false }, // CareDesk Link (hub connection) — default OFF until the owner turns it on
   callApi: { enabled: false, port: 3850, lan: false }, // call-centre HTTP API (keys are kept apart from settings)
   microsip: { enabled: false, path: '', port: 3848, prefix: '' }, // softphone link (Settings > Integrations)
   autoUpdate: true,           // download new versions in the background and install them when the app is closed
