@@ -34,7 +34,7 @@ CD.diagPanel = () => CD.try(async () => {
   const scan = async () => { CD.mount(out, h('p.dim', t('dg.scanning'))); draw(await CD.sys('diagnose', { fix: false })); };
   const fix = async () => { if (!(await CD.confirm(t('dg.confirm')))) return; const r = await CD.sys('diagnose', { fix: true }); draw(r); CD.toast(t('dg.fixed')); CD.reloadView && CD.reloadView(); };
   const fixBtn = h('button.btn.pri', { onclick: () => CD.try(fix) }, ic('tools', 's'), t('dg.fix'));
-  const copy = () => navigator.clipboard.writeText(JSON.stringify(last, null, 1)).then(() => CD.toast('OK'));
+  const copy = () => CD.copy(JSON.stringify(last, null, 1));
   CD.dialog({ title: t('dg.title'), cls: 'wide', body: out, foot: (close) => [h('button.btn', { onclick: () => CD.try(scan) }, ic('refresh', 's'), t('dg.scan')), fixBtn, h('button.btn', { onclick: copy }, t('dg.copy')), h('.sp'), h('button.btn', { onclick: () => close() }, t('close') || 'x')] });
   await scan();
 });

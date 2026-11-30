@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, shell, dialog, session, Menu, Tray, nativeImage, Notification } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, session, Menu, Tray, nativeImage, Notification, clipboard } = require('electron');
 const path = require('path'); const fs = require('fs');
 const { DB } = require('../core/db'); const { Service } = require('../core/service');
 const { License, getFingerprint, getFingerprintAsync } = require('../core/license');
@@ -16,10 +16,17 @@ const ALLOWED_EXTERNAL = /^(https:|whatsapp:|tel:|mailto:)/i;
 if (process.argv.includes('--safe')) { app.disableHardwareAcceleration(); app.commandLine.appendSwitch('disable-gpu'); } // CareDesk Doctor "Safe mode": no graphics driver involved
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 
-// Local DB lives in the install folder (spec); falls back to userData when that folder is read-only.
+// The data lives in %APPDATA%\CareDesk\data: an installer update (or uninstall) replaces the program folder, so data must never sit there.
 function dataDir() {
-  const pref = app.isPackaged ? path.join(path.dirname(process.execPath), 'data') : path.join(__dirname, '../../data');
-  try { fs.mkdirSync(pref, { recursive: true }); fs.accessSync(pref, fs.constants.W_OK); return pref; } catch { const d = path.join(app.getPath('userData'), 'data'); fs.mkdirSync(d, { recursive: true }); return d; }
+  const d = app.isPackaged ? path.join(app.getPath('userData'), 'data') : path.join(__dirname, '../../data'); fs.mkdirSync(d, { recursive: true }); return d;
+}
+// Versions <= 1.2.0 kept the database in <install>\data: copy it over once (the old copy is left untouched).
+function migrateLegacyData() {
+  try {
+    if (!app.isPackaged) return; const old = path.join(path.dirname(process.execPath), 'data'), dst = dataDir();
+    if (!fs.existsSync(path.join(old, 'caredesk.sqlite')) || fs.existsSync(path.join(dst, 'caredesk.sqlite'))) return;
+    fs.cpSync(old, dst, { recursive: true });
+  } catch { /* the in-app update backup (restoreIfMissing) is the second chance */ }
 }
 let win, db, svc, lic, fpInfo, actor = null, importCache = null, rep = null, devUntil = 0, devFails = 0, devLockUntil = 0;
 let phoneInst = null; const phone = () => phoneInst || (phoneInst = require('./phonelink').create({ svc, redact: require('../core/service').redactMoney, onEvent: (k, ip) => { try { svc._log({ name: 'Phone' }, 'phone.' + k, 'ip', null, { ip }); } catch { /* ignore */ } } }));
@@ -36,8 +43,24 @@ async function queryLatest() {
   const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 12000);
   try { const r = await fetch(`https://api.github.com/repos/${cfg.githubRepo}/releases/latest`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'CareDesk' }, signal: ctl.signal }); if (!r.ok) return { ok: false, code: 'HTTP_' + r.status };
     const j = await r.json(); const ver = String(j.tag_name || '').replace(/^v/, ''); const asset = (j.assets || []).find((a) => /\.exe$/i.test(a.name));
-    return { ok: true, version: ver, current: app.getVersion(), newer: cmpVer(ver, app.getVersion()) > 0, notes: String(j.body || '').slice(0, 2000), url: asset ? asset.browser_download_url : '', size: asset ? asset.size : 0, digest: asset && /^sha256:[0-9a-f]{64}$/i.test(asset.digest || '') ? asset.digest.slice(7).toLowerCase() : '', page: j.html_url }; }
+    return { ok: true, version: ver, current: app.getVersion(), newer: cmpVer(ver, app.getVersion()) > 0, notes: String(j.body || '').slice(0, 2000), url: asset ? asset.browser_download_url : '', patch: patchInfo(j.assets), size: asset ? asset.size : 0, digest: asset && /^sha256:[0-9a-f]{64}$/i.test(asset.digest || '') ? asset.digest.slice(7).toLowerCase() : '', page: j.html_url }; }
   catch { return { ok: false, code: 'OFFLINE' }; } finally { clearTimeout(tm); }
+}
+// ---- light updates (asar-only) — see src/main/patch.js ----
+const patchLib = require('./patch'); const MY_SHELL = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, '../../config/shell.json'), 'utf8')).shell; } catch { return ''; } })();
+const RES_DIR = () => path.dirname(process.resourcesPath ? path.join(process.resourcesPath, 'app.asar') : '');
+const patchInfo = (assets) => (app.isPackaged && process.platform === 'win32' && patchLib.writable(RES_DIR()) ? patchLib.pickPatch(assets, MY_SHELL) : null);
+const PATCH_FILE = () => path.join(require('os').tmpdir(), 'CareDesk-patch.asar');
+async function fetchPatch(pt) {
+  if (!/^https:\/\/(github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)\//.test(pt.url || '')) throw new Error('BAD_UPDATE_URL');
+  const r = await fetch(pt.url, { redirect: 'follow' }); if (!r.ok) throw new Error('HTTP_' + r.status); const buf = Buffer.from(await r.arrayBuffer());
+  if (!patchLib.verifyAsar(buf, pt)) throw new Error('BAD_PATCH'); const f = PATCH_FILE(); fs.writeFileSync(f + '.part', buf); fs.renameSync(f + '.part', f); return f;
+}
+function applyPatch(restart, version) {
+  const target = path.join(process.resourcesPath, 'app.asar'); const man = path.join(path.dirname(process.execPath), 'Doctor', 'install-manifest.json'); let manSrc = '';
+  try { const nt = patchLib.bumpManifest(fs.readFileSync(man, 'utf8'), version, fs.statSync(PATCH_FILE()).size); if (nt) { manSrc = path.join(require('os').tmpdir(), 'CareDesk-manifest.json'); fs.writeFileSync(manSrc, nt); } } catch { /* Doctor manifest is optional */ }
+  const cmd = path.join(require('os').tmpdir(), 'CareDesk-patch.cmd'); fs.writeFileSync(cmd, patchLib.makeScript({ src: PATCH_FILE(), target, manSrc, manTarget: man, exe: process.execPath, run: !!restart }));
+  require('child_process').spawn('cmd.exe', ['/c', cmd], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
 }
 async function fetchInstaller(url, want = {}) {
   if (!/^https:\/\/(github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)\//.test(url || '') || !/\.exe(\?|$)/i.test(url)) throw new Error('BAD_UPDATE_URL');
@@ -50,7 +73,8 @@ async function fetchInstaller(url, want = {}) {
 }
 // restart=true: install now and reopen the app. restart=false: silent install after the app has closed (never while Windows is shutting down).
 function applyUpdate(restart) {
-  if (applying || !fs.existsSync(UPD_FILE())) return false; applying = true;
+  const isPatch = pending && pending.mode === 'patch'; if (applying || !fs.existsSync(isPatch ? PATCH_FILE() : UPD_FILE())) return false; applying = true;
+  if (isPatch) { try { backupForUpdate(); applyPatch(restart, pending.version); } catch (e) { applying = false; report('E901', 'patch update: ' + String(e && e.message).slice(0, 150)); return false; } if (restart) { quitting = true; setTimeout(() => app.quit(), 400); } return true; }
   try { backupForUpdate(); const args = restart ? ['/S', '--force-run'] : ['/S']; require('child_process').spawn(UPD_FILE(), args, { detached: true, stdio: 'ignore' }).unref(); } catch (e) { applying = false; report('E901', 'update launch: ' + String(e && e.message).slice(0, 150)); return false; }
   if (restart) { quitting = true; setTimeout(() => app.quit(), 400); } return true;
 }
@@ -60,7 +84,10 @@ async function autoUpdateTick() {
   try {
     if (db.settings().autoUpdate === false) return;
     const r = await queryLatest(); if (!r.ok || !r.newer || !r.url) return;
-    if (!pending || pending.version !== r.version) { await fetchInstaller(r.url, { size: r.size, digest: r.digest }); pending = { version: r.version, notes: r.notes }; }
+    if (!pending || pending.version !== r.version) {
+      let done = false; if (r.patch && r.patch.version === r.version) { try { await fetchPatch(r.patch); pending = { version: r.version, notes: r.notes, mode: 'patch' }; done = true; } catch { /* fall back to the full installer */ } }
+      if (!done) { await fetchInstaller(r.url, { size: r.size, digest: r.digest }); pending = { version: r.version, notes: r.notes, mode: 'full' }; }
+    }
     emit('update:ready', { version: r.version, notes: r.notes });
   } catch { /* try again next round */ } finally { autoBusy = false; }
 }
@@ -106,7 +133,7 @@ function ensureFp() {
   if (fpInfo) return Promise.resolve(fpInfo);
   return fpPromise || (fpPromise = getFingerprintAsync().then((r) => { fpInfo = r; try { fs.writeFileSync(fpCacheFile(), JSON.stringify({ ...r, host: require('os').hostname() })); } catch { /* ignore */ } return r; }));
 }
-// The data folder sits next to the program, and an installer update replaces that folder. So before every update we keep a safe copy in the user profile
+// Older versions kept the data next to the program (an installer replaces that folder). So before every update we keep a safe copy in the user profile
 // (VACUUM INTO = consistent copy of the live DB), and on start we put it back if the database file is gone.
 const backupDir = () => path.join(app.getPath('userData'), 'update-backup');
 function backupForUpdate() {
@@ -125,7 +152,7 @@ function restoreIfMissing() {
   } catch { return false; }
 }
 function boot() {
-  restoreIfMissing();
+  migrateLegacyData(); restoreIfMissing();
   db = new DB(path.join(dataDir(), 'caredesk.sqlite')); svc = new Service(db);
   if (PAID) fpInfo = getFingerprint(); // paid mode seals the licence to the machine and needs it at once
   else { try { const c = JSON.parse(fs.readFileSync(fpCacheFile(), 'utf8')); if (c && c.fp && c.host === require('os').hostname()) fpInfo = { fp: c.fp, parts: c.parts }; } catch { /* first run: computed later */ } }
@@ -207,6 +234,7 @@ const SYS = {
     try { await apiStart(); } catch (e) { db.setSetting('s.callApi', { ...next, enabled: false }); throw e; } return SYS.apiStatus(); },
   apiKeyCreate: ({ name, scopes }) => { needAdmin(); const a = require('./callapi'); const sc = (scopes || []).filter((x) => a.SCOPES.includes(x)); const nm = String(name || '').trim().slice(0, 40); if (!nm || !sc.length) throw new Error('name and scopes required');
     const key = a.newKey(); const list = apiKeys(); list.push({ id: require('crypto').randomBytes(4).toString('hex'), name: nm, scopes: sc, hash: a.hashKey(key), created: Date.now() }); db.setSetting('apikeys', list); return { key, ...SYS.apiStatus() }; }, // the key is shown once, only its hash is stored
+  copyText: ({ text }) => { clipboard.writeText(String(text == null ? '' : text).slice(0, 5000)); return true; }, // the system clipboard from the main process always works (navigator.clipboard needs focus/permission)
   linkStatus: () => { needAdmin(); return { available: !!cfg.hubUrl, enabled: linkCfg().enabled, signedIn: !!(cache.account && cache.account.session), center: linkInfo.center, error: linkInfo.error, ...link().status() }; },
   linkSet: ({ enabled }) => { needAdmin(); db.setSetting('s.link', { enabled: !!enabled }); linkSync(); return SYS.linkStatus(); },
   apiKeyDelete: ({ id }) => { needAdmin(); db.setSetting('apikeys', apiKeys().filter((k) => k.id !== id)); return SYS.apiStatus(); },

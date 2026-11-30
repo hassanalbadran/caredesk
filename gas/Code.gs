@@ -106,11 +106,13 @@ function finishLogin_(acc, sub, r) {
   const plat = r.platform === 'android' ? 'android' : 'pc';
   if (acc.status === 'banned') return { ok: false, code: 'BANNED' };
   if (!seatCheck_(acc, r.fp, r.parts, plat)) return { ok: false, code: 'DEVICE_LIMIT' };
-  touchDevice_(acc, r.fp, r.parts, r.deviceName, plat, sub ? 'sub' : 'owner'); upd_('Accounts', acc._row, { lastLoginAt: Date.now() });
-  const lic = bestLicense_(acc.id);
+  try { touchDevice_(acc, r.fp, r.parts, r.deviceName, plat, sub ? 'sub' : 'owner'); upd_('Accounts', acc._row, { lastLoginAt: Date.now() }); } catch (e) { log_('server', 'login-bookkeeping', String(e && e.message)); } // bookkeeping must never block a correct login
+  let lic = null; try { lic = bestLicense_(acc.id); } catch (e) { log_('server', 'login-license', String(e && e.message)); }
   return { ok: true, serverTime: Date.now(), account: publicAcc(acc), sub: sub ? { id: sub.subId, role: sub.role, perms: J(sub.perms, []), tempPass: String(sub.tempPass) === 'true' } : null,
-    session: hmacTok_({ a: acc.id, s: sub ? sub.subId : '' }, 90 * DAY), token: lic ? issueToken_(acc, lic, r.fp) : null, hasLicense: !!lic };
+    session: hmacTok_({ a: acc.id, s: sub ? sub.subId : '' }, 90 * DAY), token: lic ? safeToken_(acc, lic, r.fp) : null, hasLicense: !!lic };
 }
+// open edition: a missing/invalid licence signing key must not stop anybody from logging in
+function safeToken_(acc, lic, fp) { try { return issueToken_(acc, lic, fp); } catch (e) { log_('server', 'login-token', String(e && e.message)); return null; } }
 function accountBy_(id) { const k = String(id || '').trim().toLowerCase(); return all_('Accounts').filter((a) => String(a.id) === id || String(a.username).toLowerCase() === k || String(a.email).toLowerCase() === k)[0] || null; }
 function seatCheck_(acc, fp, parts, plat) {
   plat = plat === 'android' ? 'android' : 'pc';
@@ -296,7 +298,7 @@ function doPost(e) {
     const fn = API[r.action];
     if (!fn) return out({ ok: false, code: 'UNKNOWN_ACTION' });
     return out(fn(r));
-  } catch (err) { log_('server', 'error', String(err && err.message)); return out({ ok: false, code: 'SERVER_ERROR' }); }
+  } catch (err) { log_('server', 'error', String(err && err.message)); return out({ ok: false, code: 'SERVER_ERROR', error: String(err && err.message).slice(0, 160) }); }
   finally { try { lock.releaseLock(); } catch (x) { /* not held */ } }
 }
 const out = (o) => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);

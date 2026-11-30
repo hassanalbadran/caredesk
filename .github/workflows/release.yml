@@ -12,8 +12,13 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm audit --omit=dev --audit-level=high
-      - run: npx electron-builder --win --x64 --publish never
+      - run: npm run dist
+      - name: Light-update asset (app.asar only; used when the Electron/installer "shell" did not change)
+        shell: bash
+        run: |
+          VER="${GITHUB_REF_NAME#v}"; SHELL8=$(node -p "require('./config/shell.json').shell")
+          cp dist/win-unpacked/resources/app.asar "dist/CareDesk-${VER}-patch-${SHELL8}.asar"
       - name: Publish installer to the PUBLIC releases repo (source repo stays private)
         shell: bash
         env: { GH_TOKEN: '${{ secrets.RELEASES_TOKEN }}' }
-        run: gh release create "${GITHUB_REF_NAME}" dist/*.exe --repo "${{ vars.RELEASES_REPO }}" --title "CareDesk ${GITHUB_REF_NAME}" --notes "CareDesk ${GITHUB_REF_NAME}" --latest
+        run: gh release create "${GITHUB_REF_NAME}" dist/*.exe dist/*-patch-*.asar --repo "${{ vars.RELEASES_REPO }}" --title "CareDesk ${GITHUB_REF_NAME}" --notes "CareDesk ${GITHUB_REF_NAME}" --latest

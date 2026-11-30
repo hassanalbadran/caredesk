@@ -50,3 +50,9 @@ NOTE: DeepSeek fragments (TS/React/better-sqlite3) were NOT adopted (conflict wi
 - GAS: `center` on accounts, `API.linkToken`, `adm_setCenter`, `adm_linkToken`; private helper functions renamed with `_` (closes the google.script.run exposure).
 - Call-centre: hub mode (`HUB_URL`+`HUB_KEY`), `AGENTS` login without KV, `/auth/health`.
 - NOT built yet: Android hub client/screens; dashboard rewrite (speed, password-only login, composer, transfer relay).
+
+## v1.2.1 (fixes)
+- Data now lives in %APPDATA%\CareDesk\data (was <install>\data, wiped by every installer run). One-time copy from the old folder on first start; in-app update backup still restores if needed. NOTE: updating a 1.2.0 PC by running the installer by hand still wipes its old <install>\data → export a backup (Settings) or copy that folder first. From 1.2.1 on updates keep everything.
+- Login SERVER_ERROR fixed in GAS (licence-token/bookkeeping failures no longer block a correct login; SERVER_ERROR now carries the reason).
+- Copy buttons use the main-process clipboard (CD.copy). Real version shown on login/terms (no hard-coded "beta").
+- Light updates: release asset CareDesk-<ver>-patch-<shell8>.asar (app.asar only) used when config/shell.json matches; otherwise the full installer. src/main/patch.js, scripts/make-shell.js, release.yml. Swap-on-exit script is untested on real Windows.

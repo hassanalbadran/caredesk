@@ -43,7 +43,8 @@ const Auth = CD.Auth = {};
 const root = () => $('#screen');
 const fld = (label, input) => h('label.fld', h('span', label), input);
 const inp = (type = 'text', ph = '', extra = {}) => h('input.in', { type, placeholder: ph, autocomplete: 'off', ...extra });
-const logo = () => h('div', { style: { textAlign: 'center' } }, h('div', { style: { fontSize: '30px', fontWeight: 700, color: 'var(--acc)' } }, 'CareDesk'), h('div.dim', t('welcome.sub')), h('div.dim', { style: { fontSize: '11px' } }, 'v0.1.0-beta.2'));
+const verTag = () => { const e = h('div.dim', { style: { fontSize: '11px' } }, ' '); CD.sys('info').then((i) => { e.textContent = 'v' + i.version; }).catch(() => {}); return e; }; // real version, never a hard-coded string
+const logo = () => h('div', { style: { textAlign: 'center' } }, h('div', { style: { fontSize: '30px', fontWeight: 700, color: 'var(--acc)' } }, 'CareDesk'), h('div.dim', t('welcome.sub')), verTag());
 const { PRICES: TP, TIERS: TT } = window.CD_PLANS;
 const FEATS = (tier) => { const e = TT[tier]; return [
   [true, t('f.core')], [true, t('f.pc').replace('{n}', e.pc)], [e.android > 0, t('f.android')], [true, t('f.sec').replace('{n}', e.secretaries >= 99 ? t('f.unl') : e.secretaries)],

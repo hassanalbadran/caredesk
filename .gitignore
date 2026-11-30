@@ -4,3 +4,4 @@ dist/
 config.local.json
 gas/.clasp.json
 secrets/
+config/shell.json

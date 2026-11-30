@@ -138,3 +138,9 @@ test('CareDesk Link token: off without LINK_SECRET, needs a centre and a licence
   assert.throws(() => g.adm('adm_linkToken', 'forged'), /AUTH/); assert.ok(g.adm('adm_linkToken', adm).split('.').length === 2);
   assert.throws(() => g.adm('adm_setCenter', adm, 'lina', 'bad center!'), /BAD_CENTER/);
 });
+
+test('login still works when the licence signing key is missing/broken or the device bookkeeping fails (open edition)', () => {
+  const g = boot(); const a = g.signup('omar', D1); g.adm('adm_grant', g.run('hmacTok_')({ admin: true }, 3600000), 'omar', 'custom', 30);
+  g.props.LICENSE_PRIVATE_KEY = 'not a key'; const r = g.api('login', { id: 'omar', password: 'Passw0rd!', ...D1 }); assert.ok(r.ok, JSON.stringify(r)); assert.strictEqual(r.token, null); assert.ok(r.session);
+  delete g.props.LICENSE_PRIVATE_KEY; assert.ok(g.api('login', { id: 'omar', password: 'Passw0rd!', ...D1 }).ok);
+});

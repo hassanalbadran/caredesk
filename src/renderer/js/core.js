@@ -66,6 +66,10 @@ CD.confirm = (msg, { ok = t('ok'), danger = false, title = t('confirm') } = {}) 
   const d = CD.dialog({ title, cls: 'sm', body: h('p', { style: { margin: 0, whiteSpace: 'pre-line' } }, msg), foot: (close) => [h('button.btn', { onclick: () => { res(false); close(); } }, t('cancel')), h('button.btn' + (danger ? '.bad' : '.pri'), { onclick: () => { res(true); close(); } }, ok)], onClose: () => res(false) });
   return d;
 });
+CD.copy = async (text, msg) => { // copy + feedback; never claims success when the copy failed
+  let ok = false; try { await CD.sys('copyText', { text }); ok = true; } catch { try { await navigator.clipboard.writeText(text); ok = true; } catch { /* below */ } }
+  CD.toast(ok ? (msg || (CD.lang === 'en' ? 'Copied' : 'تم النسخ')) : (CD.lang === 'en' ? 'Copy failed — select the text and press Ctrl+C' : 'تعذّر النسخ — حدّد النص واضغط Ctrl+C'), ok ? '' : 'bad'); return ok;
+};
 CD.toast = (msg, kind = '') => {
   let box = $('#toasts'); if (!box) { box = h('div#toasts', { popover: 'manual' }); document.body.append(box); }
   if (!box.matches(':popover-open')) box.showPopover(); else { box.hidePopover(); box.showPopover(); } // re-promote above freshly opened dialogs
