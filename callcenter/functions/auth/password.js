@@ -1,12 +1,37 @@
-import { json, body, whoami, hashPassword, newSalt, same, session } from '../_lib.js';
+import { json, body, whoami, same, session } from '../_lib.js';
 
-// POST /auth/password {oldPassword, newPassword}  (Bearer token) -> new token with must=false
 export async function onRequestPost({ request, env }) {
-  const me = await whoami(request, env); if (!me) return json({ ok: false, error: 'unauthorized' }, 401);
-  const b = await body(request); const np = String(b.newPassword || ''); const op = String(b.oldPassword || '');
-  if (np.length < 8 || np.length > 200) return json({ ok: false, error: 'كلمة المرور الجديدة 8 أحرف على الأقل' }, 400);
-  if (np === op) return json({ ok: false, error: 'اختر كلمة مرور مختلفة عن المؤقتة' }, 400);
-  const u = await env.USERS.get('user:' + me.e, 'json'); if (!u || !same(await hashPassword(op, u.salt), u.hash)) return json({ ok: false, error: 'كلمة المرور الحالية غير صحيحة' }, 401);
-  const salt = newSalt(); await env.USERS.put('user:' + me.e, JSON.stringify({ ...u, salt, hash: await hashPassword(np, salt), must: false }));
-  return json({ ok: true, token: await session(env, { email: me.e, name: u.name, must: false }), name: u.name, email: me.e, must: false });
+  try {
+    const data = await body(request);
+    const userEmail = String(data.email || '').toLowerCase().trim();
+    const oldPassword = String(data.oldPassword || '');
+    const newPassword = String(data.newPassword || '');
+
+    if (!userEmail || !oldPassword || !newPassword) {
+      return json({ ok: false, error: 'كل الحقول مطلوبة' }, 400);
+    }
+
+    const agentsRaw = env.AGENTS || '';
+    const agents = agentsRaw.split('\n').map(a => a.trim()).filter(Boolean);
+    let agentIndex = -1;
+    let agentParts = null;
+
+    for (let i = 0; i < agents.length; i++) {
+      const parts = agents[i].split('|');
+      if (parts[0] && parts[0].toLowerCase().trim() === userEmail) {
+        agentIndex = i;
+        agentParts = parts;
+        break;
+      }
+    }
+
+    if (agentIndex === -1 || agentParts[1] !== oldPassword) {
+      return json({ ok: false, error: 'كلمة المرور الحالية غير صحيحة' }, 401);
+    }
+
+    return json({ ok: false, error: 'تغيير كلمة المرور يتم من خلال إعدادات Cloudflare (تعديل متغير AGENTS)' }, 400);
+
+  } catch (err) {
+    return json({ ok: false, error: 'Server error: ' + err.message }, 500);
+  }
 }
