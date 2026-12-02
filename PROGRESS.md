@@ -56,3 +56,12 @@ NOTE: DeepSeek fragments (TS/React/better-sqlite3) were NOT adopted (conflict wi
 - Login SERVER_ERROR fixed in GAS (licence-token/bookkeeping failures no longer block a correct login; SERVER_ERROR now carries the reason).
 - Copy buttons use the main-process clipboard (CD.copy). Real version shown on login/terms (no hard-coded "beta").
 - Light updates: release asset CareDesk-<ver>-patch-<shell8>.asar (app.asar only) used when config/shell.json matches; otherwise the full installer. src/main/patch.js, scripts/make-shell.js, release.yml. Swap-on-exit script is untested on real Windows.
+
+## Call-centre works while the clinic PC is off
+- Desktop sends `{t:'sync', doctors:[…]}` on connect + when doctors change (link.js `snapshot`/`sync`); hub (core.js) stores it, serves `GET api/doctors` from it, lists queued bookings as pending rows, validates bookings before queueing.
+- Call-centre UI: «بانتظار المركز» status, «المركز مطفأ — الحجز متاح» chip, doctors refreshed every 2 min, clear message if a clinic never connected.
+
+## Call-centre phone-first redesign + concurrency
+- callcenter/public rewritten (index.html, style.css, app.js): mobile-first, buttons not selects, bottom sheets, DnD with placeholder (pointer events, grip only), per-agent prefs (lang/home/view/dnd), AR/EN.
+- Backend: doctor_appointments.client_id (unique) + `moveDoctorAppt` + PATCH `{beforeId}`; callapi.internal serialized; hub flush sequential, dedupes by clientId, 'duplicate' on double tap.
+- Tests: tests/callapi.test.js (parallel bookings/moves), hub.test.mjs (ordered delivery), callcenter/test/ui.mjs (390px phone flow + screenshots).

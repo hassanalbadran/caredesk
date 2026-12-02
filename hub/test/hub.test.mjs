@@ -12,14 +12,14 @@ function room() {
   return { core, socks, pushes, store, tick: (ms) => { clock += ms; }, now: () => clock };
 }
 const WSLAST = {};
-function desktop(r, handle, command) {
+function desktop(r, handle, command, snapshot) {
   class FakeWS { // the hub side of the socket is `peer`
     constructor() { WSLAST.ws = this; this.readyState = 0; this.peer = { att: { connectedAt: r.now(), lastSeen: r.now() }, send: (d) => queueMicrotask(() => this.onmessage && this.onmessage({ data: d })) }; r.socks.push(this.peer); queueMicrotask(() => { this.readyState = 1; this.onopen && this.onopen(); }); }
     send(d) { queueMicrotask(() => r.core.onMessage(this.peer, d)); }
     close() { this.readyState = 3; r.socks.splice(r.socks.indexOf(this.peer), 1); this.onclose && this.onclose({ code: 1000 }); }
   }
-  const timers = []; const link = create({ hubUrl: 'https://hub.test', getToken: async () => 'tok', handle, command, name: () => 'PC-1', version: () => '1.2.0', WS: FakeWS, setTimeoutFn: (f) => { timers.push(f); return timers.length; }, clearTimeoutFn: () => {}, setIntervalFn: () => 1, clearIntervalFn: () => {} });
-  return { link, timers };
+  const timers = [], ivs = []; const link = create({ hubUrl: 'https://hub.test', getToken: async () => 'tok', handle, command, name: () => 'PC-1', version: () => '1.2.0', snapshot, WS: FakeWS, setTimeoutFn: (f) => { timers.push(f); return timers.length; }, clearTimeoutFn: () => {}, setIntervalFn: (f) => { ivs.push(f); return ivs.length; }, clearIntervalFn: () => {} });
+  return { link, timers, ivs };
 }
 const wait = () => new Promise((r) => setTimeout(r, 5));
 
@@ -44,6 +44,43 @@ test('offline: reads fail with 503, bookings are queued and delivered when the P
   const got = []; const d = desktop(r, async (m, p, b) => { got.push(b); return { status: 201, json: { ok: true } }; }, async () => ({})); d.link.start(); await wait(); await wait(); await wait();
   assert.strictEqual(got.length, 1); assert.strictEqual(got[0].patientName, 'Ali'); assert.ok(got[0].queuedAt); assert.strictEqual((await r.core.status()).queued, 0);
   assert.ok((await r.core.events()).some((e) => e.name === 'queued.delivered'));
+});
+
+test('offline cache: doctors synced once, call-centre still reads them, books, and sees its own pending rows', async () => {
+  const r = room(); let docs = [{ id: 2, name: 'د. علي', start: '09:00', end: '14:00', days_off: ['fri'], est_min: 15 }];
+  const d = desktop(r, async () => ({ status: 201, json: { ok: true } }), async () => ({}), () => docs); d.link.start(); await wait(); await wait();
+  assert.strictEqual((await r.core.call('GET', 'api/doctors')).json.cached, undefined); // live device -> goes through (fake desktop answers), not the cache
+  d.link.stop(); await r.core.onClose(); assert.strictEqual(r.core.live().length, 0);
+  const g = await r.core.call('GET', 'api/doctors'); assert.strictEqual(g.status, 200); assert.ok(g.json.cached); assert.deepStrictEqual(g.json.data[0], { id: 2, name: 'د. علي', start: '09:00', end: '14:00', days_off: ['fri'], est_min: 15 });
+  assert.strictEqual((await r.core.call('POST', 'api/appointments', { name: 'x' })).status, 400); // no date
+  assert.strictEqual((await r.core.call('POST', 'api/appointments', { patientName: 'x', date: '1/2/2026' })).status, 400);
+  assert.strictEqual((await r.core.call('POST', 'api/appointments', { patientName: 'Sara', date: '2026-12-05', doctorId: 2, phone: '07' })).status, 202);
+  const l = await r.core.call('GET', 'api/appointments?date=2026-12-05'); assert.strictEqual(l.json.data.length, 1); assert.strictEqual(l.json.data[0].status, 'pending'); assert.strictEqual(l.json.data[0].patient_name, 'Sara'); assert.deepStrictEqual(l.json.data[0].missing, []);
+  assert.strictEqual((await r.core.call('GET', 'api/appointments?date=2026-12-06')).json.data.length, 0);
+  assert.strictEqual((await r.core.call('GET', 'api/appointments?from=2026-12-01&to=2026-12-31')).json.data.length, 1);
+  assert.strictEqual((await r.core.call('GET', 'api/patients')).status, 503);
+});
+
+test('offline cache: unknown clinic that never connected says needsFirstConnect', async () => {
+  const r = room(); const g = await r.core.call('GET', 'api/doctors'); assert.strictEqual(g.status, 503); assert.ok(g.json.needsFirstConnect);
+});
+
+test('link client sends doctors on connect and again only when they change', async () => {
+  const r = room(); let docs = [{ id: 1, name: 'A' }]; const d = desktop(r, async () => ({ status: 200, json: {} }), async () => ({}), () => docs);
+  d.link.start(); await wait(); await wait(); const first = await r.store.get('doctors'); assert.strictEqual(first.list[0].name, 'A');
+  d.ivs.at(-1)(); await wait(); assert.strictEqual((await r.store.get('doctors')).list.length, 1); // heartbeat, nothing changed -> no new sync frame
+  docs = [{ id: 1, name: 'A' }, { id: 2, name: 'B' }]; d.ivs.at(-1)(); await wait(); await wait(); assert.strictEqual((await r.store.get('doctors')).list.length, 2); // changed -> synced
+  await r.core.onMessage(r.socks[0], JSON.stringify({ t: 'sync', doctors: 'junk' })); assert.strictEqual((await r.store.get('doctors')).list.length, 2); // malformed frame ignored
+});
+
+test('queued bookings are delivered strictly in the order received, once each, with a clientId (no duplicates, no reordering)', async () => {
+  const r = room(); const book = (n, extra = {}) => r.core.call('POST', 'api/appointments', { patientName: n, date: '2026-12-05', ...extra });
+  await book('first'); r.tick(5); await book('second', { clientId: 'cid-12345678' }); r.tick(5); const dup = await book('second', { clientId: 'cid-12345678' }); assert.ok(dup.json.duplicate); r.tick(5); await book('third');
+  assert.strictEqual((await r.core.status()).queued, 3);
+  const got = []; const d = desktop(r, async (m, p, b) => { await new Promise((ok) => setTimeout(ok, got.length === 0 ? 20 : 1)); got.push([b.patientName, b.clientId]); return { status: 201, json: { ok: true } }; }, async () => ({}));
+  d.link.start(); for (let i = 0; i < 15 && got.length < 3; i++) await new Promise((ok) => setTimeout(ok, 10));
+  assert.deepStrictEqual(got.map((x) => x[0]), ['first', 'second', 'third']); assert.strictEqual(got[1][1], 'cid-12345678'); assert.ok(got[0][1] && got[2][1]); assert.strictEqual((await r.core.status()).queued, 0);
+  await r.core.flush(); assert.strictEqual(got.length, 3); // nothing left to resend
 });
 
 test('stale heartbeat = offline; heartbeat revives; events + push + offline alarm', async () => {

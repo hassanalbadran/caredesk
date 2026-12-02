@@ -80,3 +80,27 @@ test('internal (CareDesk Link): same routes and validation without a socket or k
   assert.strictEqual((await o.srv.internal('GET', 'api/nothing')).status, 404);
   await o.srv.stop();
 });
+
+test('PATCH can change only the status (phone / hub): arrived then finished, bad status ignored', async () => {
+  const o = await boot(); const add = await o.srv.internal('POST', 'api/appointments', { doctorId: o.doc, patientName: 'علي', phone: '07701234567', date: '2026-12-01', agent: 'Sara' }); const id = add.json.data.id;
+  assert.strictEqual((await o.srv.internal('PATCH', 'api/appointments/' + id, { status: 'arrived' })).status, 200);
+  assert.strictEqual((await o.srv.internal('GET', 'api/appointments?date=2026-12-01')).json.data[0].status, 'arrived');
+  await o.srv.internal('PATCH', 'api/appointments/' + id, { status: 'finished' }); assert.strictEqual((await o.srv.internal('GET', 'api/appointments?date=2026-12-01')).json.data[0].status, 'finished');
+  await o.srv.internal('PATCH', 'api/appointments/' + id, { status: 'weird' }); assert.strictEqual((await o.srv.internal('GET', 'api/appointments?date=2026-12-01')).json.data[0].status, 'finished');
+  await o.srv.stop();
+});
+
+test('agents booking at the same instant: unique queue numbers in arrival order, double tap = one booking, drag & drop re-order is lossless', async () => {
+  const o = await boot(); const D = '2026-12-10'; const post = (n, extra = {}) => o.srv.internal('POST', 'api/appointments', { patientName: n, phone: '0770', date: D, doctorId: o.doc, ...extra });
+  const rs = await Promise.all(Array.from({ length: 12 }, (_, i) => post('P' + i, { agent: 'A' + (i % 3) }))); // 3 agents + the clinic desk, all at once
+  assert.ok(rs.every((r) => r.status === 201)); assert.deepStrictEqual(rs.map((r) => r.json.data.seq), Array.from({ length: 12 }, (_, i) => i + 4)); /* 3 blank slots by default */ assert.strictEqual(new Set(rs.map((r) => r.json.data.id)).size, 12);
+  const desk = o.svc.addDoctorAppt({ doctorId: o.doc, patientName: 'Desk', date: D }, o.A); assert.strictEqual(desk.seq, 16); // the secretary adding at the same time gets the next number, nobody is overwritten
+  const a = await post('Twice', { clientId: 'cid-aaaa-1111' }); const b = await post('Twice', { clientId: 'cid-aaaa-1111' }); assert.strictEqual(a.json.data.id, b.json.data.id); assert.ok(b.json.data.duplicate); assert.strictEqual(o.svc.listDoctorAppts({ doctorId: o.doc, date: D }).length, 14);
+  // two agents move different people at the same moment: both moves apply, no row lost or duplicated, the set of numbers is unchanged
+  const ids = rs.map((r) => r.json.data.id); const before = o.svc.listDoctorAppts({ doctorId: o.doc, date: D }).map((r) => r.seq).join();
+  const mv = await Promise.all([o.srv.internal('PATCH', 'api/appointments/' + ids[5], { beforeId: ids[0] }), o.srv.internal('PATCH', 'api/appointments/' + ids[2], { beforeId: ids[0] }), o.srv.internal('PATCH', 'api/appointments/' + ids[0], { beforeId: null })]);
+  assert.ok(mv.every((r) => r.status === 200 && Array.isArray(r.json.order)));
+  const after = o.svc.listDoctorAppts({ doctorId: o.doc, date: D }); assert.strictEqual(after.map((r) => r.seq).join(), before); assert.strictEqual(new Set(after.map((r) => r.id)).size, 14);
+  assert.deepStrictEqual(after.map((r) => r.id), [ids[5], ids[2], ids[1], ids[3], ids[4], ...ids.slice(6), desk.id, a.json.data.id, ids[0]]); assert.strictEqual((await o.srv.internal('PATCH', 'api/appointments/99999', { beforeId: null })).status, 404);
+  await o.srv.stop();
+});

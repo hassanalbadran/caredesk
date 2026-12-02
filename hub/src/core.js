@@ -21,11 +21,22 @@ export class RoomCore {
       try { dev.ws.send(JSON.stringify({ ...frame, id })); } catch { clearTimeout(t); this.pending.delete(id); resolve({ status: 503, json: { ok: false, error: 'offline' } }); }
     });
   }
+  // What the clinic PC tells the hub once (doctors + hours): tiny, kept so the call-centre keeps working while the PC is off.
+  async doctors() { return (await this.storage.get('doctors')) || null; }
   async call(method, path, body) {
+    const key = method + ' ' + path.split('?')[0];
     if (!this.live().length) {
-      if (QUEUABLE.test(method + ' ' + path.split('?')[0])) { // store-and-forward: a booking made while the clinic PC is off is delivered when it comes back
+      if (key === 'GET api/doctors') { const d = await this.doctors(); return d ? { status: 200, json: { ok: true, data: d.list, cached: true, cachedAt: d.at } } : { status: 503, json: { ok: false, error: 'offline', needsFirstConnect: true } }; }
+      if (key === 'GET api/appointments') { // only what this call-centre has submitted and the clinic has not received yet
+        const u = new URLSearchParams(path.split('?')[1] || ''); const date = u.get('date'), from = u.get('from'), to = u.get('to'); const q = (await this.storage.get('q')) || [];
+        const data = q.filter((x) => { const d = (x.body || {}).date; return date ? d === date : (!from || d >= from) && (!to || d <= to); }).map((x) => ({ id: x.qid, doctor_id: Number(x.body.doctorId) || 0, patient_name: x.body.patientName || x.body.name || '', phone: x.body.phone || '', age: x.body.age == null ? null : x.body.age, address: x.body.address || '', date: x.body.date, seq: null, status: 'pending', wait_seconds: 0, added_by: x.body.agent || '', missing: [], kind: x.body.type === 'therapy' ? 'therapy' : 'doctor', time: x.body.time || '', pending: true }));
+        return { status: 200, json: { ok: true, data, offline: true } };
+      }
+      if (QUEUABLE.test(key)) { // store-and-forward: a booking made while the clinic PC is off is delivered when it comes back
+        const b = body || {}; if (!String(b.patientName || b.name || '').trim() || !/^\d{4}-\d{2}-\d{2}$/.test(String(b.date || ''))) return { status: 400, json: { ok: false, error: 'patientName and date (YYYY-MM-DD) are required' } };
         return this.mutex(async () => { const q = ((await this.storage.get('q')) || []).filter((x) => this.now() - x.at < QUEUE_TTL); if (q.length >= QUEUE_MAX) return { status: 429, json: { ok: false, error: 'queue full' } };
-          q.push({ qid: 'q' + this.now().toString(36) + (++this.seq), at: this.now(), method, path, body }); await this.storage.put('q', q); return { status: 202, json: { ok: true, queued: true, data: { id: null, seq: null, missing: [] } } }; });
+          const cid = /^[\w-]{6,40}$/.test(String(b.clientId || '')) ? String(b.clientId) : null; if (cid && q.some((x) => x.qid === cid)) return { status: 202, json: { ok: true, queued: true, duplicate: true, data: { id: null, seq: null, missing: [] } } }; // double tap / retry
+          q.push({ qid: cid || 'q' + this.now().toString(36) + (++this.seq), at: this.now(), method, path, body: b }); await this.storage.put('q', q); return { status: 202, json: { ok: true, queued: true, data: { id: null, seq: null, missing: [] } } }; });
       }
       return { status: 503, json: { ok: false, error: 'offline' } };
     }
@@ -38,6 +49,7 @@ export class RoomCore {
     const now = this.now();
     if (m.t === 'hello') { this.touch(ws, { name: String(m.name || '').slice(0, 60), version: String(m.version || '').slice(0, 20), lastSeen: now }); await this.flush(); }
     else if (m.t === 'hb') this.touch(ws, { lastSeen: now });
+    else if (m.t === 'sync' && Array.isArray(m.doctors)) await this.storage.put('doctors', { at: now, list: m.doctors.slice(0, 50).map((d) => ({ id: Number(d.id) || 0, name: String(d.name || '').slice(0, 120), start: d.start || null, end: d.end || null, days_off: Array.isArray(d.days_off) ? d.days_off.slice(0, 400) : [], est_min: Number(d.est_min) || null })) });
     else if (m.t === 'res') { const f = this.pending.get(m.id); if (f) { this.pending.delete(m.id); f({ status: Number(m.status) || 200, json: m.json }); } }
     else if (m.t === 'event') await this.addEvent({ name: String(m.name || '').slice(0, 40), data: m.data || {}, push: !!m.push });
   }
@@ -47,12 +59,21 @@ export class RoomCore {
     if (e.push) await this.push({ type: e.data.type || e.name, title: e.data.title || e.name, body: e.data.body || '' });
   }
   async events(since = 0) { return ((await this.storage.get('ev')) || []).filter((e) => e.ts > since); }
+  // Delivers the queue strictly in the order it was received (so queue numbers follow the order agents pressed "save"); stops at the first
+  // failure and keeps the rest. Each item carries its qid as clientId, so a redelivery after a lost answer can never create a second booking.
   async flush() {
-    const q = ((await this.storage.get('q')) || []).filter((x) => this.now() - x.at < QUEUE_TTL); if (!q.length) return 0;
-    for (const it of q) this.roundTrip({ t: 'req', method: it.method, path: it.path, body: { ...it.body, queuedAt: it.at } }).then(async (r) => {
-      if (r.status < 300 || (r.status >= 400 && r.status < 500 && r.status !== 429)) { await this.mutex(async () => { const cur = ((await this.storage.get('q')) || []).filter((x) => x.qid !== it.qid); await this.storage.put('q', cur); }); await this.addEvent({ name: r.status < 300 ? 'queued.delivered' : 'queued.rejected', data: { path: it.path, status: r.status } }); }
-    });
-    return q.length;
+    if (this.flushing) return 0; this.flushing = true; let n = 0;
+    try {
+      const q = ((await this.storage.get('q')) || []).filter((x) => this.now() - x.at < QUEUE_TTL).sort((x, y) => x.at - y.at);
+      for (const it of q) {
+        if (!this.live().length) break;
+        const r = await this.roundTrip({ t: 'req', method: it.method, path: it.path, body: { ...it.body, clientId: it.qid, queuedAt: it.at } });
+        if (!(r.status < 300 || (r.status >= 400 && r.status < 500 && r.status !== 429))) break; n++;
+        await this.mutex(async () => { await this.storage.put('q', ((await this.storage.get('q')) || []).filter((x) => x.qid !== it.qid)); });
+        await this.addEvent({ name: r.status < 300 ? 'queued.delivered' : 'queued.rejected', data: { path: it.path, status: r.status } });
+      }
+    } finally { this.flushing = false; }
+    return n;
   }
   async onClose() { if (!this.live().length) await this.storage.put('last', this.now()); }
   // alarm: ~3 min after the last device left; tell the owner's phone if nobody came back

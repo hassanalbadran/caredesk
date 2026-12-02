@@ -2,8 +2,10 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#235347">
 <meta name="robots" content="noindex,nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>CareDesk · مركز الاتصال</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23235347'/%3E%3Cpath d='M16 7v18M7 16h18' stroke='%23DAF1DE' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,42 +14,44 @@
 </head>
 <body>
 <section id="login" class="gate" hidden>
-  <form class="card gate-card" id="loginForm" autocomplete="on">
-    <div class="logo"><i></i><b>CareDesk</b><small>مركز الاتصال</small></div>
-    <label>البريد الإلكتروني<input id="lEmail" type="email" name="email" placeholder="name@call.co" autocomplete="username" dir="ltr" required></label>
-    <label>كلمة المرور<input id="lPass" type="password" name="password" autocomplete="current-password" dir="ltr" required></label>
+  <div class="gate-lang seg sm" id="gateLang"></div>
+  <form class="gate-card" id="loginForm" autocomplete="on">
+    <div class="logo"><i></i><b>CareDesk</b><small data-i="app"></small></div>
+    <label><span data-i="email"></span><input id="lEmail" type="email" name="email" placeholder="name@call.co" autocomplete="username" dir="ltr" required></label>
+    <label><span data-i="password"></span><input id="lPass" type="password" name="password" autocomplete="current-password" dir="ltr" required></label>
     <p class="err" id="lErr" role="alert"></p>
-    <button class="btn pri" id="lGo">تسجيل الدخول</button>
+    <button class="btn pri block" id="lGo" data-i="login"></button>
   </form>
-  <form class="card gate-card" id="changeForm" hidden>
-    <div class="logo"><i></i><b>كلمة مرور جديدة</b></div>
-    <p class="dim">هذه أول مرة تدخل فيها بكلمة المرور المؤقتة. اختر كلمة مرور خاصة بك (8 أحرف على الأقل).</p>
+  <form class="gate-card" id="changeForm" hidden>
+    <div class="logo"><i></i><b data-i="newPassTitle"></b></div>
+    <p class="dim" data-i="newPassHint"></p>
     <input type="text" name="email" autocomplete="username" hidden>
-    <label>كلمة المرور المؤقتة<input id="cOld" type="password" autocomplete="current-password" dir="ltr" required></label>
-    <label>كلمة المرور الجديدة<input id="cNew" type="password" autocomplete="new-password" dir="ltr" minlength="8" required></label>
-    <label>تأكيد كلمة المرور<input id="cNew2" type="password" autocomplete="new-password" dir="ltr" minlength="8" required></label>
+    <label><span data-i="tempPass"></span><input id="cOld" type="password" autocomplete="current-password" dir="ltr" required></label>
+    <label><span data-i="newPass"></span><input id="cNew" type="password" autocomplete="new-password" dir="ltr" minlength="8" required></label>
+    <label><span data-i="newPass2"></span><input id="cNew2" type="password" autocomplete="new-password" dir="ltr" minlength="8" required></label>
     <p class="err" id="cErr" role="alert"></p>
-    <button class="btn pri" id="cGo">حفظ ومتابعة</button>
+    <button class="btn pri block" id="cGo" data-i="saveContinue"></button>
   </form>
 </section>
 
 <div id="app" hidden>
-  <header class="top">
-    <div class="brand"><i></i><b>CareDesk</b><small>مركز الاتصال</small></div>
-    <nav id="tabs" class="tabs" role="tablist"></nav>
-    <div class="top-r">
-      <span id="live" class="live" title="آخر تحديث"><i></i><span>—</span></span>
-      <button class="btn pri" id="addBtn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>إضافة حجز</button>
-      <button class="user" id="userBtn" title="تسجيل الخروج"><span id="userName"></span><svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></button>
+  <header class="bar">
+    <div class="bar-row">
+      <i class="mark" aria-hidden="true"></i>
+      <nav id="centers" class="seg grow" role="tablist"></nav>
+      <span id="live" class="live" role="status"><i></i></span>
+      <button class="icon-btn" id="setBtn" data-ia="settings"></button>
     </div>
+    <div id="strip" class="strip" role="listbox"></div>
   </header>
   <main class="wrap">
-    <section class="card day" id="dayCard"></section>
-    <aside class="card cal" id="calCard"></aside>
+    <div id="docs" class="chips"></div>
+    <div id="list"></div>
   </main>
+  <div class="fab-wrap"><button class="fab" id="addBtn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span data-i="newBooking"></span></button></div>
 </div>
 
-<dialog id="modal"></dialog>
+<div id="sheetWrap" class="sheet-wrap" hidden><div class="scrim" id="scrim"></div><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div id="toasts" class="toasts" aria-live="polite"></div>
 <script src="config.js"></script>
 <script src="app.js"></script>

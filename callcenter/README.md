@@ -27,3 +27,9 @@ The session is kept in the browser for 30 days.
 - «إضافة حجز»: **Doctor appointment** (name, phone, doctor, day, time; days off and hours come from the doctor's profile, e.g. a doctor who starts at 4 PM never shows 8 AM) or **Therapy session** (name + phone required; age/address optional) which reaches the secretary as a "therapy session request" under the "No doctor" tab.
 - A web worker polls every center in the background; new bookings flash, toast, and badge the other center's tab.
 - Tests: `npm test` (functions) and `node test/ui.mjs` (browser, needs Playwright).
+
+## Phone-first agent app
+- Built for phones (agents work from home): bottom sheets, big buttons instead of dropdowns, day strip, doctor chips, floating «حجز جديد».
+- Per-agent settings (saved on the device, per email): language AR/EN, main centre, list or tiles, drag & drop on/off.
+- Drag the ⋮⋮ handle to re-order a day's queue (or use «تقديم/تأخير بمكان» in the detail sheet). Needs the clinic app online; offline bookings show as «بانتظار المركز».
+- Two agents + the clinic desk booking at once: numbers are assigned in arrival order, double taps are de-duplicated (`clientId`), nothing is lost.

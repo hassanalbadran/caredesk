@@ -22,7 +22,7 @@ function create({ svc, keys, touch = () => {}, onChange = () => {} }) {
     const h = String(req.headers.authorization || ''); const k = h.startsWith('Bearer ') ? h.slice(7).trim() : String(req.headers['x-api-key'] || '').trim(); if (!k) return null;
     const hh = Buffer.from(hashKey(k)); return keys().find((x) => { const a = Buffer.from(x.hash); return a.length === hh.length && crypto.timingSafeEqual(a, hh); }) || null;
   }
-  const fields = (b, key) => ({ doctorId: b.doctorId == null ? undefined : Number(b.doctorId) || 0, patientName: txt(b.patientName ?? b.name, 120), phone: txt(b.phone, 30), time: txt(b.time, 5), kind: b.type === 'therapy' ? 'therapy' : undefined, age: b.age === undefined ? undefined : (b.age === null || b.age === '' ? null : Number(b.age)), address: txt(b.address, 200), date: txt(b.date, 10), by: txt(b.agent ?? b.addedBy, 60) || key.name });
+  const fields = (b, key) => ({ doctorId: b.doctorId == null ? undefined : Number(b.doctorId) || 0, patientName: txt(b.patientName ?? b.name, 120), phone: txt(b.phone, 30), time: txt(b.time, 5), clientId: /^[\w-]{6,40}$/.test(String(b.clientId || '')) ? String(b.clientId) : null, status: ['booked', 'arrived', 'finished'].includes(b.status) ? b.status : undefined, kind: b.type === 'therapy' ? 'therapy' : undefined, age: b.age === undefined ? undefined : (b.age === null || b.age === '' ? null : Number(b.age)), address: txt(b.address, 200), date: txt(b.date, 10), by: txt(b.agent ?? b.addedBy, 60) || key.name });
   const handler = async (req, res) => {
     if (req.method === 'OPTIONS') return send(res, 204, {});
     const ip = (req.socket && req.socket.remoteAddress) || '?'; const f = fails.get(ip) || { n: 0, until: 0 }; if (Date.now() < f.until) return err(res, 429, 'too many failed attempts');
@@ -41,12 +41,14 @@ function create({ svc, keys, touch = () => {}, onChange = () => {} }) {
       }
       if (req.method === 'POST' && p === '/api/appointments') {
         if (!need('add')) return; const b = fields(await readBody(req), key); if (!b.patientName) return err(res, 400, 'patientName is required'); if (!b.date || !DATE.test(b.date)) return err(res, 400, 'date (YYYY-MM-DD) is required');
-        const r = svc().addDoctorAppt({ doctorId: b.doctorId, patientName: b.patientName, phone: b.phone, age: b.age, address: b.address, date: b.date, addedBy: b.by, kind: b.kind, time: b.time || null }, actor); onChange({ kind: 'add', id: r.id, name: b.patientName, by: b.by, missing: r.missing });
+        const r = svc().addDoctorAppt({ doctorId: b.doctorId, patientName: b.patientName, phone: b.phone, age: b.age, address: b.address, date: b.date, addedBy: b.by, kind: b.kind, time: b.time || null, clientId: b.clientId }, actor); onChange({ kind: 'add', id: r.id, name: b.patientName, by: b.by, missing: r.missing });
         return send(res, 201, { ok: true, data: r });
       }
       const m = /^\/api\/appointments\/(\d+)$/.exec(p);
       if (req.method === 'PATCH' && m) {
-        if (!need('edit')) return; const b = fields(await readBody(req), key); svc().updateDoctorAppt({ id: Number(m[1]), patientName: b.patientName, phone: b.phone, age: b.age, address: b.address, date: b.date, doctorId: b.doctorId, time: b.time }, actor); onChange({ kind: 'edit', id: Number(m[1]) });
+        if (!need('edit')) return; const raw = await readBody(req); const b = fields(raw, key);
+        if (raw && Object.prototype.hasOwnProperty.call(raw, 'beforeId')) { const order = svc().moveDoctorAppt({ id: Number(m[1]), beforeId: raw.beforeId == null ? null : Number(raw.beforeId) }, actor); onChange({ kind: 'edit', id: Number(m[1]) }); return send(res, 200, { ok: true, order }); } // drag & drop: "put this one before that one"
+        svc().updateDoctorAppt({ id: Number(m[1]), patientName: b.patientName, phone: b.phone, age: b.age, address: b.address, date: b.date, doctorId: b.doctorId, time: b.time }, actor); if (b.status) svc().setDoctorApptStatus({ id: Number(m[1]), status: b.status }, actor); onChange({ kind: 'edit', id: Number(m[1]) });
         return send(res, 200, { ok: true });
       }
       return err(res, 404, 'not found');
@@ -54,7 +56,9 @@ function create({ svc, keys, touch = () => {}, onChange = () => {} }) {
   };
   const status = () => ({ running: !!server, port, lan, urls: lan ? ips().map((a) => `http://${a}:${port}`) : [`http://127.0.0.1:${port}`] });
   // in-process call for CareDesk Link (no socket, no key): same routes, same validation, same scopes
-  const internal = (method, pathq, body) => new Promise((ok) => {
+  let chain = Promise.resolve(); // hub/agent requests run strictly one after the other, in arrival order
+  const internal = (method, pathq, body) => { const run = () => internal_(method, pathq, body); const p = chain.then(run, run); chain = p.catch(() => {}); return p; };
+  const internal_ = (method, pathq, body) => new Promise((ok) => {
     const { Readable } = require('stream'); const req = Object.assign(Readable.from(body == null ? [] : [JSON.stringify(body)]), { method, url: '/' + String(pathq).replace(/^\/+/, ''), headers: {}, socket: {}, __link: true });
     handler(req, { writeHead(c) { this.c = c; }, end(t) { let j = {}; try { j = JSON.parse(t || '{}'); } catch { /* empty */ } ok({ status: this.c, json: j }); } });
   });
