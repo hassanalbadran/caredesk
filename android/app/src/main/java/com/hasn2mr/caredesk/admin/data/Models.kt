@@ -73,7 +73,7 @@ interface SessionDao {
     suspend fun total(acc: String): Int
 }
 
-@Database(entities = [SessionEntity::class], version = 1, exportSchema = true)
+@Database(entities = [SessionEntity::class], version = 1, exportSchema = false)
 abstract class AppDb : RoomDatabase() {
     abstract fun sessions(): SessionDao
 }
