@@ -74,7 +74,8 @@ fun LinkScreen(vm: LinkViewModel, onBack: () -> Unit) {
                         Text(stringResource(R.string.link_summary) + " · " + s.date, style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
                         if (s.late.isEmpty() && s.off.isEmpty()) Text(stringResource(R.string.link_none), color = cs.onSurfaceVariant)
                         s.late.forEach { Text(it.text, color = Color(0xFF3A3000), modifier = Modifier.fillMaxWidth().background(Yellow, RoundedCornerShape(8.dp)).padding(8.dp)) }
-                        s.off.forEach { Text("⚠️ ${it.therapist} — ${stringResource(R.string.link_off)} (${it.count})", color = cs.error) }
+                        val linkOffText = stringResource(R.string.link_off)
+s.off.forEach { Text("⚠️ ${it.therapist} — $linkOffText (${it.count})", color = cs.error) }
                         if (s.free.isNotEmpty()) Text(stringResource(R.string.link_free), style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
                         s.free.forEach { f -> Text(f.name + ": " + f.gaps.joinToString("  ") { g -> "${g.start}–${g.end}" }, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant) }
                     }

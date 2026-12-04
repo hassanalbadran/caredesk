@@ -8,6 +8,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.unit.sp
 import com.hasn2mr.caredesk.admin.R
 
@@ -28,6 +29,10 @@ val ArabicBody = FontFamily(
     Font(R.font.zain_bold, FontWeight.SemiBold),
     Font(R.font.zain_bold, FontWeight.Bold),
 )
+
+@OptIn(ExperimentalTextApi::class)
+private fun variable(res: Int, w: FontWeight) =
+    Font(res, w, FontStyle.Normal, variationSettings = FontVariation.Settings(w, FontStyle.Normal))
 
 private fun variable(res: Int, w: FontWeight) =
     Font(res, w, FontStyle.Normal, variationSettings = FontVariation.Settings(w, FontStyle.Normal))
