@@ -62,10 +62,11 @@ fun LinkScreen(vm: LinkViewModel, onBack: () -> Unit) {
                     if ((st?.queued ?: 0) > 0) Text(stringResource(R.string.link_queued, st?.queued ?: 0), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     if (ui.error.isNotEmpty()) Text(ui.error, color = cs.error, style = MaterialTheme.typography.bodySmall)
                 }
+                val notifyBody = stringResource(R.string.link_notify_body)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val enabled = st?.online == true && ui.busy.isEmpty()
                     Button({ vm.run("ping") }, enabled = enabled) { Text(stringResource(R.string.link_ping)) }
-                    OutlinedButton({ vm.notifyTest("CareDesk", stringResource(R.string.link_notify_body)) }, enabled = enabled) { Text(stringResource(R.string.link_notify)) }
+                    OutlinedButton({ vm.notifyTest("CareDesk", notifyBody) }, enabled = enabled) { Text(stringResource(R.string.link_notify)) }
                     OutlinedButton({ vm.run("backup") }, enabled = enabled) { Text(stringResource(R.string.link_backup)) }
                 }
                 if (ui.message.isNotEmpty()) Text(ui.message, color = cs.onSurface)
@@ -74,8 +75,7 @@ fun LinkScreen(vm: LinkViewModel, onBack: () -> Unit) {
                         Text(stringResource(R.string.link_summary) + " · " + s.date, style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
                         if (s.late.isEmpty() && s.off.isEmpty()) Text(stringResource(R.string.link_none), color = cs.onSurfaceVariant)
                         s.late.forEach { Text(it.text, color = Color(0xFF3A3000), modifier = Modifier.fillMaxWidth().background(Yellow, RoundedCornerShape(8.dp)).padding(8.dp)) }
-                        val linkOffText = stringResource(R.string.link_off)
-s.off.forEach { Text("⚠️ ${it.therapist} — $linkOffText (${it.count})", color = cs.error) }
+                        s.off.forEach { Text("⚠️ ${it.therapist} — ${stringResource(R.string.link_off)} (${it.count})", color = cs.error) }
                         if (s.free.isNotEmpty()) Text(stringResource(R.string.link_free), style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
                         s.free.forEach { f -> Text(f.name + ": " + f.gaps.joinToString("  ") { g -> "${g.start}–${g.end}" }, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant) }
                     }

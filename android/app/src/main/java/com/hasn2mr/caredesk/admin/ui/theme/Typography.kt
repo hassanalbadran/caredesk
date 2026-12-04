@@ -1,6 +1,7 @@
 package com.hasn2mr.caredesk.admin.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -8,7 +9,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.unit.sp
 import com.hasn2mr.caredesk.admin.R
 
@@ -31,23 +31,20 @@ val ArabicBody = FontFamily(
 )
 
 @OptIn(ExperimentalTextApi::class)
-private fun variable(res: Int, w: FontWeight) =
-    Font(res, w, FontStyle.Normal, variationSettings = FontVariation.Settings(w, FontStyle.Normal))
-
-private fun variable(res: Int, w: FontWeight) =
+private fun varFont(res: Int, w: FontWeight): Font =
     Font(res, w, FontStyle.Normal, variationSettings = FontVariation.Settings(w, FontStyle.Normal))
 
 val LatinHeading = FontFamily(
-    variable(R.font.latin_heading, FontWeight.Normal),
-    variable(R.font.latin_heading, FontWeight.SemiBold),
-    variable(R.font.latin_heading, FontWeight.Bold),
+    varFont(R.font.latin_heading, FontWeight.Normal),
+    varFont(R.font.latin_heading, FontWeight.SemiBold),
+    varFont(R.font.latin_heading, FontWeight.Bold),
 )
 
 val LatinBody = FontFamily(
-    variable(R.font.inter_var, FontWeight.Normal),
-    variable(R.font.inter_var, FontWeight.Medium),
-    variable(R.font.inter_var, FontWeight.SemiBold),
-    variable(R.font.inter_var, FontWeight.Bold),
+    varFont(R.font.inter_var, FontWeight.Normal),
+    varFont(R.font.inter_var, FontWeight.Medium),
+    varFont(R.font.inter_var, FontWeight.SemiBold),
+    varFont(R.font.inter_var, FontWeight.Bold),
 )
 
 private fun TextUnit.scaled(f: Float): TextUnit = (value * f).sp
