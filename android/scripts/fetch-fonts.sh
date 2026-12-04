@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Downloads the open-source fonts into app/src/main/res/font (run by CI; safe to run locally).
 # Custom files placed in android/fonts-custom/ always win:
-#   arabic_body_regular.ttf  arabic_body_bold.ttf   (Zanjabeel)
-#   latin_heading.ttf                               (Wasted Vindey, if you prefer it over Playfair Display)
+#   latin_heading.ttf  inter_var.ttf
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT=app/src/main/res/font
@@ -32,13 +31,10 @@ fallback "$OUT/zain_bold.ttf"      "$OUT/zain_regular.ttf"
 fallback "$OUT/zain_light.ttf"     "$OUT/zain_regular.ttf"
 fallback "$OUT/zain_extrabold.ttf" "$OUT/zain_bold.ttf"
 
-# Arabic body: Zanjabeel if supplied, otherwise Zain so the build never breaks.
-[ -f fonts-custom/arabic_body_regular.ttf ] && cp fonts-custom/arabic_body_regular.ttf "$OUT/arabic_body_regular.ttf" || cp "$OUT/zain_regular.ttf" "$OUT/arabic_body_regular.ttf"
-[ -f fonts-custom/arabic_body_bold.ttf ]    && cp fonts-custom/arabic_body_bold.ttf    "$OUT/arabic_body_bold.ttf"    || cp "$OUT/zain_bold.ttf"    "$OUT/arabic_body_bold.ttf"
 [ -f fonts-custom/latin_heading.ttf ]       && cp fonts-custom/latin_heading.ttf       "$OUT/latin_heading.ttf" || true
 [ -f fonts-custom/inter_var.ttf ]           && cp fonts-custom/inter_var.ttf           "$OUT/inter_var.ttf" || true
 # Every font the app references must exist, otherwise the Gradle build fails with a clear message here instead.
-for f in zain_light zain_regular zain_bold zain_extrabold arabic_body_regular arabic_body_bold inter_var latin_heading; do
+for f in zain_light zain_regular zain_bold zain_extrabold inter_var latin_heading; do
   [ -s "$OUT/$f.ttf" ] || { echo "ERROR: $OUT/$f.ttf is missing - put it in android/fonts-custom/ or fix the URL in this script" >&2; exit 1; }
 done
 ls -l "$OUT"

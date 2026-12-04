@@ -158,21 +158,12 @@
       try {
         if (!GAS) { GAS = $('gasu').value.trim(); localStorage.setItem('cd_gas', GAS); }
         const r = await rpc('adm_login', $('pw').value);
-        if (r.ok) { $('l1').hidden = true; $('l2').hidden = false; $('otp').focus(); }
+        if (r.ok) { TOK = r.token; $('login').hidden = true; $('app').hidden = false; boot(); }
         else { $('lerr').textContent = r.code === 'LOCKED' ? 'تم القفل مؤقتاً' : 'كلمة المرور غير صحيحة'; }
       } catch (e) { $('lerr').textContent = 'خطأ: ' + (e.message || e); }
     };
 
-    $('go2').onclick = async () => {
-      try {
-        const r = await rpc('adm_verify', $('otp').value);
-        if (r.ok) { TOK = r.token; $('login').hidden = true; $('app').hidden = false; boot(); }
-        else { $('lerr').textContent = 'الرمز غير صحيح'; }
-      } catch (e) { $('lerr').textContent = 'خطأ: ' + (e.message || e); }
-    };
-
     $('pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('go1').click(); });
-    $('otp').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('go2').click(); });
     $('out').onclick = () => location.reload();
 
     const VIEWS = { accounts: ['الحسابات', vAccounts], alerts: ['التنبيهات', vAlerts], errors: ['الأخطاء', vErrors], notices: ['إشعارات التطبيق', vNotices], news: ['الرسائل والنشرات', vNews], backups: ['طلبات النسخ', vBackups], updates: ['التحديثات', vUpdates], log: ['السجل', vLog] };

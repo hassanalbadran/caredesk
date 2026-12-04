@@ -105,7 +105,7 @@ function onIncomingCall(number) {
 // ---- call-centre API (Settings > Doctors > Call-centre API) ----
 const apiCfg = () => ({ enabled: false, port: 3850, lan: false, ...((db && db.settings().callApi) || {}) });
 const apiKeys = () => (db ? db.getSetting('apikeys', []) : []);
-let apiInst = null; const callApi = () => apiInst || (apiInst = require('./callapi').create({ svc: () => svc, keys: apiKeys, touch: (id) => { const k = apiKeys(); const x = k.find((y) => y.id === id); if (x && Date.now() - (x.last || 0) > 60000) { x.last = Date.now(); db.setSetting('apikeys', k); } }, onChange: (e) => { emit('dq:changed', e); try { link().event('booking', e, false); } catch { /* link off */ } } }));
+let apiInst = null; const callApi = () => apiInst || (apiInst = require('./callapi').create({ svc: () => svc, plane: () => planeInst(), keys: apiKeys, touch: (id) => { const k = apiKeys(); const x = k.find((y) => y.id === id); if (x && Date.now() - (x.last || 0) > 60000) { x.last = Date.now(); db.setSetting('apikeys', k); } }, onChange: (e) => { emit('dq:changed', e); try { link().event('booking', e, false); } catch { /* link off */ } } }));
 const apiStart = async () => { const c = apiCfg(); if (!c.enabled) { await callApi().stop(); return callApi().status(); } await callApi().stop(); return callApi().start(c); };
 // ---- CareDesk Link: one outbound WebSocket to the hub (no tunnel / port / key to hand out). See docs/link.md ----
 const linkCfg = () => ({ enabled: false, ...((db && db.settings().link) || {}) }); const linkInfo = { center: '', error: '' };
@@ -113,11 +113,13 @@ const linkGetToken = async () => { const r = await cloud.post(GAS(), { action: '
 async function linkCommand(cmd, a) {
   if (cmd === 'ping') return { version: pkg.version, time: Date.now(), clinic: (db.settings().clinic || {}).name || '' };
   if (cmd === 'stats') { const t = svc.today(); return { today: t, bookings: db.get('SELECT COUNT(*) n FROM bookings WHERE date=?', t).n, doctorAppts: db.get('SELECT COUNT(*) n FROM doctor_appointments WHERE date=? AND archived=0', t).n, patients: db.get('SELECT COUNT(*) n FROM patients').n }; }
+  if (['day', 'month', 'patients', 'patient', 'team', 'activity'].includes(cmd)) return require('./linkcmd').create(svc)[cmd](a || {}); // read-only manager views
+  if (cmd === 'planeSummary') return planeInst().summary(/^\d{4}-\d{2}-\d{2}$/.test(String(a.date || '')) ? a.date : svc.today()); // manager app: late log, therapists off, free time
   if (cmd === 'notify') { const title = String(a.title || '').slice(0, 80), body = String(a.body || '').slice(0, 300); if (!title) throw new Error('title required'); emit('notify', { title, body }); try { new Notification({ title, body }).show(); } catch { /* no desktop */ } return true; }
   if (cmd === 'backup') { const out = exportBackup(db, { accountId: cache.account ? cache.account.username : 'local', appVersion: pkg.version }); const d = path.join(app.getPath('userData'), 'link-backups'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, out.fileName), out.buffer); for (const f of fs.readdirSync(d).sort().slice(0, -5)) { try { fs.unlinkSync(path.join(d, f)); } catch { /* ignore */ } } return { file: out.fileName, bytes: out.buffer.length }; }
   throw new Error('unknown command');
 }
-let linkInst = null; const link = () => linkInst || (linkInst = require('./link').create({ hubUrl: cfg.hubUrl || '', getToken: linkGetToken, handle: (m, p, b) => callApi().internal(m, p, b), command: linkCommand, name: () => require('os').hostname(), version: () => pkg.version, onState: (st) => emit('link:state', st) }));
+let linkInst = null; const link = () => linkInst || (linkInst = require('./link').create({ hubUrl: cfg.hubUrl || '', getToken: linkGetToken, handle: (m, p, b) => callApi().internal(m, p, b), command: linkCommand, planeSecret: () => { try { const c = db && planeInst().cfg(); return c && c.enabled ? c.webhookSecret : ''; } catch { return ''; } }, snapshot: () => (db && svc ? svc.listDoctors().filter((d) => d.active !== 0).map((d) => ({ id: d.id, name: d.name, start: d.start, end: d.end, days_off: d.days_off, est_min: d.est_min })) : null), name: () => require('os').hostname(), version: () => pkg.version, onState: (st) => emit('link:state', st) }));
 const linkSync = () => { const c = linkCfg(); if (!cfg.hubUrl || !c.enabled || !cache.account || !cache.account.session) return link().stop(); link().start(); };
 const needAdmin = () => { if (!actor || !svc._perms(actor).includes('manage_settings')) { const e = new Error('FORBIDDEN'); e.code = 'FORBIDDEN'; throw e; } };
 const msStart = async () => { const c = msCfg(); if (!c.enabled) { await microsip().stop(); return microsip().status(); } return microsip().start(c.port); };
@@ -151,9 +153,13 @@ function restoreIfMissing() {
     fs.copyFileSync(path.join(d, 'caredesk.sqlite'), dst); if (fs.existsSync(path.join(d, 'fonts'))) fs.cpSync(path.join(d, 'fonts'), path.join(dataDir(), 'fonts'), { recursive: true }); return true;
   } catch { return false; }
 }
+let planeObj = null; const planeInst = () => planeObj || (planeObj = new (require('../core/plane').Plane)(svc));
+// every minute: yellow late alerts; first tick after 00:00 pushes the day's list to Plane (also catches up if the PC was off at midnight)
+let planeDay = '';
+function planeTick() { try { if (!svc) return; const p = planeInst(); p.lateScan(); const d = svc.today(); if (d !== planeDay) { planeDay = d; p.morning(d).catch(() => {}); } } catch { /* never crash the app */ } }
 function boot() {
   migrateLegacyData(); restoreIfMissing();
-  db = new DB(path.join(dataDir(), 'caredesk.sqlite')); svc = new Service(db);
+  db = new DB(path.join(dataDir(), 'caredesk.sqlite')); svc = new Service(db); svc.onEvent = (a, e, i, d) => planeInst().onEvent(a, e, i, d); setTimeout(planeTick, 20000); setInterval(planeTick, 60000);
   if (PAID) fpInfo = getFingerprint(); // paid mode seals the licence to the machine and needs it at once
   else { try { const c = JSON.parse(fs.readFileSync(fpCacheFile(), 'utf8')); if (c && c.fp && c.host === require('os').hostname()) fpInfo = { fp: c.fp, parts: c.parts }; } catch { /* first run: computed later */ } }
   lic = new License({ db, fp: fpInfo ? fpInfo.fp : 'pending', publicKey: pubKey }); if (PAID) lic.ensureStarted();
@@ -234,6 +240,18 @@ const SYS = {
     try { await apiStart(); } catch (e) { db.setSetting('s.callApi', { ...next, enabled: false }); throw e; } return SYS.apiStatus(); },
   apiKeyCreate: ({ name, scopes }) => { needAdmin(); const a = require('./callapi'); const sc = (scopes || []).filter((x) => a.SCOPES.includes(x)); const nm = String(name || '').trim().slice(0, 40); if (!nm || !sc.length) throw new Error('name and scopes required');
     const key = a.newKey(); const list = apiKeys(); list.push({ id: require('crypto').randomBytes(4).toString('hex'), name: nm, scopes: sc, hash: a.hashKey(key), created: Date.now() }); db.setSetting('apikeys', list); return { key, ...SYS.apiStatus() }; }, // the key is shown once, only its hash is stored
+  planeGet: () => { needAdmin(); const c = planeInst().cfg(); return { ...c, apiKey: c.apiKey ? '••••' : '', webhookSecret: c.webhookSecret ? '••••' : '', hasKey: !!c.apiKey, members: c.members || [], therapists: svc.getCatalog().therapists.map((t) => ({ id: t.id, name: t.name })) }; },
+  planeSave: (p) => { needAdmin(); const x = { ...p }; if (!x.apiKey || /^•+$/.test(x.apiKey)) delete x.apiKey; if (!x.webhookSecret || /^•+$/.test(x.webhookSecret)) delete x.webhookSecret; planeInst().saveCfg(x); try { link().plane(); } catch { /* link off */ } return SYS.planeGet(); },
+  planeSetup: async () => { needAdmin(); const r = await planeInst().setup({ hubUrl: cfg.hubUrl || '', center: linkInfo.center || '' }); try { link().plane(); } catch { /* link off */ } return { ...r, state: SYS.planeGet() }; },
+  planeTest: async () => { needAdmin(); const r = await planeInst().req('GET', 'states/'); return { ok: true, states: (r.results || r || []).map((s) => ({ id: s.id, name: s.name, group: s.group })) }; },
+  planeMorning: async ({ date }) => { needAdmin(); return planeInst().morning(date || svc.today()); },
+  planeOff: ({ date }) => planeInst().reassignOptions && planeInst().offToday(date || svc.today()).map((x) => ({ ...x, options: planeInst().reassignOptions(date || svc.today(), x.id) })),
+  planeReassign: ({ ids, toTherapistId }) => planeInst().reassign({ ids, toTherapistId }, actor),
+  planeFree: ({ date }) => planeInst().freeSlots(date || svc.today()),
+  planeLate: ({ date }) => planeInst().lateLog(date || svc.today()),
+  planeSnapshots: ({ date }) => planeInst().snapshots(date || svc.today()),
+  planeSnapshot: ({ id }) => planeInst().snapshotGet(id),
+  planeSummary: ({ date }) => planeInst().summary(date || svc.today()),
   copyText: ({ text }) => { clipboard.writeText(String(text == null ? '' : text).slice(0, 5000)); return true; }, // the system clipboard from the main process always works (navigator.clipboard needs focus/permission)
   linkStatus: () => { needAdmin(); return { available: !!cfg.hubUrl, enabled: linkCfg().enabled, signedIn: !!(cache.account && cache.account.session), center: linkInfo.center, error: linkInfo.error, ...link().status() }; },
   linkSet: ({ enabled }) => { needAdmin(); db.setSetting('s.link', { enabled: !!enabled }); linkSync(); return SYS.linkStatus(); },

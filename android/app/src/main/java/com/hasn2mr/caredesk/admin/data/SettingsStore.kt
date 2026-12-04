@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.hasn2mr.caredesk.admin.util.LocaleHelper
 import kotlinx.coroutines.flow.Flow
@@ -24,6 +25,10 @@ class SettingsStore(private val ctx: Context) {
     private val kLang = stringPreferencesKey("lang")
     private val kScale = floatPreferencesKey("fontScale")
     private val kMotion = booleanPreferencesKey("reduceMotion")
+
+    private val kTips = stringSetPreferencesKey("tips")
+    fun tipSeen(key: String): Flow<Boolean> = ctx.settingsStore.data.map { key in (it[kTips] ?: emptySet()) }
+    suspend fun markTip(key: String) { ctx.settingsStore.edit { it[kTips] = (it[kTips] ?: emptySet()) + key } }
 
     val flow: Flow<UiSettings> = ctx.settingsStore.data.map { p ->
         UiSettings(p[kTheme] ?: "system", p[kLang] ?: "system", p[kScale] ?: 1f, p[kMotion] ?: false)

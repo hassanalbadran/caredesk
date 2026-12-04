@@ -65,3 +65,11 @@ NOTE: DeepSeek fragments (TS/React/better-sqlite3) were NOT adopted (conflict wi
 - callcenter/public rewritten (index.html, style.css, app.js): mobile-first, buttons not selects, bottom sheets, DnD with placeholder (pointer events, grip only), per-agent prefs (lang/home/view/dnd), AR/EN.
 - Backend: doctor_appointments.client_id (unique) + `moveDoctorAppt` + PATCH `{beforeId}`; callapi.internal serialized; hub flush sequential, dedupes by clientId, 'duplicate' on double tap.
 - Tests: tests/callapi.test.js (parallel bookings/moves), hub.test.mjs (ordered delivery), callcenter/test/ui.mjs (390px phone flow + screenshots).
+
+## v1.2.2 — Plane integration
+- Fix: themes (light/sand/ocean) now override the whole `--f1..f4/--s1/--s2` palette, so no UI stays dark green. Default font is now Zain (desktop + Android).
+- src/core/plane.js: Arabic work items at 00:00 (unassigned until «حضر»), arrival => assign + state, timer/finish sync, webhook -> startTimer/finishSession (event_id dedupe), therapist day-off alert + reassignOptions/reassign, freeSlots, lateScan + permanent late_log, day_snapshots, summary() for the manager app.
+- Request budget: one queue, 'high' (live) ≤55/min, 'low' (bulk) ≤33/min, 429 => wait+retry; no comments call (assignment notifies).
+- plane.setup(): one-click project/4 states/therapist matching/webhook; secret handed to the hub over the link socket ({t:'plane'}); hub verifies HMAC in the Room (core.planeWebhook) and drops events while the PC is off.
+- Hooks: Service.onEvent from _log; main.js planeTick (every minute + after midnight); SYS plane*; callapi POST /api/plane/webhook (hub only); renderer js/plane.js (settings card + board).
+- Tests: tests/plane.test.js (7), hub.test.mjs (13), tests/ui/plane.js. NOT tried against a real Plane account. Docs: docs/plane-setup-ar.md.

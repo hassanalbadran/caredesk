@@ -103,9 +103,10 @@ test('login brute force locks; admin needs password + e-mailed code; admin funct
   for (let i = 0; i < 8; i++) assert.strictEqual(g.api('login', { id: 'ivan', password: 'wrong', ...D1 }).code, 'BAD_LOGIN');
   assert.strictEqual(g.api('login', { id: 'ivan', password: 'Passw0rd!', ...D1 }).code, 'LOCKED');
   assert.throws(() => g.adm('adm_accounts', 'forged.token', ''), /AUTH/); assert.throws(() => g.adm('adm_codes', '', ), /AUTH/);
-  assert.strictEqual(g.adm('adm_login', 'bad').code, 'BAD_LOGIN'); assert.ok(g.adm('adm_login', 'Admin#Pass1').ok);
-  assert.strictEqual(g.outbox.at(-1).to, 'owner@gmail.com'); assert.strictEqual(g.adm('adm_verify', '111111').code, 'BAD_CODE');
-  const v = g.adm('adm_verify', g.mailCode('owner@gmail.com')); assert.ok(v.ok); assert.strictEqual(g.adm('adm_accounts', v.token, '').length, 1);
+  const before = g.outbox.length; assert.strictEqual(g.adm('adm_login', 'bad').code, 'BAD_LOGIN');
+  const v = g.adm('adm_login', 'Admin#Pass1'); assert.ok(v.ok && v.token); assert.strictEqual(g.outbox.length, before); // password only: no e-mailed code
+  assert.strictEqual(g.adm('adm_accounts', v.token, '').length, 1);
+  for (let i = 0; i < 5; i++) g.adm('adm_login', 'bad'); assert.strictEqual(g.adm('adm_login', 'Admin#Pass1').code, 'LOCKED'); g.run('unlockAdmin')(); assert.ok(g.adm('adm_login', 'Admin#Pass1').ok);
 });
 test('alerts list licences expiring within 7 days; unsubscribe only affects promo mail', () => {
   const g = boot(); const a = g.signup('jane', D1); const tok = g.run('hmacTok_')({ admin: true }, 3600000);

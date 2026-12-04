@@ -117,7 +117,6 @@ fun LoginScreen(vm: AuthViewModel, onCancel: (() -> Unit)? = null) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(cs.background, cs.surface, cs.background)))
             .systemBarsPadding()
             .imePadding()
     ) {

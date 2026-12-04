@@ -58,6 +58,7 @@ class Service {
   }
   _log(actor, action, entity, id, detail) {
     this.db.run('INSERT INTO audit_log(ts,actor,action,entity,entity_id,detail) VALUES(?,?,?,?,?,?)', this.now(), actor ? actor.name || String(actor.id) : 'system', action, entity || null, id == null ? null : String(id), detail ? JSON.stringify(detail) : null);
+    if (this.onEvent) { try { const r = this.onEvent(action, entity, id, detail); if (r && r.catch) r.catch(() => {}); } catch { /* integrations never break bookings */ } }
   }
   _notify(kind, payload) {
     const key = JSON.stringify(payload);

@@ -115,3 +115,14 @@ test('tokens: valid / tampered / expired / wrong kind; hub key only for call-cen
   assert.strictEqual((await authorize(rq({ 'X-Hub-Key': 'hubk' }), env, 'najaf')).role, 'cc'); assert.strictEqual(await authorize(rq({ 'X-Hub-Key': 'nope' }), env, 'najaf'), null);
   assert.strictEqual(await authorize(rq({ Authorization: 'Bearer ' + await mint('sss', { k: 'dev', c: 'babil', exp: Date.now() + 1e5 }) }), env, 'babil'), null); // a desktop token cannot call the API
 });
+
+test('plane webhook: secret registered by the PC over the socket, signature verified, forwarded; dropped when offline', async () => {
+  const { createHmac } = await import('node:crypto'); const r = room(); const seen = [];
+  const d = desktop(r, async (m, p, b) => { seen.push([m, p, b]); return { status: 200, json: { ok: true } }; }, async () => ({})); const sec = 'secret-12345678';
+  const body = JSON.stringify({ event_id: 'e1', data: { id: 'x' } }); const sig = createHmac('sha256', sec).update(body).digest('hex');
+  assert.strictEqual((await r.core.planeWebhook(body, sig)).status, 401); // no secret known yet
+  d.link.start(); await wait(); WSLAST.ws.send(JSON.stringify({ t: 'plane', secret: sec })); await wait();
+  assert.strictEqual((await r.core.planeWebhook(body, 'bad')).status, 401);
+  assert.strictEqual((await r.core.planeWebhook(body, sig)).status, 200); assert.deepStrictEqual(seen.at(-1), ['POST', 'api/plane/webhook', JSON.parse(body)]);
+  d.link.stop(); const off = await r.core.planeWebhook(body, sig); assert.strictEqual(off.status, 200); assert.ok(off.json.offline);
+});

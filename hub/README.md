@@ -20,7 +20,8 @@ Clinic PC (CareDesk) ──outbound wss──►  HUB (per-centre room)  ◄─�
 Clinics do **nothing** except tick *الربط السحابي* in Settings (the PC is already signed in to its CareDesk account).
 
 ## Behaviour
-- Reads (doctors, appointments) are live; if the PC is off → `503 offline`.
+- With the PC on, reads/writes go through live. **With the PC off the call-centre still works**: the clinic app sends the hub its doctors + working hours (a few hundred bytes) on every connect and whenever they change; the hub answers `GET api/doctors` from that copy (`cached:true`) and lists the call-centre's own not-yet-delivered bookings as `status:'pending'` rows. A clinic that has never connected answers `503 {needsFirstConnect:true}`. Other reads/edits → `503 offline`.
+- The hub validates queued bookings (`patientName` + `date` YYYY-MM-DD) so garbage never waits in the queue.
 - **Bookings made while the PC is off are queued (24 h, 200 max) and delivered when it reconnects**; the call-centre agent sees "saved, will arrive automatically".
 - A device counts as live while its heartbeat is < 2 min old. If nobody is connected 3 min after the last one left, the owner's phone gets an "offline" push.
 - Commands from the phone: `ping`, `stats`, `notify {title,body}`, `backup`.

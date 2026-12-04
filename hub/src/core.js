@@ -22,6 +22,13 @@ export class RoomCore {
     });
   }
   // What the clinic PC tells the hub once (doctors + hours): tiny, kept so the call-centre keeps working while the PC is off.
+  // Plane webhook: verified against the secret the clinic PC registered (or an optional env fallback), then handed to the PC; dropped (not queued) while it is off
+  async planeWebhook(raw, sig, fallback) {
+    const sec = (await this.storage.get('planeSecret')) || fallback; if (!sec || !(await hmacOk(sec, raw, sig))) return { status: 401, json: { ok: false, error: 'bad signature' } };
+    if (!this.live().length) return { status: 200, json: { ok: true, offline: true } };
+    let b; try { b = JSON.parse(raw); } catch { return { status: 400, json: { ok: false, error: 'invalid JSON' } }; }
+    return this.roundTrip({ t: 'req', method: 'POST', path: 'api/plane/webhook', body: b });
+  }
   async doctors() { return (await this.storage.get('doctors')) || null; }
   async call(method, path, body) {
     const key = method + ' ' + path.split('?')[0];
@@ -50,6 +57,7 @@ export class RoomCore {
     if (m.t === 'hello') { this.touch(ws, { name: String(m.name || '').slice(0, 60), version: String(m.version || '').slice(0, 20), lastSeen: now }); await this.flush(); }
     else if (m.t === 'hb') this.touch(ws, { lastSeen: now });
     else if (m.t === 'sync' && Array.isArray(m.doctors)) await this.storage.put('doctors', { at: now, list: m.doctors.slice(0, 50).map((d) => ({ id: Number(d.id) || 0, name: String(d.name || '').slice(0, 120), start: d.start || null, end: d.end || null, days_off: Array.isArray(d.days_off) ? d.days_off.slice(0, 400) : [], est_min: Number(d.est_min) || null })) });
+    else if (m.t === 'plane') { const sec = String(m.secret || '').slice(0, 200); if (sec.length >= 8) await this.storage.put('planeSecret', sec); }
     else if (m.t === 'res') { const f = this.pending.get(m.id); if (f) { this.pending.delete(m.id); f({ status: Number(m.status) || 200, json: m.json }); } }
     else if (m.t === 'event') await this.addEvent({ name: String(m.name || '').slice(0, 40), data: m.data || {}, push: !!m.push });
   }
@@ -78,4 +86,10 @@ export class RoomCore {
   async onClose() { if (!this.live().length) await this.storage.put('last', this.now()); }
   // alarm: ~3 min after the last device left; tell the owner's phone if nobody came back
   async checkOffline(center) { if (!this.live().length) await this.push({ type: 'offline', title: 'المركز غير متصل', body: 'انقطع اتصال ' + (center || 'المركز') + ' بالنظام منذ دقائق' }); }
+}
+
+export async function hmacOk(secret, body, sig) {
+  if (!sig) return false; const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(body))); const hex = [...mac].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const x = String(sig).replace(/^sha256=/, '').toLowerCase(); if (x.length !== hex.length) return false; let d = 0; for (let i = 0; i < hex.length; i++) d |= hex.charCodeAt(i) ^ x.charCodeAt(i); return d === 0;
 }

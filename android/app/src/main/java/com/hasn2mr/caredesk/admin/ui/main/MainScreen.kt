@@ -37,6 +37,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Today
@@ -74,6 +76,7 @@ import com.hasn2mr.caredesk.admin.data.AccountStore
 import com.hasn2mr.caredesk.admin.ui.theme.Amber
 import com.hasn2mr.caredesk.admin.ui.theme.Alert
 import com.hasn2mr.caredesk.admin.ui.theme.LocalReduceMotion
+import com.hasn2mr.caredesk.admin.ui.theme.enter
 import com.hasn2mr.caredesk.admin.ui.theme.neo
 import com.hasn2mr.caredesk.admin.util.Dates
 import kotlinx.coroutines.delay
@@ -92,7 +95,7 @@ private fun loadColor(count: Int): Color? = when {
 }
 
 @Composable
-fun MainScreen(vm: MainViewModel, onOpenDay: (String) -> Unit, onAddAccount: () -> Unit) {
+fun MainScreen(vm: MainViewModel, onOpenDay: (String) -> Unit, onAddAccount: () -> Unit, onOpenLink: () -> Unit, onOpenSettings: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val accounts by vm.accounts.collectAsStateWithLifecycle()
     val month by vm.month.collectAsStateWithLifecycle()
@@ -104,7 +107,7 @@ fun MainScreen(vm: MainViewModel, onOpenDay: (String) -> Unit, onAddAccount: () 
     Column(
         Modifier
             .fillMaxSize()
-            .background(cs.background)
+            
             .systemBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -112,13 +115,17 @@ fun MainScreen(vm: MainViewModel, onOpenDay: (String) -> Unit, onAddAccount: () 
     ) {
         TopBar(
             accounts.accounts, accounts.active, sync is SyncUi.Running,
-            onRefresh = vm::refresh, onSwitch = vm::switchTo, onAdd = onAddAccount, onSignOut = vm::signOut,
+            onRefresh = vm::refresh, onSwitch = vm::switchTo, onAdd = onAddAccount, onSignOut = vm::signOut, onOpenLink = onOpenLink, onOpenSettings = onOpenSettings,
         )
-        StatsRow(stats)
+        val tipSeen by vm.tipSeen.collectAsStateWithLifecycle(true)
+        com.hasn2mr.caredesk.admin.ui.theme.OneTimeTip(stringResource(R.string.tip_calendar), tipSeen, vm::tipDone)
+        Box(Modifier.enter(0)) { StatsRow(stats) }
         SyncBanner(sync)
-        CalendarCard(
-            vm = vm, month = month, counts = counts, onOpenDay = onOpenDay,
-        )
+        Box(Modifier.enter(1)) {
+            CalendarCard(
+                vm = vm, month = month, counts = counts, onOpenDay = onOpenDay,
+            )
+        }
         AnimatedVisibility(empty) { EmptyHint(onDemo = vm::loadDemo, onRefresh = vm::refresh) }
         Spacer(Modifier.height(24.dp))
     }
@@ -129,7 +136,7 @@ fun MainScreen(vm: MainViewModel, onOpenDay: (String) -> Unit, onAddAccount: () 
 @Composable
 private fun TopBar(
     accounts: List<Account>, active: Account?, syncing: Boolean,
-    onRefresh: () -> Unit, onSwitch: (String) -> Unit, onAdd: () -> Unit, onSignOut: (String) -> Unit,
+    onRefresh: () -> Unit, onSwitch: (String) -> Unit, onAdd: () -> Unit, onSignOut: (String) -> Unit, onOpenLink: () -> Unit, onOpenSettings: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     var open by remember { mutableStateOf(false) }
@@ -171,6 +178,8 @@ private fun TopBar(
             }
         }
         Spacer(Modifier.weight(1f))
+        IconButton(onOpenSettings) { Icon(Icons.Outlined.Settings, stringResource(R.string.settings)) }
+        IconButton(onOpenLink) { Icon(Icons.Outlined.Cloud, stringResource(R.string.link_title)) }
         IconButton(onRefresh, enabled = !syncing) {
             if (syncing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             else Icon(Icons.Outlined.Refresh, stringResource(R.string.sync))

@@ -23,7 +23,7 @@ jobs:
           java-version: '17'
 
       - name: Download open-source fonts
-        run: ./scripts/fetch-fonts.sh
+        run: bash ./scripts/fetch-fonts.sh
 
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -65,7 +65,8 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: gradle assembleRelease --stacktrace
+          HUB_URL: ${{ vars.HUB_URL }}   # repo Settings > Variables: the Cloudflare Worker URL (https://….workers.dev)
+        run: gradle testDebugUnitTest assembleRelease --stacktrace
 
       - name: Name the APK
         run: |

@@ -13,7 +13,7 @@ const LINK_KEY = { id: 'link', name: 'Link', scopes: SCOPES }; // requests that 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const txt = (v, n) => (v == null ? undefined : String(v).trim().slice(0, n));
 
-function create({ svc, keys, touch = () => {}, onChange = () => {} }) {
+function create({ svc, keys, touch = () => {}, onChange = () => {}, plane = null }) {
   let server = null; let port = 3850; let lan = false; const fails = new Map();
   const send = (res, code, o) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, X-API-Key, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS' }); res.end(JSON.stringify(o)); };
   const err = (res, code, msg) => send(res, code, { ok: false, error: msg });
@@ -30,6 +30,7 @@ function create({ svc, keys, touch = () => {}, onChange = () => {} }) {
     const u = new URL(req.url || '/', 'http://x'); const p = u.pathname.replace(/\/+$/, ''); const need = (s) => { if (!(key.scopes || []).includes(s)) { err(res, 403, 'key lacks scope: ' + s); return false; } return true; };
     const actor = { id: 0, name: 'API: ' + key.name }; touch(key.id);
     try {
+      if (req.method === 'POST' && p === '/api/plane/webhook') { if (!req.__link || !plane) return err(res, 403, 'hub only'); const r = plane().webhook(await readBody(req)); onChange({ name: 'plane' }); return send(res, 200, r); }
       if (req.method === 'GET' && p === '/api/doctors') { if (!need('read')) return; return send(res, 200, { ok: true, data: svc().listDoctors().map((d) => ({ id: d.id, name: d.name, start: d.start, end: d.end, days_off: d.days_off, est_min: d.est_min })) }); }
       if (req.method === 'GET' && p === '/api/appointments') {
         if (!need('read')) return; const q = u.searchParams; const date = q.get('date') || (q.get('from') ? null : svc().today()); const from = q.get('from'), to = q.get('to');

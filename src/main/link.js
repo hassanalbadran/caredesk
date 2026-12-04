@@ -2,8 +2,10 @@
 // CareDesk Link client: ONE outbound WebSocket from this PC to the hub (no open ports, no tunnel, works behind any router/NAT).
 // The hub forwards call-centre bookings and phone commands here; requests are answered by the same code as the local HTTP API.
 const SLOW = [1000, 2000, 5000, 10000, 30000, 60000];
-function create({ getToken, hubUrl, handle, command, name, version, WS = globalThis.WebSocket, setTimeoutFn = setTimeout, clearTimeoutFn = clearTimeout, setIntervalFn = setInterval, clearIntervalFn = clearInterval, onState = () => {} }) {
-  let ws = null, tries = 0, timer = null, hb = null, want = false, state = 'off', last = null;
+function create({ getToken, hubUrl, handle, command, name, version, snapshot = () => null, planeSecret = () => '', WS = globalThis.WebSocket, setTimeoutFn = setTimeout, clearTimeoutFn = clearTimeout, setIntervalFn = setInterval, clearIntervalFn = clearInterval, onState = () => {} }) {
+  let ws = null, tries = 0, timer = null, hb = null, want = false, state = 'off', last = null, sent = '';
+  const sync = (force) => { try { const d = snapshot(); if (!d) return; const j = JSON.stringify(d); if (force || j !== sent) { sent = j; send({ t: 'sync', doctors: d }); } } catch { /* snapshot is optional */ } }; // doctors + hours: sent on connect and whenever they change
+  const plane = () => { try { const x = planeSecret(); if (x) send({ t: 'plane', secret: x }); } catch { /* optional */ } };
   const set = (s, extra) => { state = s; last = { state: s, at: Date.now(), ...extra }; onState(last); };
   const send = (o) => { try { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); } catch { /* closing */ } };
   async function connect() {
@@ -11,7 +13,7 @@ function create({ getToken, hubUrl, handle, command, name, version, WS = globalT
     let tok; try { tok = await getToken(); } catch { tok = null; }
     if (!tok) { set('no-token'); return retry(); }
     try { ws = new WS(hubUrl.replace(/^http/, 'ws').replace(/\/+$/, '') + '/ws?t=' + encodeURIComponent(tok)); } catch { return retry(); }
-    ws.onopen = () => { tries = 0; set('online'); send({ t: 'hello', name: name(), version: version() }); clearIntervalFn(hb); hb = setIntervalFn(() => send({ t: 'hb' }), 45000); };
+    ws.onopen = () => { tries = 0; set('online'); send({ t: 'hello', name: name(), version: version() }); sync(true); plane(); clearIntervalFn(hb); hb = setIntervalFn(() => { send({ t: 'hb' }); sync(false); }, 45000); };
     ws.onmessage = async (ev) => {
       let m; try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : String(ev.data)); } catch { return; }
       if (m.t === 'req') { let r; try { r = await handle(m.method, m.path, m.body); } catch (e) { r = { status: 500, json: { ok: false, error: String((e && e.message) || e) } }; } send({ t: 'res', id: m.id, status: r.status, json: r.json }); }
@@ -24,6 +26,7 @@ function create({ getToken, hubUrl, handle, command, name, version, WS = globalT
   return {
     start() { if (want) return; want = true; tries = 0; connect(); },
     stop() { want = false; clearTimeoutFn(timer); clearIntervalFn(hb); try { ws && ws.close(1000); } catch { /* ignore */ } ws = null; set('off'); },
+    plane, // re-send the Plane webhook secret (after the automatic setup created a new one)
     event(name2, data, push) { send({ t: 'event', name: name2, data: data || {}, push: !!push }); },
     status: () => last || { state },
     get state() { return state; },

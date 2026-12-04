@@ -5,6 +5,7 @@ import androidx.room.Room
 import com.hasn2mr.caredesk.admin.data.AccountStore
 import com.hasn2mr.caredesk.admin.data.AppDb
 import com.hasn2mr.caredesk.admin.data.GasClient
+import com.hasn2mr.caredesk.admin.data.HubSession
 import com.hasn2mr.caredesk.admin.data.Repository
 import com.hasn2mr.caredesk.admin.data.SettingsStore
 import com.hasn2mr.caredesk.admin.push.Notifications
@@ -16,6 +17,7 @@ class AppContainer(app: Application) {
     val accounts = AccountStore(app)
     val settings = SettingsStore(app)
     val repo = Repository(gas, db, accounts)
+    val hub = HubSession(gas, accounts)
 }
 
 class CareDeskApp : Application() {

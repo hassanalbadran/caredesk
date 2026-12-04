@@ -10,11 +10,11 @@
 --bg:var(--f1);--surf:var(--f2);--surf2:var(--f3);--line:rgba(142,182,155,.2);--tx:var(--s2);--dim:rgba(218,241,222,.62);--acc:var(--s1);--acc-tx:#051F20;--ok:#5fc08a;--bad:#e07a7a;--warn:#e0a13a;
 --out:6px 6px 14px rgba(0,0,0,.38),-4px -4px 12px rgba(142,182,155,.06);--in:inset 3px 3px 8px rgba(0,0,0,.38),inset -2px -2px 6px rgba(142,182,155,.05);
 --r:16px;--rs:10px;--g:4px;--ease:cubic-bezier(.22,.61,.36,1);--dur:180ms;--fs:1}
-[data-theme=light]{--bg:#EEF5EF;--surf:#FFFFFF;--surf2:#E3EEE5;--line:rgba(35,83,71,.18);--tx:#0B2B26;--dim:rgba(11,43,38,.6);--acc:#235347;--acc-tx:#fff;--out:6px 6px 14px rgba(5,31,32,.12),-5px -5px 12px rgba(255,255,255,.95);--in:inset 3px 3px 7px rgba(5,31,32,.1),inset -3px -3px 6px rgba(255,255,255,.9)}
-[data-theme=sand]{--bg:#F3ECDD;--surf:#FBF6EA;--surf2:#EADFC8;--line:rgba(110,86,40,.2);--tx:#3B2E14;--dim:rgba(59,46,20,.6);--acc:#8A6A2F;--acc-tx:#fff;--out:6px 6px 14px rgba(90,70,30,.14),-5px -5px 12px rgba(255,255,255,.9);--in:inset 3px 3px 7px rgba(90,70,30,.12),inset -3px -3px 6px rgba(255,255,255,.85)}
-[data-theme=ocean]{--bg:#06141F;--surf:#0C2233;--surf2:#12324A;--line:rgba(120,180,220,.2);--tx:#D8EEFB;--dim:rgba(216,238,251,.62);--acc:#6FB4DC;--acc-tx:#06141F}
+[data-theme=light]{--f1:#DCE9DE;--f2:#F7FBF8;--f3:#E3EEE5;--f4:#C9DDCD;--s1:#235347;--s2:#0B2B26;--bg:#EEF5EF;--surf:#FFFFFF;--surf2:#E3EEE5;--line:rgba(35,83,71,.18);--tx:#0B2B26;--dim:rgba(11,43,38,.6);--acc:#235347;--acc-tx:#fff;--out:6px 6px 14px rgba(5,31,32,.12),-5px -5px 12px rgba(255,255,255,.95);--in:inset 3px 3px 7px rgba(5,31,32,.1),inset -3px -3px 6px rgba(255,255,255,.9)}
+[data-theme=sand]{--f1:#E6D9BD;--f2:#FBF6EA;--f3:#EADFC8;--f4:#D9CBA8;--s1:#8A6A2F;--s2:#3B2E14;--bg:#F3ECDD;--surf:#FBF6EA;--surf2:#EADFC8;--line:rgba(110,86,40,.2);--tx:#3B2E14;--dim:rgba(59,46,20,.6);--acc:#8A6A2F;--acc-tx:#fff;--out:6px 6px 14px rgba(90,70,30,.14),-5px -5px 12px rgba(255,255,255,.9);--in:inset 3px 3px 7px rgba(90,70,30,.12),inset -3px -3px 6px rgba(255,255,255,.85)}
+[data-theme=ocean]{--f1:#04101A;--f2:#0C2233;--f3:#12324A;--f4:#1B4A6B;--s1:#6FB4DC;--s2:#D8EEFB;--bg:#06141F;--surf:#0C2233;--surf2:#12324A;--line:rgba(120,180,220,.2);--tx:#D8EEFB;--dim:rgba(216,238,251,.62);--acc:#6FB4DC;--acc-tx:#06141F}
 *{box-sizing:border-box}html,body{height:100%;margin:0}
-body{font-family:var(--ff-ui,Cairo),Cairo,"Segoe UI",Tahoma,sans-serif;font-size:calc(14px*var(--fs));background:var(--bg);color:var(--tx);overflow:hidden;-webkit-font-smoothing:antialiased;cursor:var(--cur,default)}
+body{font-family:var(--ff-ui,Zain),Zain,Cairo,"Segoe UI",Tahoma,sans-serif;font-size:calc(14px*var(--fs));background:var(--bg);color:var(--tx);overflow:hidden;-webkit-font-smoothing:antialiased;cursor:var(--cur,default)}
 button,input,select,textarea{font:inherit;color:inherit}
 button,[role=button],a,select,label.chk,.clk{cursor:var(--curp,pointer)}
 input,textarea{cursor:text}
@@ -68,7 +68,7 @@ input[type=checkbox]{accent-color:var(--acc);width:16px;height:16px}
 /* table */
 .tbl{width:100%;border-collapse:separate;border-spacing:0}
 .tbl th{position:sticky;top:0;background:var(--surf2);text-align:start;padding:10px 12px;font-size:12px;color:var(--dim);font-weight:700;z-index:1}
-.tbl td{padding:9px 12px;border-top:1px solid var(--line);vertical-align:middle}.tbl tr:hover td{background:rgba(142,182,155,.06)}
+.tbl td{padding:9px 12px;border-top:1px solid var(--line);vertical-align:middle}.tbl tr:hover td{background:color-mix(in srgb,var(--acc) 7%,transparent)}
 .tbl tr.done td{opacity:.7}
 .att{width:26px;height:26px;border-radius:8px;border:2px solid var(--bad);background:transparent;display:grid;place-items:center;color:transparent;padding:0;transition:all var(--dur) var(--ease)}
 .att.on{background:var(--ok);border-color:var(--ok);color:#06231a}
@@ -221,7 +221,7 @@ select.in option[data-lv=red]{color:#c0392b}select.in option[data-lv=yellow]{col
 .fcal.fit .fday .ftb{overflow-y:auto;min-height:0;scrollbar-width:none}.fcal.fit .fday .ftb::-webkit-scrollbar{display:none}
 @media (max-height:760px){.fcal.fit{gap:5px}.fday .fh .n{font-size:13px}.fday{padding:5px;gap:4px}.tbtn{padding:2px 6px;font-size:11px}}
 
-h1,h2,h3,.h1,.h2,.hd h1,.title b,.dlg h2,.stat b{font-family:var(--ff-head,var(--ff-ui,Cairo)),Cairo,"Segoe UI",Tahoma,sans-serif}
+h1,h2,h3,.h1,.h2,.hd h1,.title b,.dlg h2,.stat b{font-family:var(--ff-head,var(--ff-ui,Zain)),Zain,Cairo,"Segoe UI",Tahoma,sans-serif}
 input[type=range]{accent-color:var(--acc)}
 
 /* ---- incoming-call card (MicroSIP) ---- */

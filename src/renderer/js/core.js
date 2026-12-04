@@ -122,7 +122,7 @@ addEventListener('keydown', (e) => { // Ctrl + / Ctrl - / Ctrl 0: quick interfac
   CD.S.fontScale = nx; CD.applyZoom(); CD.call('saveLook', { patch: { fontScale: nx } }).catch(() => {});
 });
 // Look packs = font + theme bundles. "custom" uses fonts the user dropped into <data>/fonts.
-CD.PACKS = { classic: { ui: 'Cairo', head: 'Cairo', theme: null }, zain: { ui: 'Zain', head: 'Zain', theme: null }, editorial: { ui: 'Inter', head: '"Playfair Display"', theme: 'sand' } };
+CD.PACKS = { classic: { ui: 'Zain', head: 'Zain', theme: null }, zain: { ui: 'Zain', head: 'Zain', theme: null }, editorial: { ui: 'Inter', head: '"Playfair Display"', theme: 'sand' } };
 CD.customFonts = [];
 CD.loadCustomFonts = async () => {
   try { const list = await CD.sys('customFonts'); CD.customFonts = [];
@@ -131,8 +131,8 @@ CD.loadCustomFonts = async () => {
   CD.applyFonts(); return CD.customFonts;
 };
 CD.applyFonts = () => {
-  const s = CD.S || {}, r = document.documentElement; let ui = 'Cairo', head = '';
-  if (s.fontPack === 'custom') { ui = s.fontUi ? `"${s.fontUi}"` : 'Cairo'; head = s.fontHead ? `"${s.fontHead}"` : ui; } else { const p = CD.PACKS[s.fontPack] || CD.PACKS.classic; ui = p.ui; head = p.head; }
+  const s = CD.S || {}, r = document.documentElement; let ui = 'Zain', head = '';
+  if (s.fontPack === 'custom') { ui = s.fontUi ? `"${s.fontUi}"` : 'Zain'; head = s.fontHead ? `"${s.fontHead}"` : ui; } else { const p = CD.PACKS[s.fontPack] || CD.PACKS.classic; ui = p.ui; head = p.head; }
   r.style.setProperty('--ff-ui', ui); r.style.setProperty('--ff-head', head || ui);
 };
 CD.applyLook = () => {

@@ -27,6 +27,9 @@ data class Stats(val d1: Int = 0, val d7: Int = 0, val d30: Int = 0)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModel(private val c: AppContainer) : ViewModel() {
+    val tipSeen = c.settings.tipSeen("calendar")
+    fun tipDone() { viewModelScope.launch { c.settings.markTip("calendar") } }
+
 
     val accounts: StateFlow<AccountsState> = c.accounts.state
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AccountsState(false, emptyList(), null))

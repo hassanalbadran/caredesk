@@ -321,14 +321,13 @@ function doGet(e) {
 
 /* ---------- admin API (every function demands a valid admin token) ---------- */
 function adminGuard_(tok) { const t = readTok_(tok); if (!t || t.admin !== true) throw new Error('AUTH'); }
+// Password only (no e-mailed code): 5 wrong tries lock the sign-in for 15 minutes (owner can clear it by running unlockAdmin() in the editor).
 function adm_login(pw) {
   const c = CacheService.getScriptCache(); const f = Number(c.get('adm:f') || 0); if (f >= 5) return { ok: false, code: 'LOCKED' };
   if (!P('ADMIN_HASH') || hashPw_(pw || '', P('ADMIN_SALT')) !== P('ADMIN_HASH')) { c.put('adm:f', String(f + 1), 900); return { ok: false, code: 'BAD_LOGIN' }; }
-  const otp = rand6_(); c.put('adm:otp', otp, 300); c.remove('adm:f');
-  MailApp.sendEmail({ to: Session.getEffectiveUser().getEmail(), subject: otp + ' — CareDesk admin code', htmlBody: mailHtml_({ lang: 'en', kind: 'service', title: 'Admin sign-in', body: '<p style="font-size:34px;letter-spacing:8px;font-weight:700;color:#235347">' + otp + '</p>' }), name: 'CareDesk' });
-  return { ok: true };
+  c.remove('adm:f'); log_('admin', 'login', ''); return { ok: true, token: hmacTok_({ admin: true }, 8 * 3600000) };
 }
-function adm_verify(otp) { const c = CacheService.getScriptCache(); if (!otp || c.get('adm:otp') !== String(otp).trim()) return { ok: false, code: 'BAD_CODE' }; c.remove('adm:otp'); log_('admin', 'login', ''); return { ok: true, token: hmacTok_({ admin: true }, 2 * 3600000) }; }
+function unlockAdmin() { CacheService.getScriptCache().remove('adm:f'); }
 function planOf_(accId) { const l = bestLicense_(accId); return l ? { plan: l.plan, tier: l.tier || 'pro', expAt: l.expAt === '' ? null : Number(l.expAt) } : { plan: null, expAt: 0 }; }
 function adm_accounts(tok, q) {
   adminGuard_(tok); const k = String(q || '').toLowerCase(); const devs = all_('Devices');

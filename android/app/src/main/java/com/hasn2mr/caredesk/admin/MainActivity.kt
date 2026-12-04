@@ -27,6 +27,9 @@ import androidx.navigation.compose.rememberNavController
 import com.hasn2mr.caredesk.admin.data.UiSettings
 import com.hasn2mr.caredesk.admin.push.PushToken
 import com.hasn2mr.caredesk.admin.ui.day.DayScreen
+import com.hasn2mr.caredesk.admin.ui.link.LinkScreen
+import com.hasn2mr.caredesk.admin.ui.link.LinkViewModel
+import com.hasn2mr.caredesk.admin.ui.settings.SettingsScreen
 import com.hasn2mr.caredesk.admin.ui.login.AuthViewModel
 import com.hasn2mr.caredesk.admin.ui.login.LoginScreen
 import com.hasn2mr.caredesk.admin.ui.main.MainScreen
@@ -49,9 +52,7 @@ class MainActivity : ComponentActivity() {
             val settings by container.settings.flow.collectAsStateWithLifecycle(UiSettings())
             val arabic = LocalConfiguration.current.locales[0].language == "ar"
             CareDeskTheme(settings, arabic) {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                    Root(container, settings.lang)
-                }
+                com.hasn2mr.caredesk.admin.ui.theme.GlassBackground { Root(container, settings.lang) }
             }
         }
     }
@@ -70,6 +71,7 @@ private fun Root(c: AppContainer, lang: String) {
             // Register this phone's FCM token for every signed-in account.
             val token = PushToken.fetch(ctx)
             if (token != null) accounts.accounts.forEach { c.repo.registerPush(it, token) }
+            if (token != null && c.hub.configured) runCatching { c.hub.ensureCenter(); c.hub.client.registerPush(token) }
         }
     }
 
@@ -86,17 +88,11 @@ private fun Root(c: AppContainer, lang: String) {
 @Composable
 private fun AppNav(c: AppContainer, lang: String) {
     val nav = rememberNavController()
-    val mainVm: MainViewModel = viewModel(factory = MainViewModel.Factory(c))
-    NavHost(nav, startDestination = "main") {
-        composable("main") {
-            MainScreen(mainVm, onOpenDay = { nav.navigate("day/$it") }, onAddAccount = { nav.navigate("addAccount") })
-        }
-        composable("day/{date}") { e ->
-            DayScreen(c, e.arguments?.getString("date").orEmpty(), onBack = { nav.popBackStack() })
-        }
+    NavHost(nav, startDestination = "shell") {
+        composable("shell") { com.hasn2mr.caredesk.admin.ui.shell.AppShell(c, onAddAccount = { nav.navigate("addAccount") }) }
         composable("addAccount") {
             val vm: AuthViewModel = viewModel(factory = AuthViewModel.Factory(c, lang))
-            val activeId = mainVm.accounts.collectAsStateWithLifecycle().value.active?.id
+            val activeId = c.accounts.state.collectAsStateWithLifecycle(com.hasn2mr.caredesk.admin.data.AccountsState(false, emptyList(), null)).value.active?.id
             val start = remember { activeId }
             // A successful sign-in changes the active account: leave the form.
             LaunchedEffect(activeId) { if (activeId != start) nav.popBackStack() }

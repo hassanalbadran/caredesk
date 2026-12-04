@@ -28,6 +28,8 @@ android {
             "String", "GAS_URL",
             "\"https://script.google.com/macros/s/AKfycbwyw1oqllhszr4L06RHbYM_2Nqmin4JV5arLcKWdt8zI7HR8ctqGxJLBdChAxDmZf7n/exec\""
         )
+        // CareDesk Link hub (Cloudflare Worker). Set with env HUB_URL at build time; empty = hub features hidden.
+        buildConfigField("String", "HUB_URL", "\"${System.getenv("HUB_URL") ?: ""}\"")
         buildConfigField("String", "GITHUB_REPO", "\"hassanalbadran/caredesk\"")
         // Releases of this app are tagged android-v*; the desktop app uses plain v* tags.
         buildConfigField("String", "RELEASE_TAG_PREFIX", "\"android-v\"")
@@ -108,4 +110,8 @@ dependencies {
     // Push notifications
     implementation(platform("com.google.firebase:firebase-bom:33.3.0"))
     implementation("com.google.firebase:firebase-messaging")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
 }

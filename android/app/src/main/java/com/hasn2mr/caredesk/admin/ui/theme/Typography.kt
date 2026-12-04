@@ -1,7 +1,6 @@
 package com.hasn2mr.caredesk.admin.ui.theme
 
 import androidx.compose.material3.Typography
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -13,7 +12,7 @@ import androidx.compose.ui.unit.sp
 import com.hasn2mr.caredesk.admin.R
 
 // The .ttf files are fetched by scripts/fetch-fonts.sh (CI) or taken from android/fonts-custom/.
-// Arabic headings: Zain.  Arabic body: Zanjabeel (falls back to Zain).  Latin headings: Playfair Display / Wasted Vindey.  Latin body: Inter.
+// Arabic headings: Zain.  Arabic body: Zain too.  Latin headings: Playfair Display / Wasted Vindey.  Latin body: Inter.
 
 val ArabicHeading = FontFamily(
     Font(R.font.zain_light, FontWeight.Light),
@@ -22,12 +21,14 @@ val ArabicHeading = FontFamily(
     Font(R.font.zain_extrabold, FontWeight.ExtraBold),
 )
 
+// Zain is the single Arabic face (clearer than Cairo at small sizes); Medium/SemiBold map to the nearest real weight.
 val ArabicBody = FontFamily(
-    Font(R.font.arabic_body_regular, FontWeight.Normal),
-    Font(R.font.arabic_body_bold, FontWeight.Bold),
+    Font(R.font.zain_regular, FontWeight.Normal),
+    Font(R.font.zain_regular, FontWeight.Medium),
+    Font(R.font.zain_bold, FontWeight.SemiBold),
+    Font(R.font.zain_bold, FontWeight.Bold),
 )
 
-@OptIn(ExperimentalTextApi::class)
 private fun variable(res: Int, w: FontWeight) =
     Font(res, w, FontStyle.Normal, variationSettings = FontVariation.Settings(w, FontStyle.Normal))
 
