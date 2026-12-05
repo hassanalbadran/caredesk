@@ -49,7 +49,8 @@ async function queryLatest() {
 // ---- light updates (asar-only) — see src/main/patch.js ----
 const patchLib = require('./patch'); const MY_SHELL = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, '../../config/shell.json'), 'utf8')).shell; } catch { return ''; } })();
 const RES_DIR = () => path.dirname(process.resourcesPath ? path.join(process.resourcesPath, 'app.asar') : '');
-const patchInfo = (assets) => (app.isPackaged && process.platform === 'win32' && patchLib.writable(RES_DIR()) ? patchLib.pickPatch(assets, MY_SHELL) : null);
+const LIGHT_UPDATES = false; // asar patch updates disabled: always full installer
+const patchInfo = (assets) => (LIGHT_UPDATES && app.isPackaged && process.platform === 'win32' && patchLib.writable(RES_DIR()) ? patchLib.pickPatch(assets, MY_SHELL) : null);
 const PATCH_FILE = () => path.join(require('os').tmpdir(), 'CareDesk-patch.asar');
 async function fetchPatch(pt) {
   if (!/^https:\/\/(github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)\//.test(pt.url || '')) throw new Error('BAD_UPDATE_URL');
@@ -73,7 +74,7 @@ async function fetchInstaller(url, want = {}) {
 }
 // restart=true: install now and reopen the app. restart=false: silent install after the app has closed (never while Windows is shutting down).
 function applyUpdate(restart) {
-  const isPatch = pending && pending.mode === 'patch'; if (applying || !fs.existsSync(isPatch ? PATCH_FILE() : UPD_FILE())) return false; applying = true;
+  const isPatch = LIGHT_UPDATES && pending && pending.mode === 'patch'; if (applying || !fs.existsSync(isPatch ? PATCH_FILE() : UPD_FILE())) return false; applying = true;
   if (isPatch) { try { backupForUpdate(); applyPatch(restart, pending.version); } catch (e) { applying = false; report('E901', 'patch update: ' + String(e && e.message).slice(0, 150)); return false; } if (restart) { quitting = true; setTimeout(() => app.quit(), 400); } return true; }
   try { backupForUpdate(); const args = restart ? ['/S', '--force-run'] : ['/S']; require('child_process').spawn(UPD_FILE(), args, { detached: true, stdio: 'ignore' }).unref(); } catch (e) { applying = false; report('E901', 'update launch: ' + String(e && e.message).slice(0, 150)); return false; }
   if (restart) { quitting = true; setTimeout(() => app.quit(), 400); } return true;
