@@ -2,6 +2,8 @@ name: release
 on:
   push:
     tags: ['v*']
+permissions:
+  contents: write
 jobs:
   win:
     runs-on: windows-latest
@@ -18,7 +20,12 @@ jobs:
         run: |
           VER="${GITHUB_REF_NAME#v}"; SHELL8=$(node -p "require('./config/shell.json').shell")
           cp dist/win-unpacked/resources/app.asar "dist/CareDesk-${VER}-patch-${SHELL8}.asar"
-      - name: Publish installer to the PUBLIC releases repo (source repo stays private)
+      - name: Publish installer (RELEASES_REPO/RELEASES_TOKEN if set, otherwise this repo with the built-in token)
         shell: bash
-        env: { GH_TOKEN: '${{ secrets.RELEASES_TOKEN }}' }
-        run: gh release create "${GITHUB_REF_NAME}" dist/*.exe dist/*-patch-*.asar --repo "${{ vars.RELEASES_REPO }}" --title "CareDesk ${GITHUB_REF_NAME}" --notes "CareDesk ${GITHUB_REF_NAME}" --latest
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN || github.token }}
+          REPO: ${{ vars.RELEASES_REPO || github.repository }}
+        run: |
+          gh release delete "${GITHUB_REF_NAME}" --repo "$REPO" --yes 2>/dev/null || true
+          gh release create "${GITHUB_REF_NAME}" dist/*.exe dist/*-patch-*.asar --repo "$REPO" --draft --title "CareDesk ${GITHUB_REF_NAME}" --notes "CareDesk ${GITHUB_REF_NAME}"
+          gh release edit "${GITHUB_REF_NAME}" --repo "$REPO" --draft=false --latest
