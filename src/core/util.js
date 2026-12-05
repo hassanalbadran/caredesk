@@ -16,4 +16,14 @@ const monthRange = (ym) => { // 'YYYY-MM' -> [first,last]
 };
 const overlap = (a1, a2, b1, b2) => a1 < b2 && b1 < a2;
 const json = (v, d) => { try { return v == null ? d : JSON.parse(v); } catch { return d; } };
-module.exports = { toMin, fromMin, addDays, dow, diffDays, todayISO, monthRange, overlap, json };
+// Working time of a therapist/doctor on one date: [[startMin,endMin],...]. `schedule` = {"0":[["09:00","13:00"],["16:00","20:00"]],...} (0=Sunday) wins;
+// without it the old fields apply (therapist days+start/end, doctor days_off+start/end). dayWin = {open,close} of the centre (minutes) or null when closed.
+const parse = (v, f) => { if (v && typeof v === 'object') return v; try { return v ? JSON.parse(v) : f; } catch { return f; } };
+function workRanges(row, date, dayWin, kind = 'therapist') {
+  const sc = parse(row && row.schedule, null);
+  if (sc && Object.keys(sc).length) return (sc[dow(date)] || []).map(([a, b]) => [toMin(a), toMin(b)]).filter(([a, b]) => b > a);
+  if (!dayWin) return [];
+  if (kind === 'doctor') { const off = parse(row.days_off, []).map(Number); if (off.includes(dow(date))) return []; } else { const d = parse(row.days, []).map(Number); if (d.length && !d.includes(dow(date))) return []; }
+  return [[row.start ? toMin(row.start) : dayWin.open, row.end ? toMin(row.end) : dayWin.close]];
+}
+module.exports = { workRanges, toMin, fromMin, addDays, dow, diffDays, todayISO, monthRange, overlap, json };

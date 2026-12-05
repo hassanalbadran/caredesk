@@ -1,23 +1,25 @@
 'use strict';
 // Plane (open-source project management) bridge. CareDesk stays the source of truth; Plane is the therapists' task board.
 // Pure logic: `fetch` is injected so everything is testable without a network.
-const { toMin, fromMin, dow } = require('./util');
+const { toMin, fromMin, dow, addDays } = require('./util');
 
-const DEF = { enabled: false, baseUrl: 'https://api.plane.so', workspace: '', projectId: '', apiKey: '', webhookSecret: '', states: { waiting: '', arrived: '', inSession: '', done: '' }, users: {}, secretaryUser: '', graceMin: 10, waitAlertMin: 10, minFreeMin: 30 };
+const DEF = { enabled: false, baseUrl: 'https://api.plane.so', workspace: '', projectId: '', apiKey: '', webhookSecret: '', states: { waiting: '', arrived: '', inSession: '', done: '' }, users: {}, secretaryUser: '', graceMin: 10, waitAlertMin: 10, minFreeMin: 30, name: '', therapists: [], dayList: true };
 const AR = { waiting: 'بانتظار الحضور', arrived: 'وصل المريض', inSession: 'قيد الجلسة', done: 'مكتملة' };
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
 class Plane {
-  constructor(svc, { fetch: f = globalThis.fetch, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, perMin = 55 } = {}) {
-    this.svc = svc; this.db = svc.db; this.f = f; this.sleep = sleep; this.now = now; this.cap = perMin; this.lowCap = Math.max(5, Math.floor(perMin * 0.6)); // Plane allows 60/min: live actions may use ~55, bulk work only ~33 so a 50-patient morning never starves a real arrival
+  constructor(svc, { fetch: f = globalThis.fetch, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, perMin = 55, key = 'plane', id = 'main', owner = () => true } = {}) {
+    this.key = key; this.id = id; this.owner = owner; this.svc = svc; this.db = svc.db; this.f = f; this.sleep = sleep; this.now = now; this.cap = perMin; this.lowCap = Math.max(5, Math.floor(perMin * 0.6)); // Plane allows 60/min: live actions may use ~55, bulk work only ~33 so a 50-patient morning never starves a real arrival
     this.q = { high: [], low: [] }; this.win = []; this.lastAt = 0; this.pumping = false;
     this.db.h.exec(`CREATE TABLE IF NOT EXISTS plane_items(booking_id INTEGER PRIMARY KEY, item_id TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'waiting', assignee TEXT);
+CREATE TABLE IF NOT EXISTS plane_lists(k TEXT PRIMARY KEY, item_id TEXT NOT NULL, acct TEXT);
 CREATE TABLE IF NOT EXISTS plane_events(id TEXT PRIMARY KEY, ts INTEGER);
 CREATE TABLE IF NOT EXISTS late_log(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, date TEXT NOT NULL, booking_id INTEGER, therapist_id INTEGER, kind TEXT NOT NULL, minutes INTEGER, text TEXT NOT NULL, UNIQUE(booking_id,kind));
 CREATE TABLE IF NOT EXISTS day_snapshots(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, date TEXT NOT NULL, reason TEXT, data TEXT NOT NULL);`);
+    try { this.db.h.exec("ALTER TABLE plane_items ADD COLUMN acct TEXT DEFAULT 'main'"); } catch { /* column exists */ }
   }
-  cfg() { const c = this.db.getSetting('plane', {}) || {}; return { ...DEF, ...c, states: { ...DEF.states, ...(c.states || {}) }, users: c.users || {} }; }
-  saveCfg(p) { const c = this.cfg(); const n = { ...c, ...p, states: { ...c.states, ...(p.states || {}) }, users: p.users ? { ...p.users } : c.users }; this.db.setSetting('plane', n); return n; }
+  cfg() { const c = this.db.getSetting(this.key, {}) || {}; return { ...DEF, ...c, states: { ...DEF.states, ...(c.states || {}) }, users: c.users || {} }; }
+  saveCfg(p) { const c = this.cfg(); const n = { ...c, ...p, states: { ...c.states, ...(p.states || {}) }, users: p.users ? { ...p.users } : c.users }; this.db.setSetting(this.key, n); return n; }
   ready() { const c = this.cfg(); return !!(c.enabled && c.workspace && c.projectId && c.apiKey); }
 
   // ---- HTTP: one shared budget (60/min). 'high' = a person is waiting (arrival, setup); 'low' = bulk (morning list). Never more than the budget, 429 => wait and retry.
@@ -53,29 +55,49 @@ CREATE TABLE IF NOT EXISTS day_snapshots(id INTEGER PRIMARY KEY, ts INTEGER NOT 
     return '<div dir="rtl">' + rows.map(([k, v]) => `<p><b>${k}:</b> ${esc(v)}</p>`).join('') + '</div>';
   }
   _row(id) { return this.db.get('SELECT b.*,p.name patient_name,t.name type_name,d.name device_name,th.name therapist_name FROM bookings b JOIN patients p ON p.id=b.patient_id LEFT JOIN session_types t ON t.id=b.type_id LEFT JOIN devices d ON d.id=b.device_id LEFT JOIN therapists th ON th.id=b.therapist_id WHERE b.id=?', id); }
-  _day(date) { return this.db.all("SELECT b.id FROM bookings b WHERE b.date=? AND b.status!='cancelled' ORDER BY b.time", date).map((r) => this._row(r.id)); }
+  _day(date, scoped = false) { const rows = this.db.all("SELECT b.id FROM bookings b WHERE b.date=? AND b.status!='cancelled' ORDER BY b.time", date).map((r) => this._row(r.id)); return scoped ? rows.filter((b) => this.owner(b.therapist_id)) : rows; }
 
   // ---- 00:00: push the day's list (unassigned, "waiting" => therapists see nothing yet) ----
   async morning(date = this.svc.today()) {
-    this.snapshot(date, 'morning'); this.dayOffCheck(date); const out = { created: 0, skipped: 0, errors: 0 };
+    if (this.id === 'main') { this.snapshot(date, 'morning'); this.dayOffCheck(date); } const out = { created: 0, skipped: 0, errors: 0, lists: 0 };
     if (!this.ready()) return out; const c = this.cfg();
-    for (const b of this._day(date)) {
+    for (const b of this._day(date, true)) {
       if (this.db.get('SELECT 1 x FROM plane_items WHERE booking_id=?', b.id)) { out.skipped++; continue; }
       try {
         const it = await this.req('POST', 'work-items/', { name: this.title(b), description_html: this.html(b), state: c.states.waiting || undefined, external_id: String(b.id), external_source: 'caredesk' }, 'low');
-        this.db.run('INSERT INTO plane_items(booking_id,item_id,state) VALUES(?,?,?)', b.id, it.id, 'waiting'); out.created++;
+        this.db.run('INSERT INTO plane_items(booking_id,item_id,state,acct) VALUES(?,?,?,?)', b.id, it.id, 'waiting', this.id); out.created++;
       } catch (e) { out.errors++; this.svc._notify('plane_error', { bookingId: b.id, error: String(e.message).slice(0, 120), date }); }
     }
+    if (c.dayList) { const ids = [...new Set(this._day(date, true).map((b) => b.therapist_id).filter(Boolean))]; for (const tid of ids) { try { if (await this.sendList(tid, 'day', date, 'low')) out.lists++; } catch { out.errors++; } } }
     return out;
   }
+  // ---- a therapist's own list (day or week) as ONE work item assigned to him; refreshed when patients arrive so it always shows who is here ----
+  _listRows(tid, kind, date) {
+    const days = kind === 'week' ? Array.from({ length: 7 }, (_, i) => addDays(date, i)) : [date];
+    return days.map((d) => ({ date: d, rows: this._day(d).filter((b) => b.therapist_id === tid) }));
+  }
+  listHtml(tid, kind, date) {
+    const MARK = { booked: '⏳', arrived: '🟡 حضر', in_session: '🔵 قيد الجلسة', attended: '✅ انتهت', missed: '❌ غاب' }; const t = this.db.get('SELECT name FROM therapists WHERE id=?', tid);
+    const days = this._listRows(tid, kind, date).filter((d) => d.rows.length || kind === 'day');
+    const body = days.map((d) => `<h3>${esc(d.date)}</h3>` + (d.rows.length ? '<ol>' + d.rows.map((b) => `<li><b>${esc(b.time)}</b> — ${esc(b.patient_name)}${b.type_name ? ' — ' + esc(b.type_name) : ''}${b.device_name ? ' (' + esc(b.device_name) + ')' : ''} ${MARK[b.status] || ''}</li>`).join('') + '</ol>' : '<p>لا جلسات</p>')).join('');
+    return { name: `${kind === 'week' ? 'قائمة الأسبوع' : 'قائمة اليوم'} — ${t ? t.name : ''} — ${date}`, html: `<div dir="rtl">${body}</div>`, count: days.reduce((n, d) => n + d.rows.length, 0) };
+  }
+  async sendList(tid, kind = 'day', date = this.svc.today(), pri = 'high') {
+    if (!this.ready() || !this.owner(tid)) return false; const c = this.cfg(); const L = this.listHtml(tid, kind, date); if (!L.count) return false; const k = `${tid}:${kind}:${date}`; const have = this.db.get('SELECT item_id FROM plane_lists WHERE k=?', k); const user = c.users[tid];
+    if (have) { await this.req('PATCH', `work-items/${have.item_id}/`, { name: L.name, description_html: L.html }, pri); return true; }
+    const it = await this.req('POST', 'work-items/', { name: L.name, description_html: L.html, assignees: user ? [user] : undefined, external_id: 'list:' + k, external_source: 'caredesk' }, pri);
+    this.db.run('INSERT OR REPLACE INTO plane_lists(k,item_id,acct) VALUES(?,?,?)', k, it.id, this.id); if (!user) this.svc._notify('plane_no_user', { therapistId: tid }); return true;
+  }
+  async refreshList(tid, date = this.svc.today()) { const k = `${tid}:day:${date}`; if (this.db.get('SELECT 1 x FROM plane_lists WHERE k=?', k)) { try { await this.sendList(tid, 'day', date, 'low'); } catch { /* next refresh */ } } }
+
   // ---- arrival = "send to therapist": assign + state, Plane notifies the assignee ----
   async arrived(bookingId) {
     const b = this._row(bookingId); if (!b || !this.ready()) return false; const c = this.cfg(); let it = this.db.get('SELECT * FROM plane_items WHERE booking_id=?', bookingId);
     const user = b.therapist_id && c.users[b.therapist_id];
-    if (!it) { const n = await this.req('POST', 'work-items/', { name: this.title(b), description_html: this.html(b), external_id: String(b.id), external_source: 'caredesk' }); this.db.run('INSERT INTO plane_items(booking_id,item_id,state) VALUES(?,?,?)', b.id, n.id, 'waiting'); it = { item_id: n.id }; }
+    if (!it) { const n = await this.req('POST', 'work-items/', { name: this.title(b), description_html: this.html(b), external_id: String(b.id), external_source: 'caredesk' }); this.db.run('INSERT INTO plane_items(booking_id,item_id,state,acct) VALUES(?,?,?,?)', b.id, n.id, 'waiting', this.id); it = { item_id: n.id }; }
     const patch = { state: c.states.arrived || undefined }; if (user) patch.assignees = [user];
     await this.req('PATCH', `work-items/${it.item_id}/`, patch);
-    this.db.run("UPDATE plane_items SET state='arrived',assignee=? WHERE booking_id=?", user || null, bookingId); if (!user) this.svc._notify('plane_no_user', { therapistId: b.therapist_id, bookingId }); return true;
+    this.db.run("UPDATE plane_items SET state='arrived',assignee=? WHERE booking_id=?", user || null, bookingId); this.refreshList(b.therapist_id, b.date); if (!user) this.svc._notify('plane_no_user', { therapistId: b.therapist_id, bookingId }); return true;
   }
   async setState(bookingId, key) {
     const it = this.db.get('SELECT * FROM plane_items WHERE booking_id=?', bookingId); const c = this.cfg(); if (!it || !this.ready() || !c.states[key]) return false;
@@ -158,12 +180,12 @@ CREATE TABLE IF NOT EXISTS day_snapshots(id INTEGER PRIMARY KEY, ts INTEGER NOT 
       members = list(await this.wsReq('GET', 'members/')).map((m) => { const u = m.member || m; return { id: u.id, name: u.display_name || [u.first_name, u.last_name].filter(Boolean).join(' ') || u.email || '', email: u.email || '' }; }).filter((m) => m.id);
       const inProj = new Set(list(await this.req('GET', 'members/').catch(() => [])).map((m) => (m.member && m.member.id) || m.member || m.id)); const users = { ...this.cfg().users }; let auto = 0, added = 0;
       const norm = (x) => String(x || '').toLowerCase().replace(/[ً-ٟـ]/g, '').replace(/^(د\.|dr\.?|الدكتور|المعالج)\s*/, '').trim();
-      for (const t of this.db.all('SELECT id,name FROM therapists WHERE active=1')) {
+      for (const t of this.db.all('SELECT id,name FROM therapists WHERE active=1').filter((x) => this.owner(x.id))) {
         if (users[t.id] && members.some((m) => m.id === users[t.id])) continue; const n = norm(t.name); if (!n) continue;
         const m = members.find((x) => { const a = norm(x.name), e = norm((x.email || '').split('@')[0]); return a && (a === n || a.includes(n) || n.includes(a) || a.split(' ')[0] === n.split(' ')[0]) || (e && e === n); }); if (m) { users[t.id] = m.id; auto++; }
       }
       for (const id of Object.values(users)) if (!inProj.has(id)) { try { await this.req('POST', 'members/', { member_id: id, role: 15 }); added++; } catch { /* the member may need adding by hand */ } }
-      this.saveCfg({ users, members }); const left = this.db.all('SELECT id FROM therapists WHERE active=1').filter((t) => !users[t.id]).length; return `${auto} رُبط تلقائياً${left ? ` — ${left} بلا ربط (اختره يدوياً)` : ''}${added ? ` — أُضيف ${added} للمشروع` : ''}`;
+      this.saveCfg({ users, members }); const left = this.db.all('SELECT id FROM therapists WHERE active=1').filter((t) => this.owner(t.id) && !users[t.id]).length; return `${auto} رُبط تلقائياً${left ? ` — ${left} بلا ربط (اختره يدوياً)` : ''}${added ? ` — أُضيف ${added} للمشروع` : ''}`;
     });
     c = this.cfg(); if (!members.length) members = c.members || [];
     await step('Webhook', async () => {

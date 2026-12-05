@@ -24,6 +24,9 @@ CREATE TABLE IF NOT EXISTS audit_log(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL
 CREATE TABLE IF NOT EXISTS doctors(id INTEGER PRIMARY KEY, name TEXT NOT NULL, start TEXT, end TEXT, days_off TEXT NOT NULL DEFAULT '[]', est_min INTEGER, fee REAL, active INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS doctor_appointments(id INTEGER PRIMARY KEY, doctor_id INTEGER NOT NULL, patient_id INTEGER, patient_name TEXT NOT NULL, phone TEXT, age INTEGER, address TEXT, date TEXT NOT NULL, seq INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'booked', arrived_at INTEGER, finished_at INTEGER, wait_seconds INTEGER NOT NULL DEFAULT 0, added_by TEXT, archived INTEGER NOT NULL DEFAULT 0, created_at INTEGER);
 CREATE INDEX IF NOT EXISTS idx_da_doc_date ON doctor_appointments(doctor_id,date);
+CREATE TABLE IF NOT EXISTS day_snapshots(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, date TEXT NOT NULL, reason TEXT, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS staff_attendance(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, staff_id INTEGER NOT NULL, date TEXT NOT NULL, in_at INTEGER NOT NULL, out_at INTEGER, by TEXT);
+CREATE INDEX IF NOT EXISTS idx_sa ON staff_attendance(kind,staff_id,date);
 CREATE TABLE IF NOT EXISTS rating_links(id INTEGER PRIMARY KEY, patient_id INTEGER, booking_id INTEGER, token TEXT UNIQUE, created_at INTEGER, score INTEGER, comment TEXT);
 `;
 
@@ -43,6 +46,7 @@ class DB {
     const add = (t, c, def) => { if (!cols(t).has(c)) this.h.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${def}`); };
     // v2 (floor view): arrival + session timers survive restarts; auto tags are distinguishable from manual ones
     add('patients', 'pref_time', 'TEXT'); add('bookings', 'arrived_at', 'INTEGER'); add('bookings', 'timer_start', 'INTEGER'); add('bookings', 'timer_min', 'INTEGER'); add('patient_tags', 'auto', 'INTEGER NOT NULL DEFAULT 0');
+    add('therapists', 'schedule', 'TEXT'); add('doctors', 'schedule', 'TEXT'); add('doctor_appointments', 'entered_at', 'INTEGER'); add('doctor_appointments', 'in_started', 'INTEGER'); add('doctor_appointments', 'consult_seconds', 'INTEGER NOT NULL DEFAULT 0'); add('doctor_appointments', 'away_count', 'INTEGER NOT NULL DEFAULT 0'); add('doctor_appointments', 'away_at', 'INTEGER');
     add('doctor_appointments', 'missing', 'TEXT'); add('doctor_appointments', 'kind', "TEXT NOT NULL DEFAULT 'doctor'"); add('doctor_appointments', 'time', 'TEXT'); add('doctor_appointments', 'client_id', 'TEXT'); this.h.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_da_client ON doctor_appointments(client_id) WHERE client_id IS NOT NULL');
     this.h.exec("UPDATE tags SET effect='vip' WHERE name='VIP' AND system=0 AND effect=''; UPDATE tags SET effect='committed',system=1 WHERE name='ملتزم' AND effect=''");
     for (const t of DEFAULT_TAGS) if (!this.get('SELECT 1 x FROM tags WHERE effect=? AND effect!=\'\'', t.effect) && t.effect) this.run('INSERT INTO tags(name,name_en,tone,effect,system,color) VALUES(?,?,?,?,?,?)', t.name, t.name_en, t.tone, t.effect, t.system, t.color);

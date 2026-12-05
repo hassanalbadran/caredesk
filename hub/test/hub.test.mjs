@@ -126,3 +126,17 @@ test('plane webhook: secret registered by the PC over the socket, signature veri
   assert.strictEqual((await r.core.planeWebhook(body, sig)).status, 200); assert.deepStrictEqual(seen.at(-1), ['POST', 'api/plane/webhook', JSON.parse(body)]);
   d.link.stop(); const off = await r.core.planeWebhook(body, sig); assert.strictEqual(off.status, 200); assert.ok(off.json.offline);
 });
+
+test('centre config: first PC uploads, second PC pulls it, newer version is pushed to the others, an older one is rejected', async () => {
+  const r = room(); const got1 = [], got2 = [];
+  const mk = (got) => { const d = desktop(r, async () => ({ status: 200, json: {} }), async () => ({})); d.link = create({ hubUrl: 'https://hub.test', getToken: async () => 'tok', handle: async () => ({ status: 200, json: {} }), command: async () => ({}), name: () => 'PC', version: () => '1', WS: undefined, onCfg: (b) => got.push(b) }); return d; };
+  void mk; // the shared fake socket helper does not take onCfg, so drive frames by hand
+  const d1 = desktop(r, async () => ({ status: 200, json: {} }), async () => ({})); d1.link.start(); await wait(); const ws1 = WSLAST.ws;
+  const d2 = desktop(r, async () => ({ status: 200, json: {} }), async () => ({})); d2.link.start(); await wait(); const ws2 = WSLAST.ws;
+  ws1.onmessage = (e) => got1.push(JSON.parse(e.data)); ws2.onmessage = (e) => got2.push(JSON.parse(e.data));
+  ws1.send(JSON.stringify({ t: 'cfgpull' })); await wait(); assert.deepStrictEqual(got1.at(-1), { t: 'cfg', bundle: null });
+  ws1.send(JSON.stringify({ t: 'cfgput', name: 'PC-1', bundle: { v: 1, data: { settings: { a: 1 }, tables: {} } } })); await wait();
+  assert.strictEqual(got2.at(-1).bundle.v, 1); ws2.send(JSON.stringify({ t: 'cfgpull' })); await wait(); assert.strictEqual(got2.at(-1).bundle.data.settings.a, 1);
+  ws2.send(JSON.stringify({ t: 'cfgput', bundle: { v: 2, data: { settings: { a: 2 }, tables: {} } } })); await wait(); assert.strictEqual(got1.at(-1).bundle.v, 2);
+  ws1.send(JSON.stringify({ t: 'cfgput', bundle: { v: 1, data: { settings: { a: 9 }, tables: {} } } })); await wait(); assert.strictEqual(got1.at(-1).bundle.v, 2); assert.strictEqual(got1.at(-1).bundle.data.settings.a, 2);
+});

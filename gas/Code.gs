@@ -335,7 +335,7 @@ function adm_accounts(tok, q) {
 }
 function adm_account(tok, id) {
   adminGuard_(tok); const a = accountBy_(id); if (!a) return null;
-  return { account: Object.assign(publicAcc(a), { status: a.status, seatsPc: a.seatsPc, seatsAndroid: a.seatsAndroid, notes: a.notes, createdAt: a.createdAt }), devices: all_('Devices').filter((d) => d.accountId === a.id), licenses: all_('Licenses').filter((l) => l.accountId === a.id), subs: all_('SubAccounts').filter((s) => s.accountId === a.id).map((s) => ({ subId: s.subId, role: s.role, perms: J(s.perms, []), active: s.active })) };
+  return { account: Object.assign(publicAcc(a), { status: a.status, seatsPc: a.seatsPc, seatsAndroid: a.seatsAndroid, notes: a.notes, center: a.center || '', createdAt: a.createdAt }), devices: all_('Devices').filter((d) => d.accountId === a.id), licenses: all_('Licenses').filter((l) => l.accountId === a.id), subs: all_('SubAccounts').filter((s) => s.accountId === a.id).map((s) => ({ subId: s.subId, role: s.role, perms: J(s.perms, []), active: s.active })) };
 }
 function adm_saveAccount(tok, id, patch) { adminGuard_(tok); const a = accountBy_(id); const ok = {}; ['username', 'email', 'phone', 'seatsPc', 'seatsAndroid', 'status', 'notes', 'avatar', 'center'].forEach((k) => { if (patch[k] !== undefined) ok[k] = patch[k]; }); upd_('Accounts', a._row, ok); log_('admin', 'save-account', a.username); return true; }
 function adm_grant(tok, id, plan, days, tier) { adminGuard_(tok); const a = accountBy_(id); const l = grant_(a.id, plan, days, 'admin', '', tier); log_('admin', 'grant', a.username + ' ' + plan + ' ' + (tier || 'pro')); return l; }

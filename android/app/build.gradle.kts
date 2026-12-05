@@ -29,7 +29,7 @@ android {
             "\"https://script.google.com/macros/s/AKfycbwyw1oqllhszr4L06RHbYM_2Nqmin4JV5arLcKWdt8zI7HR8ctqGxJLBdChAxDmZf7n/exec\""
         )
         // CareDesk Link hub (Cloudflare Worker). Set with env HUB_URL at build time; empty = hub features hidden.
-        buildConfigField("String", "HUB_URL", "\"${System.getenv("HUB_URL") ?: ""}\"")
+        buildConfigField("String", "HUB_URL", "\"${System.getenv("HUB_URL")?.takeIf { it.isNotBlank() } ?: "https://caredesk-link.hassanalbadrab.workers.dev"}\"")
         buildConfigField("String", "GITHUB_REPO", "\"hassanalbadran/caredesk\"")
         // Releases of this app are tagged android-v*; the desktop app uses plain v* tags.
         buildConfigField("String", "RELEASE_TAG_PREFIX", "\"android-v\"")

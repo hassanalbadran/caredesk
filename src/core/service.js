@@ -13,6 +13,7 @@ const PERM_OF = { // method -> permission needed (others need no permission)
   saveSettings: 'manage_settings', saveLook: 'settings_look', importPatients: 'import_export', exportPatients: 'import_export', saveCatalog: 'manage_settings', deleteCatalog: 'manage_settings', saveSecretary: 'manage_staff',
   monthCalendar: 'view_calendar', dayStats: 'view_stats', absentees: 'view_stats', listAudit: 'view_audit',
   compactionApply: 'edit_patient', homeMonth: 'view_calendar', managerStats: 'view_stats', typePage: 'view_calendar', deviceDay: 'view_calendar', dayLoad: 'view_calendar', dayLoads: 'view_calendar', moveBooking: 'reschedule', addBooking: 'edit_patient', retimePatient: 'edit_patient', markArrived: 'mark_attendance', startTimer: 'mark_attendance', restartTimer: 'mark_attendance', setTimerMinutes: 'mark_attendance', finishSession: 'mark_attendance', listTimers: 'view_today', setMaintenance: 'edit_patient', patientList: 'view_today', planFromExamples: 'add_patient', planFromClass: 'add_patient', planFromPattern: 'add_patient', rememberPattern: 'add_patient', patternList: 'add_patient', reminderList: 'use_tools', reminderUpcoming: 'use_tools', callScript: 'use_tools', createRatingLinks: 'use_tools', setWaStatus: 'use_tools',
+  staffCheck: 'mark_attendance', staffDay: 'view_calendar', staffMonth: 'view_calendar', staffList: 'view_calendar', historyMonth: 'view_audit', historyDay: 'view_audit',
   addDoctorAppt: 'add_patient', updateDoctorAppt: 'edit_patient', setDoctorApptStatus: 'mark_attendance', archiveDoctorAppt: 'edit_patient', deleteDoctorAppt: 'delete_patient'
 };
 const MONEY = new Set(['price', 'income', 'loss', 'revenue', 'paid', 'fee']);
@@ -31,10 +32,10 @@ const CAT_DEFAULTS = {
 const CATALOG = {
   type: { table: 'session_types', cols: ['name', 'duration_min', 'price', 'per_day', 'min_gap_min', 'color', 'active'] },
   device: { table: 'devices', cols: ['name', 'avg_min', 'active'] },
-  therapist: { table: 'therapists', cols: ['name', 'days', 'start', 'end', 'active'] },
+  therapist: { table: 'therapists', cols: ['name', 'days', 'start', 'end', 'active', 'schedule'] },
   group: { table: 'patient_groups', cols: ['name', 'days', 'gap_days', 'per_day', 'repeat_weeks', 'color', 'active'] },
   tag: { table: 'tags', cols: ['name', 'name_en', 'tone', 'effect', 'color'] },
-  doctor: { table: 'doctors', cols: ['name', 'start', 'end', 'days_off', 'est_min', 'fee', 'active'] }
+  doctor: { table: 'doctors', cols: ['name', 'start', 'end', 'days_off', 'est_min', 'fee', 'active', 'schedule'] }
 };
 
 class Service {
@@ -82,16 +83,20 @@ class Service {
     const d = this.db;
     const types = d.all('SELECT * FROM session_types ORDER BY id');
     const devices = d.all('SELECT * FROM devices ORDER BY id').map((x) => ({ ...x, typeIds: d.all('SELECT type_id FROM device_types WHERE device_id=?', x.id).map((r) => r.type_id) }));
-    const therapists = d.all('SELECT * FROM therapists ORDER BY id').map((x) => ({ ...x, days: json(x.days, []), deviceIds: d.all('SELECT device_id FROM therapist_devices WHERE therapist_id=?', x.id).map((r) => r.device_id) }));
+    const therapists = d.all('SELECT * FROM therapists ORDER BY id').map((x) => ({ ...x, schedule: json(x.schedule, null), days: json(x.days, []), deviceIds: d.all('SELECT device_id FROM therapist_devices WHERE therapist_id=?', x.id).map((r) => r.device_id) }));
     const groups = d.all('SELECT * FROM patient_groups ORDER BY id').map((x) => ({ ...x, days: json(x.days, []).map(Number) }));
     const tags = d.all('SELECT * FROM tags ORDER BY id');
     const secretaries = d.all('SELECT id,name,role,perms,active FROM secretaries ORDER BY id').map((x) => ({ ...x, perms: json(x.perms, []) }));
-    const doctors = d.all('SELECT * FROM doctors ORDER BY id').map((x) => ({ ...x, days_off: json(x.days_off, []).map(Number) }));
+    const doctors = d.all('SELECT * FROM doctors ORDER BY id').map((x) => ({ ...x, schedule: json(x.schedule, null), days_off: json(x.days_off, []).map(Number) }));
     return { types, devices, therapists, groups, tags, secretaries, doctors };
   }
   saveCatalog({ kind, item }, actor) {
     const c = CATALOG[kind]; if (!c) throw new Error('bad kind');
     const it = { ...CAT_DEFAULTS[kind], ...Object.fromEntries(Object.entries(item).filter(([, v]) => v !== undefined && v !== null && v !== '')) };
+    if ((kind === 'therapist' || kind === 'doctor') && it.schedule && typeof it.schedule === 'object') { // a detailed weekly schedule also fills the simple fields, so every older code path stays right
+      const sc = {}; for (const [d, r] of Object.entries(it.schedule)) { const rr = (r || []).filter((x) => x && x[0] && x[1] && toMin(x[1]) > toMin(x[0])).sort((a, b) => toMin(a[0]) - toMin(b[0])); if (rr.length) sc[d] = rr; } it.schedule = Object.keys(sc).length ? JSON.stringify(sc) : null;
+      if (it.schedule) { const all = Object.values(sc).flat(); const days = Object.keys(sc).map(Number); it.start = fromMin(Math.min(...all.map((x) => toMin(x[0])))); it.end = fromMin(Math.max(...all.map((x) => toMin(x[1])))); if (kind === 'therapist') it.days = days; else it.days_off = [0, 1, 2, 3, 4, 5, 6].filter((d) => !days.includes(d)); }
+    } else if (it.schedule === '' || it.schedule === null) it.schedule = null;
     for (const k of ['days', 'days_off']) if (Array.isArray(it[k])) it[k] = JSON.stringify(it[k]);
     if (kind === 'doctor' && !String(it.name || '').trim()) throw new Error('name required');
     for (const k of ['price', 'avg_min', 'per_day', 'start', 'end', 'color', 'name_en', 'name', 'est_min', 'fee']) if (item[k] === '' || item[k] === null) it[k] = null;
@@ -122,9 +127,10 @@ class Service {
   listDoctors({ all = false } = {}) {
     return this.db.all(`SELECT * FROM doctors ${all ? '' : 'WHERE active=1'} ORDER BY id`).map((x) => ({ ...x, days_off: json(x.days_off, []).map(Number) }));
   }
-  _dappt(r) { // adds the live waiting time: running while 'arrived', frozen once 'finished'
-    const wait = r.status === 'arrived' && r.arrived_at ? Math.max(0, Math.floor((this.now() - r.arrived_at) / 1000)) : r.wait_seconds;
-    return { ...r, wait_seconds: wait, missing: r.missing ? r.missing.split(',') : [] };
+  _dappt(r) { // live timers: wait (arrival -> entering the doctor) runs while 'arrived'; consultation runs while 'in_room'; both freeze otherwise
+    const n = this.now(); const wait = r.status === 'arrived' && r.arrived_at ? r.wait_seconds + Math.max(0, Math.floor((n - r.arrived_at) / 1000)) : r.wait_seconds;
+    const consult = r.status === 'in_room' && r.in_started ? (r.consult_seconds || 0) + Math.max(0, Math.floor((n - r.in_started) / 1000)) : (r.consult_seconds || 0);
+    return { ...r, wait_seconds: wait, consult_seconds: consult, missing: r.missing ? r.missing.split(',') : [] };
   }
   listDoctorAppts({ doctorId, date, from, to, includeArchived = false }) {
     const w = ['doctor_id=?']; const p = [doctorId];
@@ -181,15 +187,18 @@ class Service {
     });
     this._log(actor, 'doctor.appt.move', 'doctor_appointment', id); return out;
   }
-  // booked (red) -> arrived (yellow, waiting timer runs) -> finished (green, timer frozen). Going back to 'booked' resets the timer.
+  // booked (red) -> arrived (yellow, wait timer) -> in_room (inside with the doctor, consultation timer) -> finished (green, both frozen).
+  // away = sent out (tests / postponed): timers pause, count is kept; coming back = arrived again and the wait timer continues.
   setDoctorApptStatus({ id, status }, actor) {
-    if (!['booked', 'arrived', 'finished'].includes(status)) throw new Error('bad status');
-    const r = this.db.get('SELECT * FROM doctor_appointments WHERE id=?', id); if (!r) throw new Error('not found');
-    const now = this.now();
-    if (status === 'booked') this.db.run("UPDATE doctor_appointments SET status='booked',arrived_at=NULL,finished_at=NULL,wait_seconds=0 WHERE id=?", id);
-    else if (status === 'arrived') this.db.run("UPDATE doctor_appointments SET status='arrived',arrived_at=COALESCE(arrived_at,?),finished_at=NULL,wait_seconds=0 WHERE id=?", now, id);
-    else { const from = r.arrived_at || now; this.db.run("UPDATE doctor_appointments SET status='finished',arrived_at=?,finished_at=?,wait_seconds=? WHERE id=?", from, now, Math.max(0, Math.floor((now - from) / 1000)), id); }
-    this._log(actor, 'doctor.appt.status', 'doctor_appointment', id, { status });
+    if (!['booked', 'arrived', 'in_room', 'away', 'finished'].includes(status)) throw new Error('bad status');
+    const r = this.db.get('SELECT * FROM doctor_appointments WHERE id=?', id); if (!r) throw new Error('not found'); const now = this.now(); const live = this._dappt(r);
+    const U = (set, ...p) => this.db.run(`UPDATE doctor_appointments SET ${set} WHERE id=?`, ...p, id);
+    if (status === 'booked') U("status='booked',arrived_at=NULL,entered_at=NULL,in_started=NULL,finished_at=NULL,away_at=NULL,wait_seconds=0,consult_seconds=0,away_count=0");
+    else if (status === 'arrived') U("status='arrived',arrived_at=?,finished_at=NULL,away_at=NULL" + (r.status === 'booked' ? ',wait_seconds=0' : '') + (r.status === 'finished' || r.status === 'in_room' ? ',in_started=NULL' : ''), now);
+    else if (status === 'in_room') U("status='in_room',arrived_at=COALESCE(arrived_at,?),entered_at=COALESCE(entered_at,?),in_started=?,wait_seconds=?,finished_at=NULL,away_at=NULL", now, now, now, live.wait_seconds);
+    else if (status === 'away') U("status='away',away_at=?,away_count=away_count+1,wait_seconds=?,consult_seconds=?,in_started=NULL", now, live.wait_seconds, live.consult_seconds);
+    else U("status='finished',arrived_at=COALESCE(arrived_at,?),finished_at=?,wait_seconds=?,consult_seconds=?,in_started=NULL,away_at=NULL", now, now, live.wait_seconds, live.consult_seconds);
+    this._log(actor, 'doctor.appt.status', 'doctor_appointment', id, { status, patient: r.patient_name });
     return this._dappt(this.db.get('SELECT * FROM doctor_appointments WHERE id=?', id));
   }
   archiveDoctorAppt({ id, archived = true }, actor) { this.db.run('UPDATE doctor_appointments SET archived=? WHERE id=?', archived ? 1 : 0, id); this._log(actor, 'doctor.appt.archive', 'doctor_appointment', id); return true; }
@@ -427,6 +436,7 @@ class Service {
     const { conflictsFor } = require('./scheduler');
     const s = toMin(time), e = s + dur;
     if (!win) issues.push({ kind: 'off_day' }); else if (s < win.open || e > win.close) issues.push({ kind: 'outside_hours' });
+    if (win && therapistId) { const th = ctx.therapists.find((x) => x.id === therapistId); if (th && !require('./util').workRanges(th, date, win).some(([a, b]) => s >= a && e <= b)) issues.push({ kind: 'therapist_off' }); }
     for (const c of conflictsFor(ctx, { date, s, e, deviceId, therapistId, patientId }, ignoreId ? [ignoreId] : [])) issues.push({ kind: c.kind + '_overlap', bookingId: c.booking.id });
     const sug = issues.length ? suggest(ctx, { id: -1, date, time, end_time: fromMin(e), type_id: typeId, device_id: deviceId, therapist_id: therapistId, patient_id: patientId }, ignoreId ? [ignoreId] : []) : null;
     return { ok: !issues.length, issues, suggestion: sug };
@@ -577,3 +587,4 @@ class Service {
 module.exports = { Service, hash, redactMoney };
 
 Object.assign(Service.prototype, require('./floor'));
+Object.assign(Service.prototype, require('./staff'));

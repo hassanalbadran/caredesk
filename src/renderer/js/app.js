@@ -11,7 +11,7 @@ CD.addDict({
   minimize: 'Minimize', maximize: 'Maximize', closeApp: 'Close'
 });
 CD.views = {}; CD.perms = []; CD.route = { name: 'today', arg: null };
-const NAV = [['calendar', 'today', 'view_calendar'], ['today', 'calendar', 'view_today'], ['doctors', 'steth', 'view_today'], ['patients', 'users', 'view_today'], ['tools', 'tools', 'use_tools'], ['settings', 'settings', null]];
+const NAV = [['calendar', 'today', 'view_calendar'], ['today', 'calendar', 'view_today'], ['doctors', 'steth', 'view_today'], ['staff', 'check', 'view_calendar'], ['patients', 'users', 'view_today'], ['history', 'refresh', 'view_audit'], ['tools', 'tools', 'use_tools'], ['settings', 'settings', null]];
 const clinicName = () => (CD.S.clinic && CD.S.clinic.name) || '';
 
 CD.layout = () => {
@@ -71,6 +71,7 @@ CD.onScan = async (code) => { if (!CD.user) return; const p = await CD.call('bar
 window.addEventListener('DOMContentLoaded', () => {
   CD.applyLook = CD.applyLook || (() => {}); CD.setLang('ar'); CD.applyCursor(true);
   window.cd.on('call:incoming', (r) => { if (CD.incomingCall) CD.incomingCall(r); });
+  window.cd.on('cfg:applied', () => { CD.toast('تم تحديث إعدادات المركز من جهاز آخر'); CD.refresh(); });
   window.cd.on('dq:changed', (e) => { if (e && e.kind === 'add') CD.toast(t('dq.api', { name: e.name, by: e.by || '' })); if (CD.route.name === 'doctors') CD.refresh(); });
   window.cd.on('license:changed', (st) => { CD.lic = st; if (!st.canUse) CD.onLocked(); else CD.renderMeta(); });
   window.cd.on('notify', () => CD.badge());

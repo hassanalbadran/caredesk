@@ -108,7 +108,7 @@ const apiKeys = () => (db ? db.getSetting('apikeys', []) : []);
 let apiInst = null; const callApi = () => apiInst || (apiInst = require('./callapi').create({ svc: () => svc, plane: () => planeInst(), keys: apiKeys, touch: (id) => { const k = apiKeys(); const x = k.find((y) => y.id === id); if (x && Date.now() - (x.last || 0) > 60000) { x.last = Date.now(); db.setSetting('apikeys', k); } }, onChange: (e) => { emit('dq:changed', e); try { link().event('booking', e, false); } catch { /* link off */ } } }));
 const apiStart = async () => { const c = apiCfg(); if (!c.enabled) { await callApi().stop(); return callApi().status(); } await callApi().stop(); return callApi().start(c); };
 // ---- CareDesk Link: one outbound WebSocket to the hub (no tunnel / port / key to hand out). See docs/link.md ----
-const linkCfg = () => ({ enabled: false, ...((db && db.settings().link) || {}) }); const linkInfo = { center: '', error: '' };
+const linkCfg = () => ({ enabled: true, ...((db && db.settings().link) || {}) }); const linkInfo = { center: '', error: '' };
 const linkGetToken = async () => { const r = await cloud.post(GAS(), { action: 'linkToken', session: cache.account && cache.account.session, ...(await devInfo()) }); linkInfo.center = (r && r.center) || ''; linkInfo.error = r && r.ok ? '' : (r && (r.code || (r.offline ? 'OFFLINE' : 'ERR'))) || 'ERR'; return r && r.ok ? r.token : null; };
 async function linkCommand(cmd, a) {
   if (cmd === 'ping') return { version: pkg.version, time: Date.now(), clinic: (db.settings().clinic || {}).name || '' };
@@ -119,7 +119,8 @@ async function linkCommand(cmd, a) {
   if (cmd === 'backup') { const out = exportBackup(db, { accountId: cache.account ? cache.account.username : 'local', appVersion: pkg.version }); const d = path.join(app.getPath('userData'), 'link-backups'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, out.fileName), out.buffer); for (const f of fs.readdirSync(d).sort().slice(0, -5)) { try { fs.unlinkSync(path.join(d, f)); } catch { /* ignore */ } } return { file: out.fileName, bytes: out.buffer.length }; }
   throw new Error('unknown command');
 }
-let linkInst = null; const link = () => linkInst || (linkInst = require('./link').create({ hubUrl: cfg.hubUrl || '', getToken: linkGetToken, handle: (m, p, b) => callApi().internal(m, p, b), command: linkCommand, planeSecret: () => { try { const c = db && planeInst().cfg(); return c && c.enabled ? c.webhookSecret : ''; } catch { return ''; } }, snapshot: () => (db && svc ? svc.listDoctors().filter((d) => d.active !== 0).map((d) => ({ id: d.id, name: d.name, start: d.start, end: d.end, days_off: d.days_off, est_min: d.est_min })) : null), name: () => require('os').hostname(), version: () => pkg.version, onState: (st) => emit('link:state', st) }));
+let cfgS = null; const cfgsync = () => cfgS || (cfgS = require('./cfgsync').create({ db, put: (b) => link().cfgPut(b), pull: () => link().cfgPull(), onApplied: () => emit('cfg:applied') }));
+let linkInst = null; const link = () => linkInst || (linkInst = require('./link').create({ hubUrl: cfg.hubUrl || '', getToken: linkGetToken, handle: (m, p, b) => callApi().internal(m, p, b), command: linkCommand, onCfg: (b) => { try { cfgsync().onBundle(b); cfgsync().tick(); } catch { /* optional */ } }, planeSecret: () => { try { return db ? planeInst().secrets() : []; } catch { return []; } }, snapshot: () => (db && svc ? svc.listDoctors().filter((d) => d.active !== 0).map((d) => ({ id: d.id, name: d.name, start: d.start, end: d.end, days_off: d.days_off, est_min: d.est_min, schedule: d.schedule || null })) : null), name: () => require('os').hostname(), version: () => pkg.version, onState: (st) => emit('link:state', st) }));
 const linkSync = () => { const c = linkCfg(); if (!cfg.hubUrl || !c.enabled || !cache.account || !cache.account.session) return link().stop(); link().start(); };
 const needAdmin = () => { if (!actor || !svc._perms(actor).includes('manage_settings')) { const e = new Error('FORBIDDEN'); e.code = 'FORBIDDEN'; throw e; } };
 const msStart = async () => { const c = msCfg(); if (!c.enabled) { await microsip().stop(); return microsip().status(); } return microsip().start(c.port); };
@@ -153,13 +154,13 @@ function restoreIfMissing() {
     fs.copyFileSync(path.join(d, 'caredesk.sqlite'), dst); if (fs.existsSync(path.join(d, 'fonts'))) fs.cpSync(path.join(d, 'fonts'), path.join(dataDir(), 'fonts'), { recursive: true }); return true;
   } catch { return false; }
 }
-let planeObj = null; const planeInst = () => planeObj || (planeObj = new (require('../core/plane').Plane)(svc));
+let planeObj = null; const planeInst = () => planeObj || (planeObj = new (require('../core/planes').Planes)(svc));
 // every minute: yellow late alerts; first tick after 00:00 pushes the day's list to Plane (also catches up if the PC was off at midnight)
 let planeDay = '';
 function planeTick() { try { if (!svc) return; const p = planeInst(); p.lateScan(); const d = svc.today(); if (d !== planeDay) { planeDay = d; p.morning(d).catch(() => {}); } } catch { /* never crash the app */ } }
 function boot() {
   migrateLegacyData(); restoreIfMissing();
-  db = new DB(path.join(dataDir(), 'caredesk.sqlite')); svc = new Service(db); svc.onEvent = (a, e, i, d) => planeInst().onEvent(a, e, i, d); setTimeout(planeTick, 20000); setInterval(planeTick, 60000);
+  db = new DB(path.join(dataDir(), 'caredesk.sqlite')); svc = new Service(db); svc.onEvent = (a, e, i, d) => { planeInst().onEvent(a, e, i, d); if (/^(catalog|settings)\./.test(a)) setTimeout(() => { try { cfgsync().tick(); } catch { /* link off */ } }, 1500); }; setTimeout(planeTick, 20000); setInterval(planeTick, 60000); setInterval(() => { try { if (linkCfg().enabled) cfgsync().tick(); } catch { /* optional */ } }, 60000);
   if (PAID) fpInfo = getFingerprint(); // paid mode seals the licence to the machine and needs it at once
   else { try { const c = JSON.parse(fs.readFileSync(fpCacheFile(), 'utf8')); if (c && c.fp && c.host === require('os').hostname()) fpInfo = { fp: c.fp, parts: c.parts }; } catch { /* first run: computed later */ } }
   lic = new License({ db, fp: fpInfo ? fpInfo.fp : 'pending', publicKey: pubKey }); if (PAID) lic.ensureStarted();
@@ -240,10 +241,14 @@ const SYS = {
     try { await apiStart(); } catch (e) { db.setSetting('s.callApi', { ...next, enabled: false }); throw e; } return SYS.apiStatus(); },
   apiKeyCreate: ({ name, scopes }) => { needAdmin(); const a = require('./callapi'); const sc = (scopes || []).filter((x) => a.SCOPES.includes(x)); const nm = String(name || '').trim().slice(0, 40); if (!nm || !sc.length) throw new Error('name and scopes required');
     const key = a.newKey(); const list = apiKeys(); list.push({ id: require('crypto').randomBytes(4).toString('hex'), name: nm, scopes: sc, hash: a.hashKey(key), created: Date.now() }); db.setSetting('apikeys', list); return { key, ...SYS.apiStatus() }; }, // the key is shown once, only its hash is stored
-  planeGet: () => { needAdmin(); const c = planeInst().cfg(); return { ...c, apiKey: c.apiKey ? '••••' : '', webhookSecret: c.webhookSecret ? '••••' : '', hasKey: !!c.apiKey, members: c.members || [], therapists: svc.getCatalog().therapists.map((t) => ({ id: t.id, name: t.name })) }; },
-  planeSave: (p) => { needAdmin(); const x = { ...p }; if (!x.apiKey || /^•+$/.test(x.apiKey)) delete x.apiKey; if (!x.webhookSecret || /^•+$/.test(x.webhookSecret)) delete x.webhookSecret; planeInst().saveCfg(x); try { link().plane(); } catch { /* link off */ } return SYS.planeGet(); },
-  planeSetup: async () => { needAdmin(); const r = await planeInst().setup({ hubUrl: cfg.hubUrl || '', center: linkInfo.center || '' }); try { link().plane(); } catch { /* link off */ } return { ...r, state: SYS.planeGet() }; },
-  planeTest: async () => { needAdmin(); const r = await planeInst().req('GET', 'states/'); return { ok: true, states: (r.results || r || []).map((s) => ({ id: s.id, name: s.name, group: s.group })) }; },
+  planeGet: ({ acct } = {}) => { needAdmin(); const P = planeInst().get(acct); const c = P.cfg(); return { ...c, id: P.id, apiKey: c.apiKey ? '••••' : '', webhookSecret: c.webhookSecret ? '••••' : '', hasKey: !!c.apiKey, members: c.members || [], accounts: planeInst().accounts(), therapists: svc.getCatalog().therapists.map((t) => ({ id: t.id, name: t.name, owner: planeInst().ownerOf(t.id) })) }; },
+  planeSave: ({ acct, ...p } = {}) => { needAdmin(); const x = { ...p }; if (!x.apiKey || /^•+$/.test(x.apiKey)) delete x.apiKey; if (!x.webhookSecret || /^•+$/.test(x.webhookSecret)) delete x.webhookSecret; delete x.accounts; delete x.therapistsAll; planeInst().get(acct).saveCfg(x); try { link().plane(); } catch { /* link off */ } return SYS.planeGet({ acct }); },
+  planeAddAccount: ({ name }) => { needAdmin(); const id = planeInst().addAccount(name); return { id, state: SYS.planeGet({ acct: id }) }; },
+  planeRemoveAccount: ({ acct }) => { needAdmin(); planeInst().removeAccount(acct); try { link().plane(); } catch { /* link off */ } return SYS.planeGet({}); },
+  planeAssign: ({ acct, therapistIds }) => { needAdmin(); const ids = (therapistIds || []).map(Number); for (const P of planeInst().all()) { if (P.id === 'main') continue; const mine = new Set((P.cfg().therapists || []).map(Number)); if (P.id === acct) ids.forEach((x) => mine.add(x)); else ids.forEach((x) => mine.delete(x)); P.saveCfg({ therapists: [...mine] }); } return SYS.planeGet({ acct }); },
+  planeUnassign: ({ acct, therapistIds }) => { needAdmin(); const P = planeInst().get(acct); const drop = new Set((therapistIds || []).map(Number)); P.saveCfg({ therapists: (P.cfg().therapists || []).filter((x) => !drop.has(Number(x))) }); return SYS.planeGet({ acct }); },
+  planeSetup: async ({ acct } = {}) => { needAdmin(); const r = await planeInst().get(acct).setup({ hubUrl: cfg.hubUrl || '', center: linkInfo.center || '' }); try { link().plane(); } catch { /* link off */ } return { ...r, state: SYS.planeGet({ acct }) }; },
+  planeTest: async ({ acct } = {}) => { needAdmin(); const r = await planeInst().get(acct).req('GET', 'states/'); return { ok: true, states: (r.results || r || []).map((s) => ({ id: s.id, name: s.name, group: s.group })) }; },
   planeMorning: async ({ date }) => { needAdmin(); return planeInst().morning(date || svc.today()); },
   planeOff: ({ date }) => planeInst().reassignOptions && planeInst().offToday(date || svc.today()).map((x) => ({ ...x, options: planeInst().reassignOptions(date || svc.today(), x.id) })),
   planeReassign: ({ ids, toTherapistId }) => planeInst().reassign({ ids, toTherapistId }, actor),
@@ -251,9 +256,11 @@ const SYS = {
   planeLate: ({ date }) => planeInst().lateLog(date || svc.today()),
   planeSnapshots: ({ date }) => planeInst().snapshots(date || svc.today()),
   planeSnapshot: ({ id }) => planeInst().snapshotGet(id),
+  planeSend: async ({ therapistId, kind, date }) => { needAdmin(); const d = date || svc.today(); if (therapistId) return { sent: (await planeInst().sendList(Number(therapistId), kind === 'week' ? 'week' : 'day', d)) ? 1 : 0 }; return planeInst().sendAll(kind === 'week' ? 'week' : 'day', d); },
   planeSummary: ({ date }) => planeInst().summary(date || svc.today()),
   copyText: ({ text }) => { clipboard.writeText(String(text == null ? '' : text).slice(0, 5000)); return true; }, // the system clipboard from the main process always works (navigator.clipboard needs focus/permission)
-  linkStatus: () => { needAdmin(); return { available: !!cfg.hubUrl, enabled: linkCfg().enabled, signedIn: !!(cache.account && cache.account.session), center: linkInfo.center, error: linkInfo.error, ...link().status() }; },
+  linkStatus: () => { needAdmin(); return { available: !!cfg.hubUrl, enabled: linkCfg().enabled, signedIn: !!(cache.account && cache.account.session), center: linkInfo.center, error: linkInfo.error, ...link().status(), cfg: (() => { try { return cfgsync().status(); } catch { return null; } })() }; },
+  linkCfgSync: () => { needAdmin(); const c = cfgsync(); c.start(); return c.status(); },
   linkSet: ({ enabled }) => { needAdmin(); db.setSetting('s.link', { enabled: !!enabled }); linkSync(); return SYS.linkStatus(); },
   apiKeyDelete: ({ id }) => { needAdmin(); db.setSetting('apikeys', apiKeys().filter((k) => k.id !== id)); return SYS.apiStatus(); },
   msStatus: () => { const c = msCfg(); const exe = msExe(); return { ...microsip().status(), enabled: c.enabled, path: c.path, found: exe, port: c.port, prefix: c.prefix, ini: exe ? require('./microsip').iniPathFor(exe) : '' }; },

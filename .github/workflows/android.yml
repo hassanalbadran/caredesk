@@ -79,11 +79,14 @@ jobs:
           name: CareDesk-Admin-${{ steps.ver.outputs.name }}
           path: android/dist/*
 
-      - name: Publish release (tags only)
+      - name: Publish release (tags only; draft -> upload -> publish, works with immutable releases)
         if: startsWith(github.ref, 'refs/tags/android-v')
-        uses: softprops/action-gh-release@v2
-        with:
-          name: CareDesk Admin (Android) ${{ steps.ver.outputs.name }}
-          files: android/dist/*
-          prerelease: ${{ contains(steps.ver.outputs.name, 'beta') || contains(steps.ver.outputs.name, 'dev') }}
-          make_latest: 'false'   # keep the desktop app's "latest release" untouched
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ steps.ver.outputs.name }}
+        run: |
+          PRE=""; case "$NAME" in *beta*|*dev*|*rc*) PRE="--prerelease";; esac
+          gh release delete "$GITHUB_REF_NAME" --yes 2>/dev/null || true
+          gh release create "$GITHUB_REF_NAME" android/dist/* --draft $PRE --latest=false --title "CareDesk Admin (Android) $NAME" --notes "CareDesk Admin (Android) $NAME"
+          gh release edit "$GITHUB_REF_NAME" --draft=false $PRE --latest=false

@@ -28,7 +28,7 @@ test('morning creates unassigned Arabic items; arrival assigns + state; timer/fi
   assert.match(o.calls[0].body.name, /علي — 09:30/); assert.ok(!o.calls[0].body.assignees); assert.strictEqual(o.calls[0].body.state, 'sw');
   assert.strictEqual((await o.plane.morning('2026-12-07')).skipped, 1); // idempotent
   o.svc.markArrived({ id: b }, o.A); await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r));
-  const pa = o.calls.find((c) => c.method === 'PATCH'); assert.deepStrictEqual(pa.body, { state: 'sa', assignees: ['u-ahmad'] });
+  const pa = o.calls.find((c) => c.method === 'PATCH' && c.body.state === 'sa'); assert.deepStrictEqual(pa.body, { state: 'sa', assignees: ['u-ahmad'] });
   o.svc.startTimer({ id: b }, o.A); await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r));
   assert.ok(o.calls.some((c) => c.method === 'PATCH' && c.body.state === 'si'));
 });
@@ -92,4 +92,25 @@ test('request budget: bulk stays under 60% of the minute, live requests jump the
   assert.ok(sent.filter((x) => x.m === 'PATCH').length === 2); assert.strictEqual(sent[0].m, 'PATCH'); // live request went first, 429 retried once
   for (let i = 0; i < sent.length; i++) { const w = sent.filter((x) => x.t >= sent[i].t && x.t < sent[i].t + 60000).length; assert.ok(w <= 60, 'window ' + w); }
   const lows = sent.filter((x) => x.m === 'POST'); for (let i = 0; i < lows.length; i++) { const w = lows.filter((x) => x.t >= lows[i].t && x.t < lows[i].t + 60000).length; assert.ok(w <= 36, 'bulk window ' + w); }
+});
+
+test('two Plane accounts (morning / evening shift): each therapist goes to his own account, own key, own webhook secret; day + week lists per therapist', async () => {
+  const { Planes } = require('../src/core/planes'); const o = boot(); const calls = []; let n = 0;
+  const f = async (url, op) => { calls.push({ url, method: op.method, body: op.body ? JSON.parse(op.body) : null, key: op.headers['X-API-Key'] }); const my = ++n; return { ok: true, status: 200, text: async () => JSON.stringify({ id: 'w' + my }), headers: { get: () => null } }; };
+  const P = new Planes(o.svc, { fetch: f, sleep: async () => {}, perMin: 6000 });
+  P.main().saveCfg({ enabled: true, workspace: 'wsA', projectId: 'prA', apiKey: 'KA', webhookSecret: 'secret-A-1234', states: { waiting: 'sw', arrived: 'sa', inSession: 'si', done: 'sd' }, users: { [o.t1]: 'uA' } });
+  const id = P.addAccount('الشفت المسائي'); P.get(id).saveCfg({ workspace: 'wsB', projectId: 'prB', apiKey: 'KB', webhookSecret: 'secret-B-1234', states: { waiting: 'bw', arrived: 'ba', inSession: 'bi', done: 'bd' }, users: { [o.t2]: 'uB' }, therapists: [o.t2] });
+  assert.strictEqual(P.ownerOf(o.t1), 'main'); assert.strictEqual(P.ownerOf(o.t2), id); assert.deepStrictEqual(P.secrets().sort(), ['secret-A-1234', 'secret-B-1234']);
+  o.mk(o.pid, o.t1, '09:30', '10:00'); const b2 = o.mk(o.pid2, o.t2, '10:00', '10:30'); const r = await P.morning('2026-12-07');
+  assert.deepStrictEqual([r.created, r.lists], [2, 2]);
+  assert.ok(calls.filter((c) => c.url.includes('/wsA/')).every((c) => c.key === 'KA')); assert.ok(calls.filter((c) => c.url.includes('/wsB/')).every((c) => c.key === 'KB'));
+  assert.ok(calls.some((c) => c.url.includes('/wsB/') && c.body && /سارة/.test(c.body.name) && /قائمة اليوم/.test(c.body.name) && c.body.assignees[0] === 'uB'));
+  assert.ok(!calls.some((c) => c.url.includes('/wsA/') && c.body && /سارة/.test(c.body.name)));
+  // arrival in account B updates B's item + refreshes B's list only
+  calls.length = 0; o.svc.onEvent = (a, e, i, d) => P.onEvent(a, e, i, d); o.svc.markArrived({ id: b2 }, o.A); await new Promise((r) => setTimeout(r, 20));
+  assert.ok(calls.length >= 2 && calls.every((c) => c.url.includes('/wsB/'))); assert.ok(calls.some((c) => c.method === 'PATCH' && c.body.description_html && /حضر/.test(c.body.description_html)));
+  // webhook is routed by item id to the owning account (state ids of B)
+  const it = o.db.get('SELECT item_id FROM plane_items WHERE booking_id=?', b2).item_id; const wr = P.webhook({ event_id: 'x1', data: { id: it, state: { id: 'bi' } } }); assert.strictEqual(wr.action, 'start', JSON.stringify([wr, o.db.all('SELECT * FROM plane_items'), o.db.get('SELECT status FROM bookings WHERE id=?', b2)]));
+  // week list + "everyone, name by name"
+  calls.length = 0; const w = await P.sendAll('week', '2026-12-07'); assert.deepStrictEqual(w.sent.sort(), ['أحمد', 'سارة'].sort()); assert.ok(calls.filter((c) => c.method === 'POST').every((c) => /قائمة الأسبوع/.test(c.body.name)));
 });

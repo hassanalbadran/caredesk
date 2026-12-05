@@ -134,7 +134,7 @@ test('CareDesk Link token: off without LINK_SECRET, needs a centre and a licence
   const adm = g.run('hmacTok_')({ admin: true }, 3600000); g.adm('adm_setCenter', adm, 'lina', 'Babil');
   const r = g.api('linkToken', { session: a.session }); assert.ok(r.ok); assert.strictEqual(r.center, 'babil');
   const [body, sig] = r.token.split('.'); assert.strictEqual(sig, require('crypto').createHmac('sha256', 'link-secret').update(body).digest('hex'));
-  const p = JSON.parse(Buffer.from(body.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString()); assert.deepStrictEqual([p.k, p.c], ['dev', 'babil']); assert.ok(p.exp > Date.now());
+  const p = JSON.parse(Buffer.from(body.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString()); assert.deepStrictEqual([p.k, p.c], ['dev', 'babil']); assert.ok(p.exp > Date.UTC(2026, 10, 20, 8) + 13 * 864e5);
   assert.strictEqual(JSON.parse(Buffer.from(g.api('linkToken', { session: a.session, kind: 'own' }).token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString()).k, 'own');
   assert.throws(() => g.adm('adm_linkToken', 'forged'), /AUTH/); assert.ok(g.adm('adm_linkToken', adm).split('.').length === 2);
   assert.throws(() => g.adm('adm_setCenter', adm, 'lina', 'bad center!'), /BAD_CENTER/);

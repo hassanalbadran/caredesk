@@ -63,3 +63,12 @@ test('secretary without edit rights cannot delete; backup round-trips doctors an
   const { buffer, fileName } = exportBackup(db); db.run('DELETE FROM doctors'); db.run('DELETE FROM doctor_appointments');
   importBackup(db, buffer, fileName); assert.strictEqual(svc.listDoctors().length, 1); assert.strictEqual(svc.listDoctorAppts({ doctorId: doc, date: '2026-11-28' }).length, 1);
 });
+
+test('doctor visit flow: arrived -> in_room -> away (test) -> back -> in_room -> finished; wait and consultation are counted separately', () => {
+  let T = 1e12; const db = new (require('../src/core/db').DB)(':memory:'); const svc = new (require('../src/core/service').Service)(db, { now: () => T }); const A = { id: svc.saveSecretary({ name: 'A', role: 'admin' }), name: 'A' };
+  const d = svc.saveCatalog({ kind: 'doctor', item: { name: 'د. ريا', active: 1 } }, A); const a = svc.addDoctorAppt({ doctorId: d, patientName: 'س', phone: '0770', age: 5, address: 'x', date: '2026-12-07' }, A);
+  const id = a.id; const S = (s) => svc.setDoctorApptStatus({ id, status: s }, A);
+  S('arrived'); T += 300e3; let r = S('in_room'); assert.strictEqual(r.wait_seconds, 300); T += 120e3; r = S('away'); assert.strictEqual(r.consult_seconds, 120); assert.strictEqual(r.away_count, 1);
+  T += 600e3; assert.strictEqual(svc.listDoctorAppts({ doctorId: d, date: '2026-12-07' })[0].wait_seconds, 300); S('arrived'); T += 60e3; r = S('in_room'); assert.strictEqual(r.wait_seconds, 360);
+  T += 180e3; r = S('finished'); assert.deepStrictEqual([r.wait_seconds, r.consult_seconds], [360, 300]); T += 999e3; assert.strictEqual(svc.listDoctorAppts({ doctorId: d, date: '2026-12-07' })[0].consult_seconds, 300);
+});

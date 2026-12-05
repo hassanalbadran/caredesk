@@ -73,3 +73,11 @@ NOTE: DeepSeek fragments (TS/React/better-sqlite3) were NOT adopted (conflict wi
 - plane.setup(): one-click project/4 states/therapist matching/webhook; secret handed to the hub over the link socket ({t:'plane'}); hub verifies HMAC in the Room (core.planeWebhook) and drops events while the PC is off.
 - Hooks: Service.onEvent from _log; main.js planeTick (every minute + after midnight); SYS plane*; callapi POST /api/plane/webhook (hub only); renderer js/plane.js (settings card + board).
 - Tests: tests/plane.test.js (7), hub.test.mjs (13), tests/ui/plane.js. NOT tried against a real Plane account. Docs: docs/plane-setup-ar.md.
+
+## v1.2.3 — Link, staff, Plane multi-account
+- Cloud link on by default; HUB_URL default in Android build; config/app.json carries hubUrl.
+- Centre config sync (src/main/cfgsync.js + hub `cfgput/cfgpull/cfg` frames): set the centre up once on one PC, other PCs download catalogs (types/devices/therapists/doctors/groups/tags + weekly schedules) and clinic settings. Versioned, no deletes, no echo. Patients/bookings/Plane keys/secretaries are NOT synced.
+- Plane: several accounts per centre (e.g. morning/evening), each therapist owned by one account; one work item per therapist = day/week list, refreshed on arrival; right-click send day/week per name or all.
+- Doctor visit flow: booked → arrived → in room → away (test) → finished, with wait/consult timers.
+- Staff page: month squares, attendance (several shifts/day), per-day sessions; History page (journal by date, never pruned); weekly hour schedules for therapists & doctors drive the scheduler.
+- GAS admin shows centre (select babil/najaf). Release workflow creates draft → uploads → publishes (immutable releases). Tests: 117 + hub 14.

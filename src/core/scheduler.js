@@ -1,5 +1,5 @@
 'use strict';
-const { toMin, fromMin, addDays, dow, diffDays, overlap } = require('./util');
+const { toMin, fromMin, addDays, dow, diffDays, overlap, workRanges } = require('./util');
 
 // ---- occupancy index -------------------------------------------------------
 class Occupancy {
@@ -30,9 +30,7 @@ function dayWindow(settings, date) {
 function therapistOk(th, date, s, e, win) {
   if (!th) return true;
   if (!th.active && th.active !== undefined && !th.active) return false;
-  if (th.days && th.days.length && !th.days.includes(dow(date))) return false;
-  const a = th.start ? toMin(th.start) : win.open, b = th.end ? toMin(th.end) : win.close;
-  return s >= a && e <= b;
+  return workRanges(th, date, win).some(([a, b]) => s >= a && e <= b);
 }
 function conflictsFor(ctx, { date, s, e, deviceId, therapistId, patientId, patientPad = 0 }, ignore = []) {
   const out = [];
