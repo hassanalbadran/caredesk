@@ -30,3 +30,10 @@ test('permanent history: day and month views list what happened, for patients, d
   const h = svc.historyDay({ date: '2026-12-07' }); assert.ok(h.events.some((e) => e.action === 'doctor.appt.status') && h.events.some((e) => e.action === 'staff.in')); assert.strictEqual(h.doctors[0].status, 'arrived');
   assert.strictEqual(svc.historyDay({ date: '2026-12-07', scope: 'doctors' }).events.every((e) => /^doctor\./.test(e.action)), true); const mo = svc.historyMonth({ ym: '2026-12' }); assert.ok(mo.days['2026-12-07'].total >= 3 && mo.days['2026-12-07'].staff === 1);
 });
+
+test('admin keeps every permission even if an old custom permission list is stored (moveBooking was refused with E803)', () => {
+  const { DB } = require('../src/core/db'); const { Service } = require('../src/core/service'); const db = new DB(':memory:'); const svc = new Service(db);
+  const id = svc.saveSecretary({ name: 'مدير', role: 'admin', perms: ['view_today', 'edit_patient'] }, { id: 0, name: 'x' }); const actor = { id, name: 'مدير' };
+  assert.ok(svc._perms(actor).includes('reschedule') && svc._perms(actor).includes('view_audit'));
+  assert.doesNotThrow(() => { try { svc.call('moveBooking', { id: 999999, date: '2026-12-07', hour: '10:00', deviceId: 1 }, actor); } catch (e) { if (e.code === 'FORBIDDEN') throw e; } });
+});

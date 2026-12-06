@@ -50,9 +50,13 @@ fun FoldersScreen(onOpen: (String) -> Unit) {
     val items = listOf(
         Triple("patients", tr("المرضى", "Patients"), tr("الملفات والجلسات", "Files and sessions")),
         Triple("team", tr("الفريق", "Team"), tr("المعالجون والأجهزة والأطباء", "Therapists, devices, doctors")),
+        Triple("staff", tr("الكادر والحضور", "Staff & attendance"), tr("حضور المعالجين والأطباء وجلساتهم", "Therapist and doctor attendance and sessions")),
+        Triple("doctors", tr("طوابير الأطباء", "Doctor queues"), tr("الانتظار والدخول والتأجيل والانتهاء", "Waiting, in room, postponed, done")),
+        Triple("plane", tr("متابعة Plane", "Plane follow-up"), tr("التأخير والإجازات والأوقات الفارغة", "Delays, days off, free time")),
+        Triple("history", tr("سجل اليوم", "Day journal"), tr("ما جرى في أي تاريخ", "What happened on any date")),
         Triple("activity", tr("السجل", "Activity"), tr("كل ما يحدث في المركز", "Everything happening at the centre")),
     )
-    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = Grid.screen), verticalArrangement = Arrangement.spacedBy(Grid.gap)) {
+    Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Grid.screen), verticalArrangement = Arrangement.spacedBy(Grid.gap)) {
         Header(tr("المجلدات", "Folders"))
         items.forEachIndexed { i, (k, t, s) ->
             Column(Modifier.fillMaxWidth().enter(i).glass().pressable { onOpen(k) }.padding(Grid.gap + 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -60,6 +64,7 @@ fun FoldersScreen(onOpen: (String) -> Unit) {
                 Text(s, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        Box(Modifier.padding(bottom = 120.dp))
     }
 }
 

@@ -15,11 +15,6 @@ jobs:
       - run: npm test
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run dist
-      - name: Light-update asset (app.asar only; used when the Electron/installer "shell" did not change)
-        shell: bash
-        run: |
-          VER="${GITHUB_REF_NAME#v}"; SHELL8=$(node -p "require('./config/shell.json').shell")
-          cp dist/win-unpacked/resources/app.asar "dist/CareDesk-${VER}-patch-${SHELL8}.asar"
       - name: Publish installer (RELEASES_REPO/RELEASES_TOKEN if set, otherwise this repo with the built-in token)
         shell: bash
         env:
@@ -27,5 +22,5 @@ jobs:
           REPO: ${{ vars.RELEASES_REPO || github.repository }}
         run: |
           gh release delete "${GITHUB_REF_NAME}" --repo "$REPO" --yes 2>/dev/null || true
-          gh release create "${GITHUB_REF_NAME}" dist/*.exe dist/*-patch-*.asar --repo "$REPO" --draft --title "CareDesk ${GITHUB_REF_NAME}" --notes "CareDesk ${GITHUB_REF_NAME}"
+          gh release create "${GITHUB_REF_NAME}" dist/*.exe --repo "$REPO" --draft --title "CareDesk ${GITHUB_REF_NAME}" --notes "CareDesk ${GITHUB_REF_NAME}"
           gh release edit "${GITHUB_REF_NAME}" --repo "$REPO" --draft=false --latest

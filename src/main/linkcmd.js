@@ -21,6 +21,13 @@ function create(svc) {
       return { date: d, therapists: db.all("SELECT th.id,th.name,th.start,th.end,th.days,(SELECT COUNT(*) FROM bookings b WHERE b.therapist_id=th.id AND b.date=? AND b.status!='cancelled') today FROM therapists th WHERE th.active=1 ORDER BY th.name", d),
         devices: db.all("SELECT dv.id,dv.name,(SELECT COUNT(*) FROM bookings b WHERE b.device_id=dv.id AND b.date=? AND b.status!='cancelled') today FROM devices dv WHERE dv.active=1 ORDER BY dv.name", d),
         doctors: db.all("SELECT dr.id,dr.name,dr.start,dr.end,(SELECT COUNT(*) FROM doctor_appointments a WHERE a.doctor_id=dr.id AND a.date=? AND a.archived=0) today FROM doctors dr WHERE dr.active=1 ORDER BY dr.name", d) }; },
+    // attendance + sessions per therapist/doctor for one day
+    staff({ date } = {}) { const d = DATE.test(date || '') ? date : svc.today(); return { date: d, staff: svc.staffDay({ date: d }).map((x) => ({ kind: x.kind, id: x.id, name: x.name, status: x.status, late: x.late, ranges: x.ranges.map((r) => r.join('–')).join(' ، '), in: x.att[0] ? x.att[0].in : null, out: x.att.length ? x.att[x.att.length - 1].out : null, sessions: x.sessions.length, done: x.done })) }; },
+    // doctor queues with the live wait / consultation timers
+    doctors({ date } = {}) { const d = DATE.test(date || '') ? date : svc.today(); const names = {}; for (const r of db.all('SELECT id,name FROM doctors')) names[r.id] = r.name;
+      return { date: d, items: db.all('SELECT * FROM doctor_appointments WHERE date=? AND archived=0 ORDER BY doctor_id,seq', d).map((r) => svc._dappt(r)).map((a) => ({ id: a.id, doctor: names[a.doctor_id] || '', seq: a.seq, patient: a.patient_name, phone: a.phone || null, status: a.status, wait: a.wait_seconds, consult: a.consult_seconds, away: a.away_count || 0 })) }; },
+    // the permanent journal of one day (events, attendance, doctor visits)
+    history({ date } = {}) { const d = DATE.test(date || '') ? date : svc.today(); const h = svc.historyDay({ date: d }); return { date: d, events: h.events.slice(-200).reverse().map((e) => ({ ts: e.ts, actor: e.actor, action: e.action, entity: e.entity || null })), snapshots: h.snapshots.length }; },
     activity({ limit, before } = {}) { return { items: db.all('SELECT id,ts,actor,action,entity,entity_id entityId,detail FROM audit_log WHERE id<? ORDER BY id DESC LIMIT ?', Number(before) > 0 ? Number(before) : 9e15, lim(limit, 60, 200)) }; },
   };
 }

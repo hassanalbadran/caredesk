@@ -50,7 +50,11 @@ import com.hasn2mr.caredesk.admin.ui.common.GlassCard
 import com.hasn2mr.caredesk.admin.ui.common.Header
 import com.hasn2mr.caredesk.admin.ui.common.tr
 import com.hasn2mr.caredesk.admin.ui.folders.ActivityScreen
+import com.hasn2mr.caredesk.admin.ui.folders.DoctorsScreen
 import com.hasn2mr.caredesk.admin.ui.folders.FoldersScreen
+import com.hasn2mr.caredesk.admin.ui.folders.HistoryScreen
+import com.hasn2mr.caredesk.admin.ui.folders.PlaneScreen
+import com.hasn2mr.caredesk.admin.ui.folders.StaffScreen
 import com.hasn2mr.caredesk.admin.ui.folders.PatientScreen
 import com.hasn2mr.caredesk.admin.ui.folders.PatientsScreen
 import com.hasn2mr.caredesk.admin.ui.folders.TeamScreen
@@ -83,6 +87,10 @@ fun AppShell(c: AppContainer, onAddAccount: () -> Unit) {
             composable("patient/{id}", listOf(navArgument("id") { type = NavType.LongType })) { e -> PatientScreen(vm.repo, e.arguments?.getLong("id") ?: 0, { nav.popBackStack() }) }
             composable("team") { TeamScreen(vm.repo) { nav.popBackStack() } }
             composable("activity") { ActivityScreen(vm.repo) { nav.popBackStack() } }
+            composable("staff") { StaffScreen(vm.repo) { nav.popBackStack() } }
+            composable("doctors") { DoctorsScreen(vm.repo) { nav.popBackStack() } }
+            composable("plane") { PlaneScreen(vm.repo) { nav.popBackStack() } }
+            composable("history") { HistoryScreen(vm.repo) { nav.popBackStack() } }
             composable("more") { MoreScreen(c, nav, onAddAccount) }
             composable("link") { LinkScreen(viewModel(factory = LinkViewModel.Factory(c)), onBack = { nav.popBackStack() }) }
             composable("settings") { SettingsScreen(c, onBack = { nav.popBackStack() }) }

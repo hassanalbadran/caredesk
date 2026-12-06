@@ -1,7 +1,7 @@
 {
   "name": "caredesk",
   "productName": "CareDesk",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "description": "CareDesk — clinic bookings & reminders",
   "author": "Elaph Adnan",
   "license": "MIT",
@@ -70,6 +70,13 @@
       {
         "from": "build/icon.ico",
         "to": "Doctor/doctor.ico"
+      },
+      {
+        "from": "clinicpull",
+        "to": "Tools/ClinicPull",
+        "filter": [
+          "**/*"
+        ]
       }
     ],
     "afterPack": "scripts/after-pack.js"

@@ -81,3 +81,9 @@ NOTE: DeepSeek fragments (TS/React/better-sqlite3) were NOT adopted (conflict wi
 - Doctor visit flow: booked → arrived → in room → away (test) → finished, with wait/consult timers.
 - Staff page: month squares, attendance (several shifts/day), per-day sessions; History page (journal by date, never pruned); weekly hour schedules for therapists & doctors drive the scheduler.
 - GAS admin shows centre (select babil/najaf). Release workflow creates draft → uploads → publishes (immutable releases). Tests: 117 + hub 14.
+
+## v1.2.4
+- Fix: admin accounts with an old saved permission list were refused moveBooking (E803); admin now always has every permission.
+- Auto-update: release workflow no longer publishes the *-patch-*.asar asset, so installed 1.2.1/1.2.2 clients (which still contain the light-update code) fall back to the full installer.
+- New tool ClinicPull (clinicpull/, installed to Tools\ClinicPull + start-menu shortcut): SQL Server / FTP read-only export of patients to CSV for CareDesk import; credentials typed at run time, never saved. Untested on Windows.
+- Android: new folders Staff & attendance, Doctor queues, Plane follow-up, Day journal (desktop link commands staff/doctors/history). Not compiled here — CI will compile.

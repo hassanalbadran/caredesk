@@ -53,7 +53,7 @@ class Service {
   _perms(actor) {
     const s = this.db.get('SELECT role,perms,active FROM secretaries WHERE id=?', actor.id);
     if (!s || !s.active) return [];
-    if (s.role === 'god' || s.role === 'manager') return ROLE_PERMS[s.role];
+    if (s.role === 'admin' || s.role === 'god' || s.role === 'manager') return ROLE_PERMS.admin; // admin always has every permission, even when an old saved list lacks newer ones (E803 on moveBooking)
     const extra = json(s.perms, []);
     return extra.length ? extra : ROLE_PERMS[s.role] || [];
   }
