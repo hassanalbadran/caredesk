@@ -1,0 +1,61 @@
+/* الرازي ميد — نظام التصميم المشترك. الخط: Zain (OFL). الأيقونات: Lucide (ISC). */
+:root{
+  --ink:#062B27;--pine:#0E4A40;--emerald:#17795F;--emerald-d:#0F5F4A;--jade:#3FA37F;--mint:#DDF3E8;--sand:#CDA95F;
+  --bg:#F2F9F5;--card:#FFFFFF;--field:#F7FCF9;--line:#D3E6DB;--tx:#0B2B26;--dim:#5B7A6E;--err:#B3382C;--on:#fff;
+  --r:14px;--shadow:0 16px 38px -22px rgba(6,43,39,.5);color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#061F1C;--card:#0C2E29;--field:#0A2622;--line:#17463D;--tx:#E3F5EA;--dim:#8DB5A3;--err:#FF8F80;--emerald:#2A9272;--emerald-d:#35A583;--mint:#123B33;color-scheme:dark}}
+*{box-sizing:border-box;margin:0}
+html{-webkit-text-size-adjust:100%}
+body{font:400 17px/1.65 Zain,system-ui,sans-serif;background:var(--bg);color:var(--tx);min-height:100vh}
+button,input,select,textarea{font:inherit;color:inherit}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--sand);outline-offset:2px}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ltr{direction:ltr;text-align:left}
+
+/* الواجهة العلوية بالشعار فقط */
+.hero{background:radial-gradient(120% 100% at 50% 0%,#146252 0%,var(--ink) 72%);padding:30px 16px 74px;display:grid;justify-items:center}
+.logo{width:108px;height:108px;border-radius:28px;background:#fff;display:grid;place-items:center;overflow:hidden;box-shadow:0 0 0 4px rgba(205,169,95,.6),0 18px 30px -14px rgba(0,0,0,.5)}
+.logo img{width:78%;height:78%;object-fit:contain}
+.wrap{max-width:600px;margin:-48px auto 48px;padding:0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:24px 20px;box-shadow:var(--shadow)}
+h1{font-size:1.5rem;font-weight:800;line-height:1.35}
+.cap{color:var(--dim);margin-top:6px;white-space:pre-line}
+
+/* حقول */
+.lbl{display:block;font-weight:700;margin:0 0 6px}
+.lbl small,.hint{font-weight:400;color:var(--dim);font-size:.92rem}
+.in{width:100%;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--field);min-height:48px}
+textarea.in{resize:vertical;min-height:96px}
+.in:focus{border-color:var(--emerald);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--sand) 45%,transparent)}
+.q{display:grid;gap:6px;padding:16px 0;border-top:1px solid var(--line)}
+.q:first-of-type{border-top:0}
+.q.bad .in{border-color:var(--err)}
+.msg{color:var(--err);font-size:.92rem;min-height:0}
+.req{color:var(--err);margin-inline-start:4px}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opt{position:relative}
+.opt input{position:absolute;opacity:0;inset:0;cursor:pointer;width:100%;height:100%}
+.opt span{display:block;padding:9px 16px;border:1.5px solid var(--line);border-radius:99px;background:var(--field);transition:background .15s,color .15s,border-color .15s}
+.opt input:checked+span{background:var(--emerald);color:var(--on);border-color:var(--emerald)}
+.opt input:focus-visible+span{outline:3px solid var(--sand);outline-offset:2px}
+.scale{display:flex;gap:8px;align-items:center}
+.scale .opt span{min-width:48px;text-align:center;border-radius:12px}
+.scale small{color:var(--dim)}
+.sec-h{padding:22px 0 4px;border-top:1px solid var(--line)}
+.sec-h h2{font-size:1.2rem;font-weight:800}
+
+/* أزرار */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 20px;border:0;border-radius:12px;background:var(--emerald);color:var(--on);font-weight:800;cursor:pointer;text-decoration:none;transition:background .15s}
+.btn:hover{background:var(--emerald-d)}.btn:disabled{opacity:.55;cursor:wait}
+.btn.ghost{background:transparent;color:var(--tx);border:1.5px solid var(--line)}.btn.ghost:hover{background:var(--field)}
+.btn.danger{background:transparent;color:var(--err);border:1.5px solid var(--line)}
+.btn.sm{min-height:38px;padding:0 12px;font-weight:700;border-radius:10px}
+.btn.wide{width:100%}
+.done{text-align:center;padding:20px 6px;display:grid;gap:12px;justify-items:center}
+.tick{width:76px;height:76px;border-radius:50%;background:var(--emerald);color:#fff;display:grid;place-items:center;animation:pop .5s cubic-bezier(.2,1.4,.4,1)}
+.tick svg{width:38px;height:38px;stroke-width:3}
+@keyframes pop{from{transform:scale(.4);opacity:0}}
+.notice{text-align:center;color:var(--dim);padding:12px}
+.toast{position:fixed;inset-inline:0;bottom:18px;margin:auto;width:max-content;max-width:90vw;background:var(--ink);color:#fff;padding:10px 18px;border-radius:12px;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.3);z-index:50}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

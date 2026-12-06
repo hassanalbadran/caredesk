@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!--HEAD-->
+<link rel="icon" href="/api/logo">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zain:wght@300;400;700;800&display=swap">
+<link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+<header class="hero"><div class="logo"><img src="/api/logo" alt="" width="84" height="84"></div></header>
+<main class="wrap"><div class="card" id="m"><p class="notice">جارٍ التحميل…</p></div></main>
+<script id="boot" type="application/json"><!--BOOT--></script>
+<script src="/assets/ui.js"></script>
+<script src="/assets/form.js"></script>
+<script>
+(async () => {
+  const m = $('#m'); let form = null;
+  try { const t = $('#boot').textContent.trim(); if (t) { const b = JSON.parse(t); form = b.form || null; } } catch (e) { /* fall back */ }
+  if (!form) { const slug = location.pathname.split('/').filter(Boolean).pop(); const r = await api('form?slug=' + encodeURIComponent(slug)); form = r.form; }
+  if (!form) { m.replaceChildren(E('div', { class: 'done' }, E('h1', {}, 'الاستبيان غير متاح'), E('p', { class: 'cap' }, 'الرابط غير صحيح أو أن الاستبيان لم يُنشر بعد.'))); return; }
+  if (form.status === 'closed') { m.replaceChildren(E('h1', {}, form.title), E('p', { class: 'cap' }, 'هذا الاستبيان مغلق ولا يستقبل ردوداً حالياً.')); return; }
+  RazyForm.render(m, form, { submit: (b) => api('submit', b) });
+})();
+</script>
+</body>
+</html>
