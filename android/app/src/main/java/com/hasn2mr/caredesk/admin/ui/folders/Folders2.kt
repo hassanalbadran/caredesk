@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import com.hasn2mr.caredesk.admin.data.DoctorVisit
 import com.hasn2mr.caredesk.admin.data.DoctorsData
 import com.hasn2mr.caredesk.admin.data.HistoryData
@@ -152,11 +153,11 @@ private fun VisitRow(v: DoctorVisit) {
         else -> tr("محجوز", "Booked")
     }
     val color = when (v.status) {
-        "arrived" -> Lavender
-        "in_room" -> cs.primary
-        "finished" -> cs.onSurfaceVariant
-        "away" -> cs.tertiary
-        else -> cs.onSurface
+    "arrived" -> Color(0xFFE6E6FA) 
+    "in_room" -> cs.primary
+    "finished" -> cs.onSurfaceVariant
+    "away" -> cs.tertiary
+    else -> cs.onSurface
     }
     val awayTxt = if (v.away > 0) tr("تأجيل ×${v.away}", "Postponed ×${v.away}") else ""
     val waitTxt = if (v.status == "finished" && v.wait > 0) tr("انتظار ${mmss(v.wait)}", "Waited ${mmss(v.wait)}") else ""
