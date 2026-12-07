@@ -1,1 +1,1 @@
-{ "name": "caredesk-callcenter", "private": true, "type": "module", "scripts": { "dev": "wrangler pages dev public", "test": "node --test test/functions.test.mjs" } }
+{ "name": "caredesk-callcenter", "private": true, "type": "module", "scripts": { "dev": "wrangler pages dev public", "test": "node --test test/functions.test.mjs test/store.test.mjs" } }

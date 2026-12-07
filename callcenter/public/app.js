@@ -39,7 +39,7 @@ const digits = (s) => String(s).replace(/[٠-٩]/g, (c) => c.charCodeAt(0) - 163
 
 // ---------- state ----------
 const PD = { lang: 'ar', home: '', view: 'list', dnd: true };
-const S = { me: null, prefs: null, centers: [], cid: null, day: iso(new Date()), ym: iso(new Date()).slice(0, 7), data: {}, docs: {}, cached: {}, nb: {}, fresh: new Set(), worker: null, filter: 'all', drag: false, deferred: null, timer: null, sheetRefresh: null };
+const S = { me: null, prefs: null, centers: [], cid: null, day: iso(new Date()), ym: iso(new Date()).slice(0, 7), data: {}, docs: {}, cached: {}, offA: {}, nb: {}, fresh: new Set(), worker: null, filter: 'all', drag: false, deferred: null, timer: null, sheetRefresh: null };
 const D = (id = S.cid) => (S.data[id] = S.data[id] || { rows: null });
 const prefKey = () => 'cc.prefs.' + (S.me ? S.me.email : '');
 const loadPrefs = () => { try { return { ...PD, ...JSON.parse(store.get(prefKey())) }; } catch { return { ...PD, lang: store.get('cc.lang') === 'en' ? 'en' : 'ar' }; } };
@@ -124,6 +124,7 @@ function watch() { const [from, to] = mRange(S.ym); S.worker.postMessage({ cmd: 
 function setLive(ok, at) { const l = $('#live'); l.classList.toggle('off', !ok); l.title = ok && at ? new Date(at).toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—'; }
 function onWorker(e) {
   const m = e.data; if (m.type === 'auth') return logout(); if (m.type === 'err') return setLive(false); if (m.at) setLive(true, m.at);
+  if (m.center && m.off !== undefined) { const was = !!S.offA[m.center]; S.offA[m.center] = !!m.off; if (was !== !!m.off && m.type === 'ok' && m.center === S.cid) render(); } // المركز مطفأ: الأرشيف يعرض
   if (m.type === 'rows') { if (S.drag) { S.deferred = m; return; } applyRows(m); }
 }
 function applyRows(m) {
@@ -169,7 +170,7 @@ function item(r, view) {
 function renderList() {
   const rows = rowsOf().filter((r) => r.date === S.day), box = $('#list'); const view = S.prefs.view === 'tiles' ? 'tiles' : 'list';
   const gs = groupsOf(rows).filter((g) => (S.filter === 'all' ? g.rows.length : g.key === S.filter));
-  const off = S.cached[S.cid] === 'cached' ? h('p', { class: 'note' }, T('centreOffChip')) : null;
+  const off = S.cached[S.cid] === 'cached' || S.offA[S.cid] ? h('p', { class: 'note' }, T('centreOffChip')) : null;
   if (!gs.length || !gs.some((g) => g.rows.length)) { box.replaceChildren(...[off, h('div', { class: 'empty' }, svg('bed'), h('p', {}, T('emptyDay')), h('button', { class: 'btn pri', onclick: () => openBook() }, T('emptyAdd')))].filter(Boolean)); return; }
   box.replaceChildren(...[off, ...gs.map((g) => h('section', { class: 'grp' }, h('div', { class: 'grp-h' }, h('b', {}, g.name), g.doc && g.doc.start ? h('small', {}, `${t12(g.doc.start)} – ${t12(g.doc.end)}`) : null, h('span', { class: 'n' }, T('n', g.rows.length))),
     h('div', { class: 'grp-list ' + view, 'data-g': g.key }, g.rows.map((r) => item(r, view)))))].filter(Boolean));

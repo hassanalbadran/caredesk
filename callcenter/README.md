@@ -33,3 +33,14 @@ The session is kept in the browser for 30 days.
 - Per-agent settings (saved on the device, per email): language AR/EN, main centre, list or tiles, drag & drop on/off.
 - Drag the ⋮⋮ handle to re-order a day's queue (or use «تقديم/تأخير بمكان» in the detail sheet). Needs the clinic app online; offline bookings show as «بانتظار المركز».
 - Two agents + the clinic desk booking at once: numbers are assigned in arrival order, double taps are de-duplicated (`clientId`), nothing is lost.
+
+## الأرشيف الدائم + الموظفون من Google Sheet (اختياري، موصى به)
+**المشكلة:** عند إطفاء جهاز المركز (مثلاً بابل من منتصف الليل حتى 10 صباحاً) كان الكول سنتر يرى فقط الحجوزات المنتظرة (الهَب يحتفظ بها 24 ساعة) وتختفي بقية الحجوزات والأطباء. **الحل:** كل ما يصل من المراكز يُنسخ تلقائياً إلى Google Sheet، ويُعرض منه عند انقطاع المركز؛ والحجز للأطباء يبقى يعمل ويُسلَّم للمركز عند اتصاله.
+
+1. ملف `gas/Store.gs`: افتح الشيت ← Extensions ← Apps Script (أو مشروع جديد) ← الصق الملف (غيّر `SHEET_ID_DEFAULT` إن لزم) ← شغّل `setup()` ووافق على الصلاحيات ← Deploy ▸ New deployment ▸ Web app ▸ Execute as: **Me**, Access: **Anyone** ← انسخ `STORE_URL` (رابط `/exec`) و`STORE_KEY` من Execution log.
+2. Cloudflare (مشروع الكول سنتر) ← Variables and Secrets ← أضف `STORE_URL` و`STORE_KEY` (Secret) ← Redeploy.
+3. افتح `/auth/health`: يجب أن يظهر `store: { ok: true }`.
+4. **الموظفون:** في ورقة `CC_Agents` (تُنشأ تلقائياً) اكتب صفاً لكل موظف: `email | password | name | active`. `active` فارغ أو `1` = مفعّل، `0` = موقوف (يخرج خلال دقيقة). يمكن كتابة الرمز كـ `sha256:<hex>` لإخفائه. ما دامت الورقة فارغة يُستعمل متغير `AGENTS` القديم؛ وبعد إضافة أول موظف تصبح الورقة هي المرجع الوحيد.
+5. أوراق أخرى (لا تعدّلها يدوياً): `CC_Bookings` (نسخة الحجوزات، تحتفظ 400 يوماً)، `CC_Meta` (الأطباء). تنظيف يومي اختياري: شغّل `installHousekeeping()` مرة.
+
+**السلوك:** عند تحديث المراكز (كل 30 ثانية عند وجود موظف يتصفح) تُكتب التغييرات فقط (إضافة/تعديل/حذف). المركز متصل ← تُعرض بياناته الحية. المركز مطفأ أو الهَب غير متاح ← تُعرض النسخة المحفوظة مع شريط «المركز مطفأ — الحجز متاح»، والتعديل/التقديم والتأخير يحتاج اتصال المركز. حجز جديد أثناء الانقطاع: يُحفظ في الهَب وفي الشيت، ولا يضيع بعد 24 ساعة. لو تعطل الشيت لا يتأثر العمل الحي.
