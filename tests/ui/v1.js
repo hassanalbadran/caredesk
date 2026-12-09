@@ -24,10 +24,17 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   await pg.locator('.fday.today .tbtn:not(.zero)').first().click(); await pg.locator('.dcard', { hasText: 'Device A' }).click(); await pg.waitForSelector('.tl');
   await pg.locator('.tl .hr.work').nth(4).click({ button: 'right' }); await pg.waitForSelector('.cmenu');
   const item = pg.locator('.cmenu .ci', { hasText: /مراجع جديد|New patient/ }); if (!(await item.count())) throw new Error('no "new patient" item in the hour menu'); await item.click();
-  await pg.waitForSelector('dialog input'); const ins = pg.locator('dialog input.in'); await ins.nth(0).fill('Quick Patient'); await ins.nth(1).fill('07711112222');
-  await pg.locator('dialog .btn.pri').click(); await pg.waitForTimeout(700);
-  const np = svc.db.get("SELECT id FROM patients WHERE name='Quick Patient'"); if (!np) throw new Error('patient not created');
-  const nb = svc.db.all('SELECT * FROM bookings WHERE patient_id=?', np.id); console.log('QUICK', JSON.stringify(nb.map((x) => [x.date, x.time, x.type_id, x.device_id])));
+  await pg.waitForSelector('dialog input'); const ins = pg.locator('dialog input.in'); const quickName = `Quick Patient ${Date.now()}`, quickPhone = `077${String(Date.now()).slice(-8)}`; await ins.nth(0).fill(quickName); await ins.nth(1).fill(quickPhone);
+  await pg.locator('dialog .btn.pri').click();
+  const deadline = Date.now() + 5000; let np = null, nb = [];
+  while (Date.now() < deadline) {
+    np = svc.db.get('SELECT id FROM patients WHERE name=? AND phone=?', quickName, quickPhone);
+    if (np) { nb = svc.db.all('SELECT * FROM bookings WHERE patient_id=?', np.id); if (nb.length === 1) break; }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  if (!np) throw new Error(`patient not created after save completed or timed out (${quickName})`);
+  if (nb.length !== 1) throw new Error(`session not created after patient save completed or timed out (${quickName})`);
+  console.log('QUICK', JSON.stringify(nb.map((x) => [x.date, x.time, x.type_id, x.device_id])));
   if (nb.length !== 1 || nb[0].date !== today || nb[0].time.slice(0, 2) !== '13') throw new Error('session not placed on the clicked hour');
   // the day cell menu has it too
   await pg.click('#nav-calendar'); await pg.waitForSelector('.fcal.fit'); await pg.locator('.fday.today').click({ button: 'right', position: { x: 8, y: 8 } }); await pg.waitForSelector('.cmenu');

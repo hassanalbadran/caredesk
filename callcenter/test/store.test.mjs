@@ -21,6 +21,7 @@ const sb = { console, Logger: { log() {} }, PropertiesService: { getScriptProper
   ContentService: { MimeType: { JSON: 1 }, createTextOutput: (t) => ({ t, setMimeType() { return this; } }) }, ScriptApp: { getService: () => ({ getUrl: () => 'u' }) } };
 vm.createContext(sb); vm.runInContext(fs.readFileSync(new URL('../gas/Store.gs', import.meta.url), 'utf8') + ';this.doPost=doPost;this.setup=setup;this.housekeeping=housekeeping;', sb); sb.setup();
 const KEY = props.API_KEY;
+const storeCall = async (payload) => JSON.parse(sb.doPost({ postData: { contents: JSON.stringify({ ...payload, k: KEY }) } }).t);
 
 // ---- fake hub + store on the network ----
 let hub = { mode: 'live', rows: [], docs: [], queued: [] }; const hubCalls = [];
@@ -29,6 +30,7 @@ globalThis.fetch = async (u, init = {}) => {
   if (u.startsWith('https://store.test')) { const r = sb.doPost({ postData: { contents: init.body } }); return new Response(r.t, { status: 200 }); }
   hubCalls.push(u); if (hub.mode === 'down') throw new Error('down');
   const path = new URL(u).pathname.replace(/^\/v1\/c\/[^/]+\/api\//, '');
+  if (new URL(u).pathname.endsWith('/queue')) return new Response(JSON.stringify({ ok: true, data: { online: hub.mode === 'live', queued: hub.queued.length, queueLimit: 50, devices: [] } }), { status: 200 });
   if (init.method === 'POST') return new Response(JSON.stringify({ ok: true, queued: true, data: { id: null } }), { status: 202 });
   if (path === 'doctors') return hub.mode === 'live' ? new Response(JSON.stringify({ ok: true, data: hub.docs }), { status: 200 }) : new Response(JSON.stringify({ ok: false, error: 'offline', needsFirstConnect: true }), { status: 503 });
   if (hub.mode === 'live') return new Response(JSON.stringify({ ok: true, data: hub.rows }), { status: 200 });
@@ -56,6 +58,16 @@ test('agent removed from the sheet loses access within a minute', async () => {
   assert.strictEqual((await go('GET', 'babil/doctors', null, 'ghost@call.co')).s, 401);
 });
 
+test('booking store index upserts without duplicate rows and marks delivered queue IDs gone', async () => {
+  _resetCache();
+  const initial = row('cc-one', 'Agent booking', { pending: true, date: '2026-12-15' });
+  const direct = await storeCall({ op: 'put', center: 'babil', rows: [initial] }); assert.ok(direct.ok);
+  const before = book.getSheetByName('CC_Bookings').rows.length;
+  await storeCall({ op: 'put', center: 'babil', rows: [initial] }); assert.strictEqual(book.getSheetByName('CC_Bookings').rows.length, before);
+  const marked = await storeCall({ op: 'markDelivered', center: 'babil', ids: ['cc-one'] }); assert.strictEqual(marked.marked, 1);
+  const listed = await storeCall({ op: 'get', center: 'babil', from: '2026-12-01', to: '2026-12-31' }); assert.ok(!listed.rows.some((x) => x.id === 'cc-one'));
+});
+
 test('live polls are mirrored to the sheet; unchanged polls do not write again', async () => {
   _resetCache(); hub = { mode: 'live', rows: [row(1, 'علي'), row(2, 'سارة'), row(3, 'عمر')], docs: [{ id: 1, name: 'د. زيد' }], queued: [] };
   const r = await go('GET', 'babil' + Q); assert.ok(r.j.ok && r.j.data.length === 3 && !r.j.offline);
@@ -77,7 +89,7 @@ test('clinic PC off at midnight: the call-centre still sees every stored booking
 
 test('clinic reconnects: delivered booking appears as a real row; pending copy and removed bookings disappear', async () => {
   hub.mode = 'live'; hub.docs = [{ id: 1, name: 'د. زيد' }];
-  hub.rows = [row(1, 'علي'), row(3, 'عمر', { status: 'arrived' }), row(4, 'مراجع ليلي', { phone: '07709990000', date: '2026-12-09', seq: 1 })]; // سارة cancelled/deleted at the clinic, عمر edited
+  hub.rows = [row(1, 'علي'), row(3, 'عمر', { status: 'arrived' }), row(4, 'مراجع ليلي', { clientId: 'cid-night-1', source: 'callcenter', phone: '07709990000', date: '2026-12-09', seq: 1 })]; // سارة cancelled/deleted at the clinic, عمر edited
   const live = await go('GET', 'babil' + Q); assert.strictEqual(live.j.data.length, 3);
   hub.mode = 'offline'; hub.queued = [];
   const off = (await go('GET', 'babil' + Q)).j.data; assert.deepStrictEqual(off.map((x) => x.patient_name).sort(), ['علي', 'عمر', 'مراجع ليلي'].sort(), 'no duplicate pending copy, deleted row gone');

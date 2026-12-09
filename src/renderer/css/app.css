@@ -29,6 +29,9 @@ input,textarea{cursor:text}
 .title{direction:ltr;display:flex;align-items:center;gap:12px;padding:0 12px;background:var(--f1);color:var(--s2);border-bottom:1px solid var(--line);-webkit-app-region:drag;user-select:none}
 .title .no-drag,.title button{-webkit-app-region:no-drag}
 .title b{color:var(--s1);letter-spacing:.3px}.title .sp{flex:1}
+.sync-state{font-size:11px;color:var(--dim);padding:3px 8px;border:1px solid var(--line);border-radius:999px;white-space:nowrap}
+.sync-state.busy::before{content:"";display:inline-block;width:10px;height:10px;margin-inline-end:5px;vertical-align:-1px;border:2px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:spin 1s linear infinite}
+.sync-state.offline{color:var(--warn)}
 .title .meta{font-size:12px;color:rgba(218,241,222,.7);display:flex;gap:8px;align-items:center}
 .wb{width:30px;height:26px;border-radius:8px;background:var(--f2);border:1px solid var(--line);color:var(--s2);display:grid;place-items:center;padding:0}.wb:hover{background:var(--f4)}.wb.x:hover{background:#9b3b3b}
 .body{display:grid;grid-template-columns:68px 1fr;min-height:0}
@@ -98,7 +101,9 @@ dialog.dlg::backdrop{background:rgba(2,12,12,.62);backdrop-filter:blur(3px)}
 .lock{text-align:center;display:grid;gap:12px;justify-items:center}
 .sched{display:grid;gap:8px}.slot{display:flex;gap:10px;align-items:center;padding:6px 10px;border-radius:10px;background:var(--surf2)}
 .perm{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
-.rcpt-grid{background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:10px 10px}
+.rcpt-grid{background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:10px 10px;border:1px solid var(--line);border-radius:10px}
+.session-table{color:#101c18;background:#fff}.session-table th,.session-table td{border:1px solid #9aafa1;padding:3px 4px;text-align:start}.session-table th{background:#235347;color:#fff}
+.sync-state{font-size:11px;color:var(--dim);white-space:nowrap}.sync-state.busy{color:var(--acc)}.sync-state.offline{color:var(--warn)}
 @media(max-width:1100px){.g4{grid-template-columns:repeat(2,1fr)}}
 /* accordion: smooth height via grid rows, nested levels, animated chevron */
 .acc{display:grid;gap:10px}

@@ -146,10 +146,10 @@ class Service {
   }
   _nextSeq(doctorId, date) { const blank = Math.max(0, Number(this.db.settings().doctorQueue?.blankSlots) || 0); return Math.max(blank, this.db.get('SELECT COALESCE(MAX(seq),0) m FROM doctor_appointments WHERE doctor_id=? AND date=?', doctorId, date).m) + 1; }
   // doctorId 0/empty = not chosen yet (flagged "doctor" in missing). Numbering starts after the configured blank rows.
-  addDoctorAppt({ doctorId = 0, patientName, phone = '', age = null, address = '', date = null, patientId = null, addedBy = null, kind = 'doctor', time = null, clientId = null }, actor) {
+  addDoctorAppt({ doctorId = 0, patientName, phone = '', age = null, address = '', date = null, patientId = null, addedBy = null, kind = 'doctor', time = null, clientId = null, source = 'clinic' }, actor) {
     const cid = clientId ? String(clientId).slice(0, 40) : null; if (cid) { const dup = this.db.get('SELECT id,seq,missing m FROM doctor_appointments WHERE client_id=?', cid); if (dup) return { id: dup.id, seq: dup.seq, missing: (dup.m || '').split(',').filter(Boolean), dayOff: false, duplicate: true }; } // same request sent twice (double tap, retry, queue redelivery) = same booking
     if (!['doctor', 'therapy'].includes(kind)) throw new Error('bad kind'); const did = kind === 'therapy' ? 0 : Number(doctorId) || 0; const doc = did ? this.db.get('SELECT * FROM doctors WHERE id=? AND active=1', did) : null; if (did && !doc) throw new Error('doctor not found');
-    const name = String(patientName || '').trim(); if (!name) throw new Error('name required');
+    const name = String(patientName || '').trim(); if (!name) throw new Error('name required'); source = source === 'callcenter' ? 'callcenter' : 'clinic';
     const d = date || this.today(); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new Error('bad date');
     const ag = age === '' || age == null ? null : Number(age); if (ag !== null && !(ag >= 0 && ag <= 120)) throw new Error('bad age');
     const tm = time ? String(time) : null; if (tm && !/^([01]\d|2[0-3]):[0-5]\d$/.test(tm)) throw new Error('bad time');
@@ -157,7 +157,7 @@ class Service {
     let id; let seq;
     this.db.tx(() => {
       seq = this._nextSeq(did, d);
-      id = Number(this.db.run('INSERT INTO doctor_appointments(doctor_id,patient_id,patient_name,phone,age,address,date,seq,added_by,created_at,missing,kind,time,client_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)', did, patientId || null, name, String(phone || '').trim() || null, ag, String(address || '').trim() || null, d, seq, addedBy || (actor && actor.name) || null, this.now(), this._missing(did, ag, address, phone, kind), kind, tm, cid).lastInsertRowid);
+      id = Number(this.db.run('INSERT INTO doctor_appointments(doctor_id,patient_id,patient_name,phone,age,address,date,seq,source,priority_seq,added_by,created_at,updated_at,missing,kind,time,client_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', did, patientId || null, name, String(phone || '').trim() || null, ag, String(address || '').trim() || null, d, seq, source, source === 'callcenter' ? seq : null, addedBy || (actor && actor.name) || null, this.now(), this.now(), this._missing(did, ag, address, phone, kind), kind, tm, cid).lastInsertRowid);
     });
     const dow = new Date(d + 'T00:00:00Z').getUTCDay();
     this._log(actor, 'doctor.appt.add', 'doctor_appointment', id, { doctorId: did, date: d });
@@ -180,9 +180,9 @@ class Service {
   moveDoctorAppt({ id, beforeId = null }, actor) {
     let out; this.db.tx(() => {
       const r = this.db.get('SELECT * FROM doctor_appointments WHERE id=?', id); if (!r) throw new Error('not found');
-      const rows = this.db.all('SELECT id,seq FROM doctor_appointments WHERE doctor_id=? AND date=? AND archived=0 ORDER BY seq,id', r.doctor_id, r.date); const seqs = rows.map((x) => x.seq);
+      const rows = this.db.all("SELECT id,seq,source,priority_seq,created_at FROM doctor_appointments WHERE doctor_id=? AND date=? AND archived=0 ORDER BY CASE source WHEN 'callcenter' THEN 0 ELSE 1 END,COALESCE(priority_seq,seq),created_at,id", r.doctor_id, r.date); const seqs = rows.map((x) => x.seq);
       const order = rows.map((x) => x.id).filter((x) => x !== id); let at = order.length; if (beforeId != null) { at = order.indexOf(Number(beforeId)); if (at < 0) at = order.length; }
-      order.splice(at, 0, id); order.forEach((rid, i) => { if (rows.find((x) => x.id === rid).seq !== seqs[i]) this.db.run('UPDATE doctor_appointments SET seq=? WHERE id=?', seqs[i], rid); });
+      order.splice(at, 0, id); order.forEach((rid, i) => { if (rows.find((x) => x.id === rid).seq !== seqs[i]) this.db.run("UPDATE doctor_appointments SET seq=?,priority_seq=CASE WHEN source='callcenter' THEN ? ELSE priority_seq END,updated_at=? WHERE id=?", seqs[i], seqs[i], this.now(), rid); });
       out = order.map((rid, i) => ({ id: rid, seq: seqs[i] }));
     });
     this._log(actor, 'doctor.appt.move', 'doctor_appointment', id); return out;

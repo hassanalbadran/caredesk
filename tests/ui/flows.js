@@ -28,7 +28,7 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   await pg.click('#nav-tools'); await pg.waitForTimeout(400); await pg.click('.acc-item:nth-child(5) .acc-h'); await pg.waitForTimeout(500); await shot('tools');
   await pg.click('#nav-settings'); await pg.waitForTimeout(300); for (const i of [4, 8]) { await pg.click(`#main .acc > .acc-item:nth-child(${i}) > .acc-h`); await pg.waitForTimeout(500); await shot('set' + i); }
   await pg.locator('#main .acc > .acc-item > .acc-h', { hasText: 'الطباعة والوصل' }).click(); await pg.waitForTimeout(500); await pg.click('#main .acc-item.open .acc-item .acc-h'); await pg.waitForTimeout(600); await shot('designer');
-  await pg.click('.rcpt-grid ~ * >> nth=0').catch(() => {}); await pg.locator('button.btn.sm', { hasText: 'نص حر' }).click(); await pg.waitForTimeout(200);
+  await pg.locator('select[aria-label="إضافة كتلة"]').selectOption('text'); await pg.waitForTimeout(200);
   const tb = pg.locator('.blk.sel'); await tb.dblclick(); await pg.keyboard.type('Hello typed'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(200);
   if (!(await pg.locator('.blk', { hasText: 'Hello typed' }).count())) throw new Error('text block not typable');
   await pg.locator('select.in').filter({ has: pg.locator('option[value=A6]') }).selectOption('A6'); await pg.waitForTimeout(800);

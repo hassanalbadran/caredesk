@@ -110,7 +110,7 @@ let apiInst = null; const callApi = () => apiInst || (apiInst = require('./calla
 const apiStart = async () => { const c = apiCfg(); if (!c.enabled) { await callApi().stop(); return callApi().status(); } await callApi().stop(); return callApi().start(c); };
 // ---- CareDesk Link: one outbound WebSocket to the hub (no tunnel / port / key to hand out). See docs/link.md ----
 const linkCfg = () => ({ enabled: true, ...((db && db.settings().link) || {}) }); const linkInfo = { center: '', error: '' };
-const linkGetToken = async () => { const r = await cloud.post(GAS(), { action: 'linkToken', session: cache.account && cache.account.session, ...(await devInfo()) }); linkInfo.center = (r && r.center) || ''; linkInfo.error = r && r.ok ? '' : (r && (r.code || (r.offline ? 'OFFLINE' : 'ERR'))) || 'ERR'; return r && r.ok ? r.token : null; };
+const linkGetToken = async () => { const r = await cloud.post(GAS(), { action: 'linkToken', session: cache.account && cache.account.session, ...(await devInfo()) }); linkInfo.center = (r && r.center) || ''; linkInfo.error = r && r.ok ? '' : (r && (r.code || (r.offline ? 'OFFLINE' : 'ERR'))) || 'ERR'; if (r && r.ok && linkInfo.center && db) db.setSetting('sync.center', linkInfo.center); return r && r.ok ? r.token : null; };
 async function linkCommand(cmd, a) {
   if (cmd === 'ping') return { version: pkg.version, time: Date.now(), clinic: (db.settings().clinic || {}).name || '' };
   if (cmd === 'stats') { const t = svc.today(); return { today: t, bookings: db.get('SELECT COUNT(*) n FROM bookings WHERE date=?', t).n, doctorAppts: db.get('SELECT COUNT(*) n FROM doctor_appointments WHERE date=? AND archived=0', t).n, patients: db.get('SELECT COUNT(*) n FROM patients').n }; }
@@ -121,7 +121,8 @@ async function linkCommand(cmd, a) {
   throw new Error('unknown command');
 }
 let cfgS = null; const cfgsync = () => cfgS || (cfgS = require('./cfgsync').create({ db, put: (b) => link().cfgPut(b), pull: () => link().cfgPull(), onApplied: () => emit('cfg:applied') }));
-let linkInst = null; const link = () => linkInst || (linkInst = require('./link').create({ hubUrl: cfg.hubUrl || '', getToken: linkGetToken, handle: (m, p, b) => callApi().internal(m, p, b), command: linkCommand, onCfg: (b) => { try { cfgsync().onBundle(b); cfgsync().tick(); } catch { /* optional */ } }, planeSecret: () => { try { return db ? planeInst().secrets() : []; } catch { return []; } }, snapshot: () => (db && svc ? svc.listDoctors().filter((d) => d.active !== 0).map((d) => ({ id: d.id, name: d.name, start: d.start, end: d.end, days_off: d.days_off, est_min: d.est_min, schedule: d.schedule || null })) : null), name: () => require('os').hostname(), version: () => pkg.version, onState: (st) => emit('link:state', st) }));
+let dataSync = null;
+let linkInst = null; const link = () => linkInst || (linkInst = require('./link').create({ hubUrl: cfg.hubUrl || '', getToken: linkGetToken, syncCenter: () => linkInfo.center, fetchFn: fetch, syncEngine: (dataSync || (dataSync = require('../core/sync').create({ db, center: () => linkInfo.center, request: (...a) => link().syncRequest(...a), onStatus: (st) => emit('sync:state', st) }))), handle: (m, p, b) => callApi().internal(m, p, b), command: linkCommand, onCfg: (b) => { try { cfgsync().onBundle(b); cfgsync().tick(); } catch { /* optional */ } }, planeSecret: () => { try { return db ? planeInst().secrets() : []; } catch { return []; } }, snapshot: () => (db && svc ? svc.listDoctors().filter((d) => d.active !== 0).map((d) => ({ id: d.id, name: d.name, start: d.start, end: d.end, days_off: d.days_off, est_min: d.est_min, schedule: d.schedule || null })) : null), name: () => require('os').hostname(), version: () => pkg.version, onState: (st) => emit('link:state', st) }));
 const linkSync = () => { const c = linkCfg(); if (!cfg.hubUrl || !c.enabled || !cache.account || !cache.account.session) return link().stop(); link().start(); };
 const needAdmin = () => { if (!actor || !svc._perms(actor).includes('manage_settings')) { const e = new Error('FORBIDDEN'); e.code = 'FORBIDDEN'; throw e; } };
 const msStart = async () => { const c = msCfg(); if (!c.enabled) { await microsip().stop(); return microsip().status(); } return microsip().start(c.port); };
@@ -215,7 +216,10 @@ ipcMain.handle('cd:cloud', wrap(async (action, args = {}) => {
   if (!CLOUD_PLAIN.has(action)) { Object.assign(body, await devInfo()); if (cache.account && cache.account.session && !body.session) body.session = cache.account.session; }
   const res = await cloud.post(GAS(), body, CLOUD_SLOW.has(action) ? 60000 : 20000); // Apps Script cold starts / sending the e-mail can take 10-30 s
   if (res.ok && (action === 'login' || action === 'oauthLogin')) {
+    const priorCenter = cache.account && cache.account.center;
     cache.account = { ...res.account, session: res.session, sub: res.sub }; db.setSetting('account', cache.account);
+    if (linkInst) { link().stop(); linkInst = null; dataSync = null; }
+    if (priorCenter !== cache.account.center) { db.setSetting('last_sync_cursor', 0); if (cache.account.center) db.setSetting('sync.center', cache.account.center); }
     if (res.token && PAID) lic.applyServer(res);
     const name = res.sub ? res.sub.id.split('@')[0] : res.account.username; const role = res.sub && res.sub.role === 'secretary' ? 'secretary' : 'admin'; actor = localActor(name, role, res.sub ? res.sub.perms : []);
     db.run('UPDATE secretaries SET role=? WHERE id=?', role, actor.id);
@@ -260,9 +264,12 @@ const SYS = {
   planeSend: async ({ therapistId, kind, date }) => { needAdmin(); const d = date || svc.today(); if (therapistId) return { sent: (await planeInst().sendList(Number(therapistId), kind === 'week' ? 'week' : 'day', d)) ? 1 : 0 }; return planeInst().sendAll(kind === 'week' ? 'week' : 'day', d); },
   planeSummary: ({ date }) => planeInst().summary(date || svc.today()),
   copyText: ({ text }) => { clipboard.writeText(String(text == null ? '' : text).slice(0, 5000)); return true; }, // the system clipboard from the main process always works (navigator.clipboard needs focus/permission)
-  linkStatus: () => { needAdmin(); return { available: !!cfg.hubUrl, enabled: linkCfg().enabled, signedIn: !!(cache.account && cache.account.session), center: linkInfo.center, error: linkInfo.error, ...link().status(), cfg: (() => { try { return cfgsync().status(); } catch { return null; } })() }; },
+  linkStatus: () => { needAdmin(); return { available: !!cfg.hubUrl, enabled: linkCfg().enabled, signedIn: !!(cache.account && cache.account.session), center: linkInfo.center, error: linkInfo.error, role: db.getSetting('sync.role', 'primary'), sync: link().syncStatus(), ...link().status(), cfg: (() => { try { return cfgsync().status(); } catch { return null; } })() }; },
   linkCfgSync: () => { needAdmin(); const c = cfgsync(); c.start(); return c.status(); },
   linkSet: ({ enabled }) => { needAdmin(); db.setSetting('s.link', { enabled: !!enabled }); linkSync(); return SYS.linkStatus(); },
+  syncRole: () => db.getSetting('sync.role', 'primary'),
+  syncRoleSet: ({ role }) => { needAdmin(); if (!['primary', 'receiver'].includes(role)) throw Object.assign(new Error('BAD_SYNC_ROLE'), { code: 'BAD_SYNC_ROLE' }); db.setSetting('sync.role', role); if (linkInst && cache.account && cache.account.session) link().syncNow().catch(() => {}); return role; },
+  syncNow: async () => { if (!linkInst) return { ok: false, state: 'offline' }; return link().syncNow(); },
   apiKeyDelete: ({ id }) => { needAdmin(); db.setSetting('apikeys', apiKeys().filter((k) => k.id !== id)); return SYS.apiStatus(); },
   msStatus: () => { const c = msCfg(); const exe = msExe(); return { ...microsip().status(), enabled: c.enabled, path: c.path, found: exe, port: c.port, prefix: c.prefix, ini: exe ? require('./microsip').iniPathFor(exe) : '' }; },
   msSet: async ({ enabled, path: p, port, prefix }) => { const old = msCfg(); const next = { enabled: !!enabled, path: String(p || '').slice(0, 400), port: Number(port) || 3848, prefix: String(prefix || '').replace(/\D/g, '').slice(0, 4) };
@@ -271,6 +278,10 @@ const SYS = {
   msPick: async () => { const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'MicroSIP', extensions: ['exe'] }] }); return r.canceled ? null : r.filePaths[0]; },
   msInstallHook: () => { const exe = msExe(); if (!exe) throw Object.assign(new Error('NO_MICROSIP'), { code: 'NO_MICROSIP' }); return microsip().installHook(exe); },
   msTest: ({ number }) => { onIncomingCall(String(number || '07700000000')); return true; },
+  // remote support (HopToDesk Portable): <install>\Tools\HopToDeskPortable.exe in production, <repo>/tools in development
+  remoteAssist: () => { needAdmin(); const exe = app.isPackaged ? path.join(path.dirname(app.getPath('exe')), 'Tools', 'HopToDeskPortable.exe') : path.join(__dirname, '../../tools/HopToDeskPortable.exe');
+    if (!fs.existsSync(exe)) throw Object.assign(new Error('NO_REMOTE_TOOL'), { code: 'NO_REMOTE_TOOL' });
+    return new Promise((res, rej) => { try { const c = require('child_process').spawn(exe, [], { detached: true, stdio: 'ignore', cwd: path.dirname(exe) }); c.once('error', (e) => rej(Object.assign(new Error('LAUNCH_FAILED'), { code: e.code === 'EACCES' || e.code === 'EPERM' ? 'BLOCKED' : 'LAUNCH_FAILED' }))); c.once('spawn', () => { c.unref(); res(true); }); } catch { rej(Object.assign(new Error('LAUNCH_FAILED'), { code: 'LAUNCH_FAILED' })); } }); },
   msOpen: () => { const exe = msExe(); if (!exe) throw Object.assign(new Error('NO_MICROSIP'), { code: 'NO_MICROSIP' }); require('child_process').spawn(exe, [], { detached: true, stdio: 'ignore' }).unref(); return true; },
   dial: async ({ phone }) => { const c = msCfg(); return require('./microsip').dial({ exe: msExe(), number: phone, prefix: c.prefix }); },
   phoneStatus: () => phone().status(),
@@ -297,7 +308,7 @@ const SYS = {
   edition: () => ({ paid: PAID, version: app.getVersion(), site: cfg.site, repo: cfg.githubRepo || '' }),
   heartbeat: async () => { await heartbeat(true); return licStatus(); },
   account: () => cache.account && { username: cache.account.username, email: cache.account.email, emailVerified: cache.account.emailVerified, sub: cache.account.sub },
-  signOut: () => { cache.account = null; actor = null; db.run("DELETE FROM settings WHERE key='account'"); return true; },
+  signOut: () => { if (linkInst) { link().stop(); linkInst = null; dataSync = null; } cache.account = null; actor = null; db.run("DELETE FROM settings WHERE key='account'"); return true; },
   devNet: ({ offline }) => { if (Date.now() > devUntil) { report('E802', 'devNet without unlock'); throw new Error('FORBIDDEN'); } cloud.setOffline(offline); return { offline: cloud.isOffline() }; },
   devState: () => ({ offline: cloud.isOffline() }),
   devtools: () => { if (Date.now() > devUntil) { report('E802', 'devtools requested without unlock'); throw new Error('FORBIDDEN'); } if (win && !win.isDestroyed()) win.webContents.openDevTools({ mode: 'detach' }); return true; },

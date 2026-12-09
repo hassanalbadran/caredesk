@@ -12,7 +12,7 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   await pg.locator('summary, .acc-h, [data-acc]').filter({ hasText: /جديد|New/ }).last().click(); await pg.waitForTimeout(200);
   const f = pg.locator('.fld').filter({ hasText: /الاسم الكامل|Full name/ }).locator('input'); await f.fill('د. زيد سمير');
   await pg.locator('.fld').filter({ hasText: /Estimated|التقديرية/ }).locator('input').fill('10'); await pg.locator('.fld').filter({ hasText: /الكشفية|fee/i }).locator('input').fill('15000');
-  await pg.locator('.btn.pri', { hasText: /^\s*(حفظ|Save)\s*$/ }).last().click(); await pg.waitForTimeout(400);
+  await f.locator('xpath=ancestor::*[contains(@class,"acc-item")][1]').locator('.btn.pri', { hasText: /^\s*(حفظ|Save)\s*$/ }).first().click(); await pg.waitForTimeout(400);
   const d = H.svc.listDoctors(); console.log('DOCTORS', JSON.stringify(d)); if (d.length !== 1 || d[0].name !== 'د. زيد سمير' || d[0].est_min !== 10 || d[0].fee !== 15000) throw new Error('doctor not saved');
   const t = await pg.evaluate(() => document.body.textContent); if (!t.includes('د. زيد سمير')) throw new Error('doctor not listed');
   console.log(errs.length ? 'ERRORS ' + errs.join('\n') : 'OK'); await b.close(); H.close && H.close(); process.exit(errs.length ? 1 : 0);

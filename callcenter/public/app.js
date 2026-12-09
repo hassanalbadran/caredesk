@@ -1,6 +1,6 @@
 'use strict';
 (() => {
-const CFG = Object.assign({ pollMs: 30000, apiBase: '', title: '' }, window.CC_CONFIG);
+const CFG = Object.assign({ pollMs: 15000, apiBase: '', title: '' }, window.CC_CONFIG);
 const $ = (s, r = document) => r.querySelector(s);
 const h = (tag, p, ...k) => { const e = document.createElement(tag); for (const [a, v] of Object.entries(p || {})) { if (a === 'class') e.className = v; else if (a.startsWith('on')) e.addEventListener(a.slice(2), v); else if (v !== false && v != null) e.setAttribute(a, v === true ? '' : v); } e.append(...k.flat(Infinity).filter((x) => x != null && x !== false)); return e; };
 const pad = (n) => String(n).padStart(2, '0'), iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, parse = (s) => new Date(s + 'T12:00:00');
@@ -12,7 +12,7 @@ const svg = (n) => { const s = document.createElementNS('http://www.w3.org/2000/
 // ---------- languages ----------
 const L = {
   ar: { app: 'مركز الاتصال', email: 'البريد الإلكتروني', password: 'كلمة المرور', login: 'تسجيل الدخول', newPassTitle: 'كلمة مرور جديدة', newPassHint: 'هذه أول مرة تدخل فيها بكلمة المرور المؤقتة. اختر كلمة مرور خاصة بك (8 أحرف على الأقل).', tempPass: 'كلمة المرور المؤقتة', newPass: 'كلمة المرور الجديدة', newPass2: 'تأكيد كلمة المرور', saveContinue: 'حفظ ومتابعة', passMismatch: 'كلمتا المرور غير متطابقتين',
-    newBooking: 'حجز جديد', settings: 'الإعدادات', today: 'اليوم', tomorrow: 'غداً', month: 'الشهر', all: 'الكل', therapy: 'جلسات علاجية', noDoctor: 'بدون طبيب', n: (n) => `${n} حجز`, close: 'إغلاق',
+    newBooking: 'حجز جديد', settings: 'الإعدادات', connCheck: 'فحص اتصال المراكز', connRun: 'فحص الآن', connLoading: 'جارٍ الفحص…', connUp: 'المركز متصل', connDown: 'المركز غير متصل', connQueued: (n, max) => `الطلبات المنتظرة ${n} من ${max}`, connDevice: 'جهاز', connLastSeen: 'آخر اتصال', connNoDevices: 'لا توجد أجهزة متصلة', today: 'اليوم', tomorrow: 'غداً', month: 'الشهر', all: 'الكل', therapy: 'جلسات علاجية', noDoctor: 'بدون طبيب', n: (n) => `${n} حجز`, close: 'إغلاق',
     emptyDay: 'لا توجد حجوزات في هذا اليوم', emptyAdd: 'إضافة حجز', st_booked: 'محجوز', st_arrived: 'حضر', st_finished: 'خرج', st_pending: 'بانتظار المركز', centreOffChip: 'المركز مطفأ — الحجز متاح', centreOff: 'المركز غير متصل الآن', sessionEnded: 'انتهت الجلسة', noConn: 'تعذر الاتصال',
     newBy: (n, by) => `حجز جديد: ${n}${by ? ' — ' + by : ''}`, queuedToast: 'المركز مطفأ الآن — حُفظ الحجز وسيصل تلقائياً عند اتصاله', doneToast: (s) => `تم الحجز — رقم ${s}`, therapyToast: 'تم إرسال طلب الجلسة العلاجية',
     bookTitle: 'حجز جديد', kindDoctor: 'موعد طبيب', kindTherapy: 'جلسة علاجية', doctor: 'الطبيب', day: 'اليوم', time: 'الوقت', timeNone: 'حسب الدور', pickDoctor: 'اختر الطبيب أولاً', noSlots: 'لا توجد أوقات متاحة في هذا اليوم', preferredDay: 'اليوم المفضّل',
@@ -21,7 +21,7 @@ const L = {
     sLang: 'اللغة', sHome: 'مركزي الأساسي', sHomeAuto: 'آخر مركز استخدمته', sView: 'عرض الأسماء', sList: 'قائمة', sTiles: 'مربعات', sDnd: 'تغيير التسلسل بالسحب والإفلات', sOn: 'مفعّل', sOff: 'متوقف', sDndHint: 'اسحب المقبض ⋮⋮ لتغيير ترتيب المراجعين. عند التعطيل لا يمكنك تغيير التسلسل.', logout: 'تسجيل الخروج', logoutAsk: 'تسجيل الخروج؟', youAre: 'مسجّل باسم',
     moveFail: 'تعذر تغيير الترتيب', moved: 'تم تغيير الترتيب', nextMonth: 'الشهر التالي', prevMonth: 'الشهر السابق', pickDay: 'اختر اليوم' },
   en: { app: 'Call centre', email: 'Email', password: 'Password', login: 'Sign in', newPassTitle: 'New password', newPassHint: 'This is your first sign-in with a temporary password. Choose your own (at least 8 characters).', tempPass: 'Temporary password', newPass: 'New password', newPass2: 'Confirm password', saveContinue: 'Save & continue', passMismatch: 'Passwords do not match',
-    newBooking: 'New booking', settings: 'Settings', today: 'Today', tomorrow: 'Tomorrow', month: 'Month', all: 'All', therapy: 'Therapy', noDoctor: 'No doctor', n: (n) => `${n} booking${n === 1 ? '' : 's'}`, close: 'Close',
+    newBooking: 'New booking', settings: 'Settings', connCheck: 'Centre connection check', connRun: 'Check now', connLoading: 'Checking…', connUp: 'Clinic connected', connDown: 'Clinic offline', connQueued: (n, max) => `Queued ${n} of ${max}`, connDevice: 'Device', connLastSeen: 'Last seen', connNoDevices: 'No connected devices', today: 'Today', tomorrow: 'Tomorrow', month: 'Month', all: 'All', therapy: 'Therapy', noDoctor: 'No doctor', n: (n) => `${n} booking${n === 1 ? '' : 's'}`, close: 'Close',
     emptyDay: 'No bookings on this day', emptyAdd: 'Add a booking', st_booked: 'Booked', st_arrived: 'Arrived', st_finished: 'Done', st_pending: 'Waiting for clinic', centreOffChip: 'Clinic is offline — booking works', centreOff: 'The clinic is offline right now', sessionEnded: 'Session expired', noConn: 'Connection failed',
     newBy: (n, by) => `New booking: ${n}${by ? ' — ' + by : ''}`, queuedToast: 'Clinic is offline — saved, it will arrive automatically when it connects', doneToast: (s) => `Booked — number ${s}`, therapyToast: 'Therapy request sent',
     bookTitle: 'New booking', kindDoctor: 'Doctor visit', kindTherapy: 'Therapy session', doctor: 'Doctor', day: 'Day', time: 'Time', timeNone: 'In turn', pickDoctor: 'Choose a doctor first', noSlots: 'No times left on this day', preferredDay: 'Preferred day',
@@ -51,6 +51,7 @@ function applyLang() {
 }
 const toast = (m, bad) => { const e = h('div', { class: 'toast' + (bad ? ' bad' : '') }, m); $('#toasts').append(e); setTimeout(() => e.remove(), 4200); };
 const mRange = (ym) => { const [y, m] = ym.split('-').map(Number); return [`${ym}-01`, `${y + (m === 12 ? 1 : 0)}-${pad(m === 12 ? 1 : m + 1)}-${pad(new Date(y, m + 1, 0).getDate())}`]; };
+const pollRange = () => { const from = addDays(iso(new Date()), -6), to = addDays(iso(new Date()), 7); return { from, to }; };
 
 // ---------- api ----------
 async function api(path, o = {}) {
@@ -120,7 +121,7 @@ async function enter() {
   S.worker.postMessage({ cmd: 'config', base: CFG.apiBase, token: S.me.token, pollMs: CFG.pollMs }); watch(); render();
   clearInterval(S.timer); S.timer = setInterval(() => loadDocs().then(() => { if (!SH.open) render(); }), 120000); // doctors/hours change rarely; the hub keeps the last copy, so this works with the clinic PC off
 }
-function watch() { const [from, to] = mRange(S.ym); S.worker.postMessage({ cmd: 'watch', centers: S.centers.map((c) => c.id), from, to }); }
+function watch() { const { from, to } = pollRange(); S.worker.postMessage({ cmd: 'watch', centers: S.centers.map((c) => c.id), from, to }); }
 function setLive(ok, at) { const l = $('#live'); l.classList.toggle('off', !ok); l.title = ok && at ? new Date(at).toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—'; }
 function onWorker(e) {
   const m = e.data; if (m.type === 'auth') return logout(); if (m.type === 'err') return setLive(false); if (m.at) setLive(true, m.at);
@@ -278,6 +279,24 @@ function openCalendar() {
 }
 
 // ---------- my settings (per agent, saved on this device) ----------
+async function connectionCheck() {
+  const box = h('div', { class: 'connection-check' }), status = h('div', { class: 'dim' }), snapshots = {};
+  const draw = (id, result) => {
+    const card = h('section', { class: 'connection-card' });
+    const count = result && result.data ? result.data.queued : null, max = result && result.data ? result.data.queueLimit : 50;
+    card.append(h('div', { class: 'connection-head' }, h('b', {}, S.centers.find((c) => c.id === id)?.name || id), h('span', { class: 'badge ' + (result && result.data && result.data.online ? 'ok' : 'warn') }, result && result.data && result.data.online ? T('connUp') : T('connDown'))));
+    if (result && result.data) {
+      card.append(h('p', { class: 'connection-queue' }, T('connQueued', count, max)));
+      const list = result.data.devices || [];
+      card.append(list.length ? h('div', { class: 'connection-devices' }, list.map((d) => h('div', { class: 'connection-device' }, h('span', { class: 'device-dot ' + (d.live ? 'on' : '') }), h('b', {}, d.name || 'Device'), h('span', { class: 'dim' }, d.live ? T('connUp') : T('connLastSeen') + ': ' + (d.lastSeen ? new Date(d.lastSeen).toLocaleTimeString(loc()) : '—'))))) : h('p', { class: 'dim' }, T('connNoDevices')));
+    } else card.append(h('p', { class: 'dim' }, result && result.error || T('noConn')));
+    box.append(card);
+  };
+  const run = async () => { status.textContent = T('connLoading'); box.replaceChildren(); const results = await Promise.all(S.centers.map(async (c) => { try { return [c.id, await api(`/api/${c.id}/status`)]; } catch (e) { return [c.id, { error: e.message }]; } })); results.forEach(([id, r]) => { snapshots[id] = r; draw(id, r); }); status.textContent = ''; };
+  const renderSnapshot = () => { box.replaceChildren(); for (const [id, r] of Object.entries(snapshots)) draw(id, r); };
+  const button = h('button', { class: 'btn', type: 'button', onclick: run }, svg('refresh'), T('connRun'));
+  await run(); return h('div', { class: 'connection-panel' }, h('div', { class: 'connection-title' }, h('b', {}, T('connCheck')), button), status, box);
+}
 function openSettings() {
   const paint = () => {
     const P = S.prefs, grp = (label, ...k) => h('div', {}, h('span', { class: 'field-l' }, label), ...k);
@@ -285,6 +304,7 @@ function openSettings() {
       h('p', { class: 'dim' }, `${T('youAre')} `, h('b', {}, S.me.name), ' · ', h('span', { dir: 'ltr' }, S.me.email)),
       grp(T('sLang'), h('div', { class: 'opts big' }, opt('العربية', P.lang === 'ar', () => setPref('lang', 'ar'), { 'data-v': 'ar' }), opt('English', P.lang === 'en', () => setPref('lang', 'en'), { 'data-v': 'en' }))),
       grp(T('sHome'), h('div', { class: 'opts' }, opt(T('sHomeAuto'), !P.home, () => setPref('home', ''), { 'data-v': '' }), S.centers.map((c) => opt(c.name, P.home === c.id, () => { setPref('home', c.id); S.cid = c.id; store.set('cc.center', c.id); S.filter = 'all'; render(); }, { 'data-v': c.id })))),
+      connectionCheck(),
       grp(T('sView'), h('div', { class: 'opts big' }, opt([svg('list'), T('sList')], P.view !== 'tiles', () => setPref('view', 'list'), { 'data-v': 'list' }), opt([svg('grid'), T('sTiles')], P.view === 'tiles', () => setPref('view', 'tiles'), { 'data-v': 'tiles' }))),
       grp(T('sDnd'), h('div', { class: 'opts big' }, opt(T('sOn'), P.dnd, () => setPref('dnd', true), { 'data-v': 'on' }), opt(T('sOff'), !P.dnd, () => setPref('dnd', false), { 'data-v': 'off' })), h('p', { class: 'dim' }, T('sDndHint'))),
       h('button', { class: 'btn danger block', type: 'button', onclick: () => { closeSheet(); if (confirm(T('logoutAsk'))) logout(); } }, svg('out'), T('logout'))] });

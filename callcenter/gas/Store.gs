@@ -11,6 +11,7 @@ const BH = ['key', 'center', 'date', 'doctor', 'status', 'updated', 'gone', 'jso
 const AH = ['email', 'password', 'name', 'active', 'note'];
 const MH = ['key', 'value', 'updated'];
 const KEEP_DAYS = 400, GONE_DAYS = 30, PENDING_GRACE_MS = 15 * 60000, MAX_ROWS = 3000;
+const BOOKING_INDEX_KEY = 'CC_BOOKING_INDEX_V1';
 const FIELDS = ['id', 'doctor_id', 'patient_name', 'phone', 'age', 'address', 'date', 'seq', 'status', 'wait_seconds', 'added_by', 'missing', 'kind', 'time', 'pending'];
 const P_ = () => PropertiesService.getScriptProperties();
 const ss_ = () => SpreadsheetApp.openById(P_().getProperty('SS') || SHEET_ID_DEFAULT);
@@ -67,18 +68,26 @@ const OPS = {
   doctorsGet: (b) => { const c = center_(b.center), m = getMeta_('doctors:' + c); return m ? { list: JSON.parse(m.value), at: m.updated } : { list: null }; },
 
   // ---- الحجوزات ----
+  markDelivered: (b) => {
+    const c = center_(b.center), ids = new Set((Array.isArray(b.ids) ? b.ids : []).map(String)); if (!ids.size || ids.size > 500) return { marked: 0 };
+    const lock = LockService.getScriptLock(); lock.waitLock(20000);
+    try { const sh = bk_(), rows = all_(sh, 8); let marked = 0; rows.forEach((r, i) => { if (r[1] !== c || r[6] === '1' || !String(r[0]).startsWith(c + '|q:')) return; const id = String(r[0]).slice((c + '|q:').length); if (ids.has(id)) { r[6] = '1'; r[5] = now_(); sh.getRange(i + 2, 1, 1, 8).setValues([r]); marked++; } }); return { marked }; } finally { lock.releaseLock(); }
+  },
   // rows: قائمة المركز الكاملة للمدى from..to (تُعتبر الحقيقة: ما اختفى منها يُوسَم gone). مع pending:true تُحفظ كحجز منتظر بدون مدى.
   put: (b) => {
     const c = center_(b.center), rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, MAX_ROWS), from = day_(b.from), to = day_(b.to), ts = now_(), tms = Date.now();
     const lock = LockService.getScriptLock(); lock.waitLock(25000);
     try {
-      const sh = bk_(), data = all_(sh, 8), idx = {}; data.forEach((r, i) => { idx[r[0]] = i; });
+      const sh = bk_(), data = all_(sh, 8); let idx = {}; const props = P_(); let index = parse_(props.getProperty(BOOKING_INDEX_KEY)) || {};
+      if (!index || index.version !== 1 || !index.keys || Object.keys(index.keys).length !== data.length) { index = { version: 1, keys: {} }; data.forEach((r, i) => { if (r[0]) index.keys[r[0]] = i; }); }
+      for (const [k, i] of Object.entries(index.keys)) if (i >= 0 && i < data.length && data[i][0] === k) idx[k] = i; else delete index.keys[k];
+      if (Object.keys(idx).length !== data.filter((r) => r[0]).length) { idx = {}; index = { version: 1, keys: {} }; data.forEach((r, i) => { if (r[0]) { idx[r[0]] = i; index.keys[r[0]] = i; } }); }
       const seen = {}, changed = [], add = []; let nAdd = 0, nUpd = 0, nGone = 0;
       for (const raw of rows) {
         if (!raw || raw.id == null) continue; const r = clean_(raw), d = day_(r.date); if (!d) continue;
         const pend = !!r.pending, key = c + '|' + (pend ? 'q:' : '') + r.id, js = JSON.stringify(r); seen[key] = 1;
         const row = [key, c, d, String(r.doctor_id || ''), String(r.status || ''), ts, '', js];
-        if (key in idx) { const o = data[idx[key]]; if (o[7] !== js || o[6] === '1') { row[6] = ''; data[idx[key]] = row; changed.push(idx[key]); nUpd++; } } else { add.push(row); nAdd++; }
+        if (key in idx) { const o = data[idx[key]]; if (o[7] !== js || o[6] === '1') { row[6] = ''; data[idx[key]] = row; changed.push(idx[key]); nUpd++; } } else { add.push(row); index.keys[key] = data.length + add.length - 1; nAdd++; }
       }
       if (from && to && !rows.some((r) => r && r.pending)) {
         const real = rows.filter((r) => r && !r.pending).map((r) => [norm_(r.patient_name), norm_(r.phone), String(r.date), String(r.doctor_id || '')].join('|'));
@@ -90,12 +99,15 @@ const OPS = {
       }
       if (changed.length > 25) sh.getRange(2, 1, data.length, 8).setValues(data); else changed.forEach((i) => sh.getRange(i + 2, 1, 1, 8).setValues([data[i]]));
       if (add.length) sh.getRange(data.length + 2, 1, add.length, 8).setValues(add);
+      props.setProperty(BOOKING_INDEX_KEY, JSON.stringify(index));
       return { added: nAdd, updated: nUpd, gone: nGone };
     } finally { lock.releaseLock(); }
   },
   get: (b) => {
-    const c = center_(b.center), d = day_(b.date), from = d || day_(b.from), to = d || day_(b.to);
-    const out = all_(bk_(), 8).filter((r) => r[1] === c && r[6] !== '1' && (!from || r[2] >= from) && (!to || r[2] <= to)).map((r) => { const o = parse_(r[7]) || {}; if (r[0].indexOf('|q:') > 0) { o.pending = true; o.status = 'pending'; } return o; });
+    const c = center_(b.center), d = day_(b.date), from = d || day_(b.from), to = d || day_(b.to), sh = bk_(), data = all_(sh, 8), props = P_(); let index = parse_(props.getProperty(BOOKING_INDEX_KEY)) || {};
+    if (!index || index.version !== 1 || !index.keys || Object.keys(index.keys).length !== data.length) { index = { version: 1, keys: {} }; data.forEach((r, i) => { if (r[0]) index.keys[r[0]] = i; }); props.setProperty(BOOKING_INDEX_KEY, JSON.stringify(index)); }
+    const candidates = new Set(); for (const [key, pos] of Object.entries(index.keys)) { const r = data[pos]; if (r && r[0] === key && r[1] === c && r[6] !== '1' && (!from || r[2] >= from) && (!to || r[2] <= to)) candidates.add(pos); }
+    const out = [...candidates].sort((a, b2) => a - b2).map((i) => data[i]).map((r) => { const o = parse_(r[7]) || {}; if (r[0].indexOf('|q:') > 0) { o.pending = true; o.status = 'pending'; } return o; });
     out.sort((a, b2) => String(a.date).localeCompare(String(b2.date)) || (Number(a.doctor_id) || 0) - (Number(b2.doctor_id) || 0) || (a.seq == null ? 1e9 : a.seq) - (b2.seq == null ? 1e9 : b2.seq));
     return { rows: out };
   }

@@ -45,6 +45,14 @@ test('proxy: needs a valid token, hides keys, forces the agent name, whitelists 
   globalThis.fetch = async () => { throw new Error('down'); }; assert.strictEqual((await go('GET', 'babil/doctors')).status, 502);
 });
 
+test('hub queue diagnostics expose online/queued/device status and reject unknown centres', async () => {
+  const e = { SESSION_SECRET: 's3cret-s3cret-s3cret', HUB_URL: 'https://hub.example', HUB_KEY: 'hk' }; const tok = await signToken(e.SESSION_SECRET, { e: 'sara@call.co', n: 'Sara', m: false, exp: Date.now() + 1e5 });
+  globalThis.fetch = async (u) => String(u).endsWith('/v1/centers') ? new Response(JSON.stringify({ data: [{ id: 'babil', name: 'Babil' }] })) : new Response(JSON.stringify({ ok: true, data: { online: false, queued: 4, queueLimit: 50, devices: [{ name: 'PC-A', live: false }] } }));
+  const go = (path) => proxy({ request: new Request('https://cc.test/api/' + path, { headers: { Authorization: 'Bearer ' + tok } }), env: e, params: { path: path.split('/') } });
+  assert.strictEqual((await go('babil/status')).status, 200); assert.deepStrictEqual((await (await go('babil/status')).json()).data.devices.map((x) => x.name), ['PC-A']);
+  assert.strictEqual((await go('unknown/status')).status, 404);
+});
+
 test('hub mode: centres and bookings go through the hub with only HUB_URL + HUB_KEY', async () => {
   const e = { SESSION_SECRET: 's3cret-s3cret-s3cret', HUB_URL: 'https://hub.example/', HUB_KEY: 'hk' }; const tok = await signToken(e.SESSION_SECRET, { e: 'sara@call.co', n: 'Sara', m: false, exp: Date.now() + 1e5 }); const H = { Authorization: 'Bearer ' + tok };
   const calls = []; globalThis.fetch = async (u, init) => { calls.push({ u: String(u), init }); if (String(u).endsWith('/v1/centers')) return new Response(JSON.stringify({ ok: true, data: [{ id: 'babil', name: 'مركز بابل' }] }), { status: 200 }); return new Response(JSON.stringify({ ok: true, queued: true }), { status: 202 }); };

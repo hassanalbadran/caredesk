@@ -1,6 +1,8 @@
 node_modules/
 dist/
 *.log
+.agent_workspace/
+.pydantic-deep/
 config.local.json
 gas/.clasp.json
 secrets/

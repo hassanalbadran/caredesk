@@ -26,10 +26,14 @@ export default {
       const center = pw[1]; if (!centersOf(env).some((c) => c.id === center)) return json({ ok: false, error: 'unknown center' }, 404);
       return room(center).fetch(new Request('https://room/plane', { method: 'POST', headers: { 'X-Plane-Signature': req.headers.get('X-Plane-Signature') || '' }, body: await req.text() }));
     }
-    const m = p.match(/^\/v1\/c\/([a-z0-9_-]{2,30})\/(status|events|cmd|api\/.+)$/); if (!m) return json({ ok: false, error: 'not found' }, 404);
+    const m = p.match(/^\/v1\/c\/([a-z0-9_-]{2,30})\/(status|queue|events|sync|cmd|api\/.+)$/); if (!m) return json({ ok: false, error: 'not found' }, 404);
     const [, center, what] = m; if (!centersOf(env).some((c) => c.id === center)) return json({ ok: false, error: 'unknown center' }, 404);
-    const a = await authorize(req, env, center); if (!a) return json({ ok: false, error: 'unauthorized' }, 401);
-    if (a.role === 'cc' && !what.startsWith('api/')) return json({ ok: false, error: 'not allowed' }, 403); // the call-centre key can only use the booking API
+    let a = await authorize(req, env, center);
+    if (!a && what === 'sync') { const h = req.headers.get('Authorization') || ''; const t = h.startsWith('Bearer ') ? await verify(env.LINK_SECRET, h.slice(7).trim()) : null; if (t && t.k === 'dev' && t.c === center) a = { role: 'dev', center }; }
+    if (!a) return json({ ok: false, error: 'unauthorized' }, 401);
+    if (a.role === 'cc' && !what.startsWith('api/') && what !== 'queue') return json({ ok: false, error: 'not allowed' }, 403); // call-centre keys may read queue status and use booking API
+    if (what === 'queue' && req.method === 'GET') { if (a.role !== 'cc') return json({ ok: false, error: 'not allowed' }, 403); return room(center).fetch(new Request('https://room/queue', { method: 'GET', headers: { 'X-Role': a.role } })); }
+    if (what === 'sync' && !['own', 'adm', 'dev'].includes(a.role)) return json({ ok: false, error: 'not allowed' }, 403); // sync is private to signed-in clinic devices
     return room(center).fetch(new Request('https://room/' + what + url.search, { method: req.method, headers: { 'X-Role': a.role }, body: ['GET', 'HEAD'].includes(req.method) ? undefined : await req.text() }));
   },
 };
@@ -42,16 +46,31 @@ export class Room {
       touch: (ws, patch) => ws.serializeAttachment({ ...(ws.deserializeAttachment() || {}), ...patch }),
       storage: state.storage,
       push: (d) => this.push(d),
+      scheduleFlush: () => Promise.resolve().then(() => this.core.flush()),
+      callCenterIds: String(env.CALLCENTER_IDS || '').split(',').map((x) => x.trim()).filter(Boolean),
     });
   }
   async push(d) { const toks = (await this.state.storage.get('push')) || []; const dead = await sendAll(this.env, toks, d).catch(() => []); if (dead.length) await this.state.storage.put('push', toks.filter((t) => !dead.includes(t))); }
+  queueSnapshot() { return this.core.queueSnapshot(); }
   async fetch(req) {
     const u = new URL(req.url); const w = u.pathname.slice(1);
     if (w === 'ws') { const [c, s] = Object.values(new WebSocketPair()); this.state.acceptWebSocket(s); const now = Date.now(); s.serializeAttachment({ connectedAt: now, lastSeen: now, center: u.searchParams.get('c') }); await this.state.storage.deleteAlarm(); return new Response(null, { status: 101, webSocket: c }); }
     if (w === 'push') { const { token } = await req.json(); const l = ((await this.state.storage.get('push')) || []).filter((t) => t !== token); l.push(token); await this.state.storage.put('push', l.slice(-20)); return json({ ok: true }); }
     if (w === 'plane') { const r = await this.core.planeWebhook(await req.text(), req.headers.get('X-Plane-Signature'), this.env.PLANE_SECRET); return json(r.json, r.status); }
     if (w === 'status') return json({ ok: true, data: await this.core.status() });
+    if (w === 'queue' && req.method === 'GET') { if (req.headers.get('X-Role') !== 'cc') return json({ ok: false, error: 'not allowed' }, 403); return json({ ok: true, data: await this.core.queueSnapshot() }); }
     if (w === 'events') return json({ ok: true, data: await this.core.events(Number(u.searchParams.get('since')) || 0) });
+    if (w === 'sync') {
+      if (!['own', 'adm', 'dev'].includes(req.headers.get('X-Role'))) return json({ ok: false, error: 'not allowed' }, 403);
+      if (req.method === 'GET') {
+        const raw = u.searchParams.get('since'); if (raw !== null && (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw)))) return json({ ok: false, error: 'invalid since cursor' }, 400);
+        const limitRaw = u.searchParams.get('limit'); if (limitRaw !== null && (!/^\d+$/.test(limitRaw) || Number(limitRaw) < 1 || Number(limitRaw) > 500)) return json({ ok: false, error: 'invalid limit' }, 400);
+        return json({ ok: true, data: await this.core.syncGet(raw === null ? 0 : Number(raw), limitRaw === null ? 200 : Number(limitRaw)) });
+      }
+      if (req.method !== 'POST') return json({ ok: false, error: 'method not allowed' }, 405);
+      let batch; try { batch = await req.json(); } catch { return json({ ok: false, error: 'invalid JSON' }, 400); }
+      const result = await this.core.syncPost(batch); return json(result.body, result.status);
+    }
     let b; if (req.method !== 'GET') { try { b = JSON.parse(await req.text() || '{}'); } catch { return json({ ok: false, error: 'invalid JSON' }, 400); } }
     if (w === 'cmd') { if (req.headers.get('X-Role') === 'cc') return json({ ok: false, error: 'not allowed' }, 403); const r = await this.core.cmd(String((b || {}).cmd || ''), (b || {}).args); return json(r.json, r.status); }
     if (w.startsWith('api/')) { const r = await this.core.call(req.method, w + u.search, b); return json(r.json, r.status); }

@@ -87,3 +87,8 @@ NOTE: DeepSeek fragments (TS/React/better-sqlite3) were NOT adopted (conflict wi
 - Auto-update: release workflow no longer publishes the *-patch-*.asar asset, so installed 1.2.1/1.2.2 clients (which still contain the light-update code) fall back to the full installer.
 - New tool ClinicPull (clinicpull/, installed to Tools\ClinicPull + start-menu shortcut): SQL Server / FTP read-only export of patients to CSV for CareDesk import; credentials typed at run time, never saved. Untested on Windows.
 - Android: new folders Staff & attendance, Doctor queues, Plane follow-up, Day journal (desktop link commands staff/doctors/history). Not compiled here — CI will compile.
+
+## v1.2.5
+- HopToDesk Portable bundled: package.json extraFiles `tools/HopToDeskPortable.exe` -> `<install>\Tools\` (the exe itself is NOT in the zip; keep your copy in tools/ before `npm run dist`). SYS.remoteAssist (admin only, spawn detached, errors NO_REMOTE_TOOL/BLOCKED/LAUNCH_FAILED) + Settings > الدعم الفني button.
+- Receipt designer: free "Canvas" mode (0.5 mm grid, snap 0.5/1/2/5 mm, zoom, align L/C/R/T/M/B, duplicate Ctrl+D, z-order, undo/redo Ctrl+Z/Y, arrows 0.5 mm / Shift 5 mm), grid<->canvas conversion, print HTML gap fix (receipt.js). Drag listeners moved to window (blocks were repainted mid-drag).
+- Tests: 119 unit + UI smoke/flows/floor/load/diag/ctx/phone/v1-v5 green (v3 test fixed to click the doctor form's own Save; tests/ui/v5.js new).

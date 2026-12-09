@@ -18,7 +18,7 @@ CD.planeForm = () => {
     const save = () => CD.try(async () => { await CD.sys('planeSave', { ...data(), acct }); CD.toast(t('saved')); });
     const auto = () => CD.try(async () => {
       out.textContent = '…'; await CD.sys('planeSave', { ...data(), enabled: true, acct }); const r = await CD.sys('planeSetup', { acct });
-      CD.mount(out, r.steps.map((x) => h('div', { style: { color: x.ok ? '' : '#B45309' } }, `${x.ok ? '✅' : '⚠️'} ${x.name}: ${x.detail}`)));
+      CD.mount(out, r.steps.map((x) => h('div', { style: { color: x.ok ? '' : '#B45309' } }, `${x.ok ? '✓' : '!'} ${x.name}: ${x.detail}`)));
       draw(r.state); // `out` (the step report) is kept; therapist dropdowns now show the automatic matches
     });
     const send = () => CD.try(async () => { await CD.sys('planeSave', { ...data(), acct }); const r = await CD.sys('planeMorning', {}); CD.toast(`+${r.created} / ${r.skipped} / ${r.errors}`); });
@@ -30,7 +30,7 @@ CD.planeForm = () => {
     CD.mount(box, [h('.row', h('b', t('pl.title')), CD.help && CD.help(t('pl.help'))), tabs, h('label.chk.row', en, t('pl.enable')),
       h('small.dim', '١) أنشئ حساب Plane وWorkspace (مجاني)، ٢) من Profile ← Personal Access Tokens انسخ مفتاحاً، ٣) الصق ثلاثة حقول فقط واضغط «إعداد تلقائي».'),
       h('.grid.g2', lab('pl.url', url), lab('pl.ws', ws), lab('pl.key', key)),
-      h('.row.wrap', h('button.btn.pri', { onclick: auto }, '⚡ إعداد تلقائي'), h('button.btn', { onclick: send }, t('pl.send')), h('button.btn', { onclick: CD.planeBoard }, t('pl.board'))), out,
+      h('.row.wrap', h('button.btn.pri', { onclick: auto }, ic('settings', 's'), 'إعداد تلقائي'), h('button.btn', { onclick: send }, t('pl.send')), h('button.btn', { onclick: CD.planeBoard }, t('pl.board'))), out,
       mine, h('b', t('pl.users')), h('.grid.g2', ...us.map(([, e, n]) => lab(n, e))), lists,
       h('details', h('summary', 'متقدّم / يدوي (إن فشل شيء تلقائياً)'), h('div', { style: { display: 'grid', gap: '10px', marginTop: '8px' } }, h('.grid.g2', lab('pl.pr', pr), lab('pl.sec', sec), lab('Secretary (Plane user ID)', sUser), lab('pl.grace', grace), lab('pl.free', free)), h('b', t('pl.st')), h('.grid.g2', ...['waiting', 'arrived', 'inSession', 'done'].map((k) => lab(t('pl.' + k), st[k]))), h('button.btn', { onclick: test }, t('pl.test')))),
       h('.row', h('button.btn.pri', { onclick: save }, t('pl.save')))]);
@@ -44,7 +44,7 @@ CD.planeBoard = () => CD.try(async () => {
   const offKids = off.map((o) => { const picks = {}; const rows = o.options.map((r) => { const sel = h('select.in', h('option', { value: '' }, '—'), ...r.options.map((x) => h('option', { value: x.id }, x.name))); picks[r.id] = sel; return h('.row', h('span', `${r.time} ${r.patient}`), h('.sp'), sel); });
     const all = h('select.in', h('option', { value: '' }, 'تحديد الكل → معالج'), ...(o.options[0] ? o.options[0].options : []).map((x) => h('option', { value: x.id }, x.name))); all.onchange = () => { for (const s of Object.values(picks)) s.value = all.value; };
     const go = () => CD.try(async () => { const by = {}; for (const [id, s] of Object.entries(picks)) if (s.value) (by[s.value] = by[s.value] || []).push(Number(id)); for (const [to, ids] of Object.entries(by)) await CD.sys('planeReassign', { ids, toTherapistId: Number(to) }); CD.toast(t('saved')); });
-    return h('div', { style: { display: 'grid', gap: '6px' } }, h('b', `⚠️ اليوم المعالج ${o.name} في إجازة`), all, ...rows, h('button.btn.pri', { onclick: go }, 'نقل المرضى'));
+    return h('div', { style: { display: 'grid', gap: '6px' } }, h('b', `اليوم المعالج ${o.name} في إجازة`), all, ...rows, h('button.btn.pri', { onclick: go }, 'نقل المرضى'));
   });
   body.append(sec('إجازات المعالجين', offKids.length ? offKids : [h('small.dim', '—')]),
     sec('الأوقات الفارغة', free.map((f) => h('.row.wrap', h('b', f.name), ...f.gaps.map((g) => h('span.pill', `${g.start}–${g.end}`))))),

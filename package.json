@@ -1,7 +1,7 @@
 {
   "name": "caredesk",
   "productName": "CareDesk",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "description": "CareDesk — clinic bookings & reminders",
   "author": "Elaph Adnan",
   "license": "MIT",
@@ -11,7 +11,7 @@
     "start": "electron .",
     "test": "node --test tests/*.test.js",
     "dist": "node scripts/make-shell.js && node scripts/make-integrity.js && node scripts/make-doctor-catalog.js && electron-builder --win --x64 --publish never",
-    "test:ui": "node tests/ui/smoke.js && node tests/ui/flows.js && node tests/ui/floor.js && node tests/ui/load.js && node tests/ui/diag.js && node tests/ui/ctx.js && node tests/ui/phone.js && node tests/ui/v1.js && node tests/ui/v2.js && node tests/ui/v3.js && node tests/ui/v4.js",
+    "test:ui": "node tests/ui/smoke.js && node tests/ui/flows.js && node tests/ui/floor.js && node tests/ui/load.js && node tests/ui/diag.js && node tests/ui/ctx.js && node tests/ui/phone.js && node tests/ui/v1.js && node tests/ui/v2.js && node tests/ui/v3.js && node tests/ui/v4.js && node tests/ui/v5.js",
     "audit": "npm audit --omit=dev"
   },
   "dependencies": {
@@ -70,6 +70,10 @@
       {
         "from": "build/icon.ico",
         "to": "Doctor/doctor.ico"
+      },
+      {
+        "from": "tools/HopToDeskPortable.exe",
+        "to": "Tools/HopToDeskPortable.exe"
       },
       {
         "from": "clinicpull",

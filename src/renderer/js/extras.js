@@ -5,7 +5,7 @@ const { h, t, ic } = CD;
 CD.addDict({
   'qm.title': 'إعدادات سريعة', 'qm.theme': 'الثيم', 'qm.lang': 'اللغة', 'qm.font': 'حجم الخط', 'qm.tour': 'جولة تعريفية', 'qm.settings': 'كل الإعدادات', 'qm.license': 'الاشتراك والحساب', 'qm.switch': 'تبديل المستخدم', 'qm.plan': 'الباقة',
   'tour.next': 'التالي', 'tour.prev': 'السابق', 'tour.skip': 'تخطي', 'tour.done': 'ابدأ العمل', 'tour.of': '{a} من {b}', 'tour.replay': 'إعادة الجولة التعريفية', 'tour.replaySub': 'شرح خطوة بخطوة لكل أقسام البرنامج',
-  'tr.0': 'أهلاً بك في CareDesk 👋 جولة قصيرة تعرّفك على كل شيء. تقدر تتخطاها وتعيدها من الإعدادات.',
+  'tr.0': 'أهلاً بك في CareDesk جولة قصيرة تعرّفك على كل شيء. تقدر تتخطاها وتعيدها من الإعدادات.',
   'tr.1': 'هذي الشاشة الرئيسية: تقويم الشهر. كل يوم فيه زر لكل نوع جلسة وعليه عدد المراجعين. الأيام المغلقة تظهر باهتة.',
   'tr.2': 'اضغط زر نوع الجلسة ليفتح صفحة النوع وفيها بطاقة لكل جهاز (وقوائم المتأخرين والمنقطعين والإدامة)، واضغط الجهاز لتدخل جدول الساعات.',
   'tr.3': 'جدول الساعات: كل ساعة مربع، والمراجعون دوائر مرقمة بالدور. اضغط الدائرة لمؤقت الجلسة، واسحبها لساعة أو يوم آخر، وكليك يمين على أي ساعة لإضافة جلسة أو لصق جلسة منسوخة.',
@@ -24,7 +24,7 @@ CD.addDict({
 }, {
   'qm.title': 'Quick settings', 'qm.theme': 'Theme', 'qm.lang': 'Language', 'qm.font': 'Font size', 'qm.tour': 'Guided tour', 'qm.settings': 'All settings', 'qm.license': 'Subscription & account', 'qm.switch': 'Switch user', 'qm.plan': 'Plan',
   'tour.next': 'Next', 'tour.prev': 'Back', 'tour.skip': 'Skip', 'tour.done': 'Start working', 'tour.of': '{a} of {b}', 'tour.replay': 'Replay guided tour', 'tour.replaySub': 'Step-by-step walkthrough of every section',
-  'tr.0': 'Welcome to CareDesk 👋 A short tour. You can skip it and replay it from Settings.',
+  'tr.0': 'Welcome to CareDesk A short tour. You can skip it and replay it from Settings.',
   'tr.1': 'Main screen: the month calendar. Each day has a button per session type with the number of patients. Closed days look faded.',
   'tr.2': 'Click a session type to open its page with a card per device (plus laggard, dropped-out and maintenance lists); click a device to open the hour grid.',
   'tr.3': 'Hour grid: every hour is a square and patients are numbered circles in turn order. Click a circle for the session timer, drag it to another hour or day, and right-click any hour to add a session or paste a copied one.',

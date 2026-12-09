@@ -14,6 +14,8 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   await pg.click('#nav-calendar'); await pg.waitForSelector('.fcal'); await pg.locator('.fday.today .tbtn:not(.zero)').first().click(); await pg.locator('.dcard', { hasText: 'Device A' }).click(); await pg.waitForSelector('.tl');
   await pg.locator('.hr.work').first().click({ button: 'right', position: { x: 80, y: 8 } }); await pg.waitForSelector('.cmenu'); await pg.locator('.cmenu >> text=إضافة جلسة').first().click(); await pg.waitForSelector('dialog.dlg select');
   const opts = await pg.evaluate(() => [...document.querySelectorAll('dialog.dlg select option')].map((o) => o.textContent)); console.log('OPTS', JSON.stringify(opts)); await pg.screenshot({ path: '/tmp/fl-load.png' });
-  if (!opts.some((o) => o.includes('🔴') && o.includes('Device A'))) throw new Error('Device A should be red'); if (!opts.some((o) => o.includes('🟢') && o.includes('Device B'))) throw new Error('Device B should be green');
+  if (!opts.some((o) => o.includes('Device A') && o.includes('ممتلئ'))) throw new Error('Device A should show the full load label'); if (!opts.some((o) => o.includes('Device B') && !o.includes('ممتلئ'))) throw new Error('Device B should not show the full load label');
+  const colors = await pg.evaluate(() => [...document.querySelectorAll('dialog.dlg select option')].filter((o) => o.textContent.includes('Device ')).map((o) => [o.textContent, o.style.color]));
+  if (!colors.find(([text]) => text.includes('Device A'))?.[1]) throw new Error('Device A should have a semantic full-state color');
   console.log('ERRORS', errs.length); errs.forEach((e) => console.log(e)); await b.close(); H.srv.close();
 })().catch((e) => { console.error('FATAL', e); process.exit(1); });

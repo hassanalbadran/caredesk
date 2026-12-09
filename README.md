@@ -1,38 +1,90 @@
-# CareDesk
+<div align="center">
+  <img src="build/icon.png" alt="CareDesk icon" width="96" height="96">
+  <h1>CareDesk</h1>
+  <p><strong>Clinic scheduling, patient records, session tracking, and reminders.</strong></p>
+  <p>Offline-first Windows desktop app with Arabic and English interfaces.</p>
+  <p>
+    <a href="https://github.com/hassanalbadran/caredesk/releases/latest"><strong>Download the latest release</strong></a>
+    &nbsp;·&nbsp;
+    <a href="https://github.com/hassanalbadran/caredesk/releases">All releases</a>
+    &nbsp;·&nbsp;
+    <a href="https://github.com/hassanalbadran/caredesk/issues">Report an issue</a>
+  </p>
+</div>
 
-Free and open-source clinic booking, session timers and patient reminders for Windows. Works offline. No activation code and no subscription.
+---
 
-- Releases (official): https://github.com/hassanalbadran/caredesk/releases
-- Download the latest release: https://github.com/hassanalbadran/caredesk/releases/latest
+## Overview
 
-Download the Windows installer from the releases page. Once a newer release is published, the app updates itself from inside.
+CareDesk helps clinics coordinate appointments, treatment sessions, patient follow-up, and daily operations. Core records are stored locally so the desktop app can be used without a continuous internet connection.
 
-## Highlights
-- Month calendar home screen with a button per session type, per-device hour grids, timers, drag and drop, right-click menus
-- Smart scheduling with patient classes; full days flagged red, nearly full yellow
-- Patient profiles, priorities, maintenance reminders, WhatsApp reminders, receipt designer, barcodes
-- Live manager statistics and granular permissions (secretary / admin)
-- Import and export (CSV, Excel, JSON, vCard, SQL, SQLite)
-- System check and safe auto-repair: `Ctrl+Shift+D`
-- Optional phone link on the same Wi-Fi
-- Arabic and English interface
+## Features
+
+- Monthly calendar with session types, device schedules, timers, and drag-and-drop rescheduling.
+- Patient profiles, appointment history, priorities, maintenance reminders, and barcode support.
+- Scheduling tools for patient classes, working hours, devices, therapists, and doctors.
+- Doctor appointment queues, attendance tracking, and waiting/consultation timers.
+- Receipt designer, printing, WhatsApp reminders, import/export, and manager reports.
+- Arabic and English interface, with right-to-left layout support.
+- Optional phone link and CareDesk Link services.
+
+## Install on Windows
+
+1. Open the **[latest releases page](https://github.com/hassanalbadran/caredesk/releases/latest)**.
+2. Download the CareDesk Setup installer (`.exe`) from the release assets.
+3. Run the installer and follow the setup prompts.
+4. Start CareDesk from the Start menu.
+
+CareDesk stores its working data in the user profile, separate from the installed program files. Keep regular backups from **Settings → Account & backup**.
+
+## Updates
+
+The desktop app can check for updates and download them in the background. Review the release notes and keep a backup before installing a major update. Releases are published on the **[GitHub releases page](https://github.com/hassanalbadran/caredesk/releases)**.
+
+## Device synchronization
+
+CareDesk Link uses a clinic centre configured for the signed-in account. In **Settings → Doctors → Cloud link**, designate one trusted computer as **Primary** and configure additional computers as **Receiver**. The receiver role downloads central records and does not upload its pre-existing local records during initial synchronization.
+
+Synchronization coverage and migration behavior can depend on the installed app and Hub versions. Before enabling it for real clinic data:
+
+- Back up every computer’s database.
+- Test first with a dedicated test centre and non-sensitive sample records.
+- Keep one Primary device; avoid editing the same record concurrently on multiple devices.
+- Verify patient and booking counts after the initial sync.
+
+The current sync implementation covers patients and bookings. Doctor queue appointments, staff accounts, audit history, and other local data are not included in this data sync.
 
 ## Build from source
+
+Requirements: Node.js, npm, and a Windows environment for building the Windows installer.
+
+```powershell
+npm ci
+npm start
+npm test
+npm run test:ui
+npm run dist
 ```
-npm install
-npm start          # run
-npm test           # logic tests
-npm run test:ui    # headless UI checks
-npm run dist       # Windows installer (also writes config/integrity.json)
-```
-`config/app.json`: `githubRepo` (in-app updates) and `gasUrl` (optional support dashboard, can also be set from Settings → Account).
 
-## Support dashboard (optional)
-`gas/Code.gs` and `gas/Index.html` run on Google Apps Script. Paste them into a project, run `setup()` (again after every update) and `setAdminPassword('...')`, deploy as a web app and open `<exec-url>?page=admin`. Never commit the private licence key or the admin password.
+`npm run dist` generates the Windows installer under `dist/`. The installer build also expects `tools/HopToDeskPortable.exe` because the optional remote-support tool is packaged with the app.
 
-## Open-source credits
-Cairo font (OFL 1.1), Lucide icons (ISC), Electron (MIT), SQLite. Listed in-app under Settings → About.
+## Optional support dashboard
 
-MIT licensed.
+`gas/Code.gs` and `gas/Index.html` provide the optional Google Apps Script dashboard. Configure the required script properties and deploy it as a web app before enabling account/support functions. Never commit private signing keys, passwords, or deployment secrets.
 
-Made by Elaph
+## Project components
+
+- `src/main/`: Electron main process and IPC handlers.
+- `src/core/`: SQLite data model, scheduling, sync, and application logic.
+- `src/renderer/`: desktop user interface.
+- `android/`: Android companion application.
+- `hub/`: Cloudflare Worker and Durable Object for CareDesk Link.
+- `tests/`: unit and browser-based UI tests.
+
+## Credits and license
+
+CareDesk is distributed under the MIT License. Third-party components and licenses are listed in **Settings → About** and in the project manifests.
+
+---
+
+[Latest release](https://github.com/hassanalbadran/caredesk/releases/latest) · [All releases](https://github.com/hassanalbadran/caredesk/releases) · [Issues](https://github.com/hassanalbadran/caredesk/issues)

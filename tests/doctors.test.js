@@ -26,6 +26,16 @@ test('doctor CRUD through the catalog; soft delete keeps history', () => {
   assert.throws(() => svc.addDoctorAppt({ doctorId: doc, patientName: 'x' }, A), /doctor not found/);
 });
 
+test('call-centre source is explicit and call-centre appointments sort ahead of clinic-origin entries', () => {
+  const T = Date.UTC(2026,11,9,8,0); const db = new DB(':memory:'); const svc = new Service(db, { now: () => T }); const actor = { id: svc.saveSecretary({ name: 'Admin', role: 'admin' }), name: 'Admin' };
+  const doc = svc.saveCatalog({ kind: 'doctor', item: { name: 'Doctor' } }, actor); const date = '2026-12-09';
+  const local = svc.addDoctorAppt({ doctorId: doc, patientName: 'Local slot', date, source: 'clinic' }, actor);
+  const cc = svc.addDoctorAppt({ doctorId: doc, patientName: 'Call centre slot', date, source: 'callcenter' }, actor);
+  const rows = db.all("SELECT patient_name,seq,source,priority_seq FROM doctor_appointments WHERE doctor_id=? AND date=? ORDER BY CASE source WHEN 'callcenter' THEN 0 ELSE 1 END,COALESCE(priority_seq,seq),created_at,id", doc, date);
+  assert.deepStrictEqual(rows.map((x) => x.patient_name), ['Call centre slot', 'Local slot']);
+  assert.strictEqual(rows.find((x) => x.source === 'callcenter').priority_seq, cc.seq);
+  assert.ok(local.seq > 0);
+});
 test('queue numbering starts after the blank slots and is per doctor per day', () => {
   const { svc, A, doc } = setup(); const doc2 = svc.saveCatalog({ kind: 'doctor', item: { name: 'د. ثانٍ' } }, A);
   assert.strictEqual(svc.addDoctorAppt({ doctorId: doc, patientName: 'a', date: '2026-11-28' }, A).seq, 4);   // default 3 blank

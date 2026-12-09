@@ -4,11 +4,11 @@ const { h, t, ic, $ } = CD;
 CD.addDict({
   'nav.today': 'اليوم', 'nav.patients': 'المرضى', 'nav.calendar': 'الرئيسية', 'nav.tools': 'الأدوات', 'nav.alerts': 'التنبيهات', 'nav.settings': 'الإعدادات',
   welcomeUser: 'أهلاً {name}', logout: 'تسجيل الخروج', daysLeft: 'متبقٍ {n} يوم', lifetime: 'شكراً لك — ترخيص مدى الحياة', trial: 'تجربة مجانية', trialLeft: 'تجربة: متبقٍ {n} يوم', expSoon: 'ينتهي اشتراكك قريباً ({n} يوم) — جدّد لتجنب التوقف.', update: 'تحديث متوفر', noUpdate: 'أنت على أحدث إصدار', checkUpdate: 'التحقق من التحديثات', confirmEmailHint: 'بريدك غير مؤكَّد — أكّده لحماية حسابك.', scanNone: 'لم يُعثر على مريض بهذا الباركود',
-  minimize: 'تصغير', maximize: 'تكبير', closeApp: 'إغلاق'
+  minimize: 'تصغير', maximize: 'تكبير', closeApp: 'إغلاق', syncBusy: 'جارٍ المزامنة…', syncDone: 'متزامن', syncOffline: 'المزامنة متوقفة مؤقتاً'
 }, {
   'nav.today': 'Today', 'nav.patients': 'Patients', 'nav.calendar': 'Home', 'nav.tools': 'Tools', 'nav.alerts': 'Alerts', 'nav.settings': 'Settings',
   welcomeUser: 'Welcome {name}', logout: 'Sign out', daysLeft: '{n} days left', lifetime: 'Thank you — lifetime licence', trial: 'Free trial', trialLeft: 'Trial: {n} days left', expSoon: 'Your subscription ends soon ({n} days) — renew to avoid interruption.', update: 'Update available', noUpdate: 'You are up to date', checkUpdate: 'Check for updates', confirmEmailHint: 'Your email is not confirmed — confirm it to secure your account.', scanNone: 'No patient found for this barcode',
-  minimize: 'Minimize', maximize: 'Maximize', closeApp: 'Close'
+  minimize: 'Minimize', maximize: 'Maximize', closeApp: 'Close', syncBusy: 'Syncing…', syncDone: 'Up to date', syncOffline: 'Sync paused offline'
 });
 CD.views = {}; CD.perms = []; CD.route = { name: 'today', arg: null };
 const NAV = [['calendar', 'today', 'view_calendar'], ['today', 'calendar', 'view_today'], ['doctors', 'steth', 'view_today'], ['staff', 'check', 'view_calendar'], ['patients', 'users', 'view_today'], ['history', 'refresh', 'view_audit'], ['tools', 'tools', 'use_tools'], ['settings', 'settings', null]];
@@ -17,7 +17,7 @@ const clinicName = () => (CD.S.clinic && CD.S.clinic.name) || '';
 CD.layout = () => {
   const app = $('#app'); app.classList.remove('locked');
   app.replaceChildren(
-    h('.title', h('b', 'CareDesk'), h('span.dim#ttl-clinic', clinicName() ? '· ' + clinicName() : ''), h('.sp'), h('.meta#ttl-meta'),
+    h('.title', h('b', 'CareDesk'), h('span.dim#ttl-clinic', clinicName() ? '· ' + clinicName() : ''), h('span.sync-state#sync-state', { role: 'status', 'aria-live': 'polite', hidden: true }), h('.sp'), h('.meta#ttl-meta'),
       CD.bell(), h('button.wb#upd', { 'data-tip': t('checkUpdate'), onclick: () => CD.checkUpdate(), html: ic('refresh', 's') }),
       h('button.wb', { 'data-tip': t('minimize'), onclick: () => CD.sys('win', { op: 'min' }), html: ic('minus', 's') }),
       h('button.wb', { 'data-tip': t('maximize'), onclick: () => CD.sys('win', { op: 'max' }), html: ic('max', 's') }),
@@ -70,6 +70,7 @@ CD.boot = async () => {
 CD.onScan = async (code) => { if (!CD.user) return; const p = await CD.call('barcodeLookup', { code }); if (p) CD.openProfile && CD.openProfile(p.id); else CD.toast(t('scanNone'), 'bad'); };
 window.addEventListener('DOMContentLoaded', () => {
   CD.applyLook = CD.applyLook || (() => {}); CD.setLang('ar'); CD.applyCursor(true);
+  window.cd.on('sync:state', (s) => { const el = $('#sync-state'); if (!el) return; el.hidden = false; el.classList.toggle('busy', s.state === 'syncing'); el.classList.toggle('offline', s.state === 'offline'); el.textContent = s.state === 'syncing' ? t('syncBusy') : s.state === 'offline' ? t('syncOffline') : t('syncDone'); });
   window.cd.on('call:incoming', (r) => { if (CD.incomingCall) CD.incomingCall(r); });
   window.cd.on('cfg:applied', () => { CD.toast('تم تحديث إعدادات المركز من جهاز آخر'); CD.refresh(); });
   window.cd.on('dq:changed', (e) => { if (e && e.kind === 'add') CD.toast(t('dq.api', { name: e.name, by: e.by || '' })); if (CD.route.name === 'doctors') CD.refresh(); });
