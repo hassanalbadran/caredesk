@@ -1,3 +1,8 @@
+## v1.2.6
+- مزامنة كاملة بين حاسبات المركز (كل الجداول بما فيها السكرتارية والإعدادات): معرّفات بنطاق لكل جهاز، الأحدث يفوز، الحذف يبقى، انضمام آمن مع نسخة احتياطية. `src/core/repl.js` + `hub/src/repl.js` + بطاقة «مزامنة كل الحاسبات» في الإعدادات. انظر docs/REPLICATION-ar.md.
+- الهَب: إصلاح رفض حجوزات الكول سنتر (المصدر من المفتاح لا من الجسم؛ CALLCENTER_IDS اختياري)، الحجز المباشر عند اتصال الحاسبة، طابور 300 / 7 أيام، إعادة محاولة محدودة، حصر صلاحيات مفتاح الكول سنتر، ضغط سجل المزامنة.
+- Store.gs: إزالة فهرس Script Properties (يتجاوز الحد ويُفقد حجوزات).
+
 # CareDesk — progress (v1.0.0) — resume from here
 Stack: Electron 45.3.4 (Node 24, built-in `node:sqlite`) · vanilla JS renderer (classic scripts, one IIFE per file, shared `CD` namespace) · Google Apps Script dashboard (RSA-signed licences).
 Sandbox has no npm network: Electron can't run here. Logic: `npm test` (31 green). UI: `npm run test:ui` (headless Chrome + real Service over a bridge, tests/ui/harness.js) — 0 JS errors.

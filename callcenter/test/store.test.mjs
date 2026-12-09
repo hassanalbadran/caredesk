@@ -66,6 +66,7 @@ test('booking store index upserts without duplicate rows and marks delivered que
   await storeCall({ op: 'put', center: 'babil', rows: [initial] }); assert.strictEqual(book.getSheetByName('CC_Bookings').rows.length, before);
   const marked = await storeCall({ op: 'markDelivered', center: 'babil', ids: ['cc-one'] }); assert.strictEqual(marked.marked, 1);
   const listed = await storeCall({ op: 'get', center: 'babil', from: '2026-12-01', to: '2026-12-31' }); assert.ok(!listed.rows.some((x) => x.id === 'cc-one'));
+  book.getSheetByName('CC_Bookings').rows.splice(1); // leave the shared fake sheet clean for the next tests (header only)
 });
 
 test('live polls are mirrored to the sheet; unchanged polls do not write again', async () => {

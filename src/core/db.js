@@ -125,6 +125,7 @@ class DB {
   all(sql, ...p) { return this.h.prepare(sql).all(...p); }
   get(sql, ...p) { return this.h.prepare(sql).get(...p); }
   run(sql, ...p) {
+    if (this.rewrite) sql = this.rewrite(sql); // core/repl.js: every new row gets an id from this PC's own range
     const result = this.h.prepare(sql).run(...p);
     if (this.onSyncQueued && /^(\s*)(INSERT\s+(?:OR\s+\w+\s+)?INTO|UPDATE|DELETE\s+FROM)\s+["'`]?\s*(patients|bookings)\b/i.test(sql) && !this.syncApplying && !this.getSetting('sync.suppress', false)) { try { this.onSyncQueued(); } catch { /* sync wakeups must not break local writes */ } }
     return result;

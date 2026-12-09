@@ -2,35 +2,33 @@
 // Wire protocol (JSON text frames):
 //   desktop -> hub : {t:'hello',name,version} | {t:'hb'} | {t:'res',id,status,json} | {t:'event',name,data,push?}
 //   hub -> desktop : {t:'req',id,method,path,body} (== the local HTTP API)  | {t:'cmd',id,cmd,args}
-export const LIVE_MS = 120000, CALL_MS = 12000, QUEUE_MAX = 50, QUEUE_TTL = 24 * 3600000, EV_MAX = 100;
-export const QUEUE_HEADROOM_MIN = 20;
-export const SYNC_BATCH_MAX = 200, SYNC_BODY_MAX = 800000, SYNC_ENTITY_MAX = 200000;
-const SYNC_ENTITIES = new Set(['patients', 'bookings', 'doctor_appointments']);
-const SYNC_OPS = new Set(['upsert', 'delete']);
-const SYNC_LOG_PREFIX = 'syncChange:';
-const syncLogKey = (cursor) => SYNC_LOG_PREFIX + String(cursor).padStart(16, '0');
+import { ReplCore } from './repl.js';
+export const LIVE_MS = 120000, CALL_MS = 12000, QUEUE_MAX = 300, QUEUE_TTL = 7 * 24 * 3600000, EV_MAX = 100, MAX_TRIES = 8, QUEUE_HEADROOM_MIN = 100; // a call-centre runs 24/7: bookings wait up to a week (closed days) for the clinic PC
+const SYNC_BATCH_MAX = 200, SYNC_BODY_MAX = 800000, SYNC_ENTITY_MAX = 200000, SYNC_LOG = 'syncChange:', SYNC_ENTITIES = new Set(['patients', 'bookings', 'doctor_appointments']), SYNC_OPS = new Set(['upsert', 'delete']);
+const syncLogKey = (cursor) => SYNC_LOG + String(cursor).padStart(16, '0');
+const stable = (v) => (v && typeof v === 'object' ? (Array.isArray(v) ? '[' + v.map(stable).join(',') + ']' : '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}') : JSON.stringify(v));
+const DAY = /^\d{4}-\d{2}-\d{2}$/, CID = /^[\w-]{6,40}$/;
 const QUEUABLE = /^POST api\/appointments$/;
-const STATUS_PATH = /^GET api\/(?:appointments|doctors)$/;
 
 export class RoomCore {
-  // sockets(): [{ws, info}] · touch(ws, patch) · storage: {get,put} · push(evt) · now()
-  constructor({ sockets, touch, storage, push = async () => {}, scheduleFlush = () => {}, callCenterIds = [], now = Date.now }) { Object.assign(this, { sockets, touch, storage, push, scheduleFlush, now }); this.callCenterIds = new Set(callCenterIds); this.pending = new Map(); this.seq = 0; this.chain = Promise.resolve(); }
+  // sockets(): [{ws, info}] · touch(ws, patch) · storage: {get,put,delete,list} · push(evt) · now() · callCenterIds: optional allow-list of call-centre labels
+  constructor({ sockets, touch, storage, push = async () => {}, scheduleFlush = null, callCenterIds = [], now = Date.now }) { Object.assign(this, { sockets, touch, storage, push, scheduleFlush, now }); this.callCenterIds = new Set(callCenterIds); this.pending = new Map(); this.seq = 0; this.chain = Promise.resolve();
+    this.repl = new ReplCore({ storage, mutex: (f) => this.mutex(f), touch: (ws, p) => this.touch(ws, p), send: (ws, o) => { try { ws.send(JSON.stringify(o)); } catch { /* closing */ } }, others: (ws) => this.sockets().filter((s) => s.ws !== ws && s.info.rep).map((s) => s.ws) }); }
   mutex(fn) { const r = this.chain.then(fn, fn); this.chain = r.catch(() => {}); return r; } // storage read-modify-write must not interleave
   live() { return this.sockets().filter((s) => this.now() - (s.info.lastSeen || 0) < LIVE_MS).sort((a, b) => (b.info.connectedAt || 0) - (a.info.connectedAt || 0)); }
   async status() { return this.queueSnapshot(); }
-  async queueSnapshot() { const q = ((await this.storage.get('q')) || []).filter((x) => this.now() - x.at < QUEUE_TTL); const live = this.live(); return { online: live.length > 0, queued: q.length, queueLimit: QUEUE_MAX, lastOnline: (await this.storage.get('last')) || null, devices: this.sockets().map((s) => ({ name: s.info.name || '', version: s.info.version || '', connectedAt: s.info.connectedAt || 0, lastSeen: s.info.lastSeen || 0, live: this.now() - (s.info.lastSeen || 0) < LIVE_MS })), canAcceptCallCenter: q.length < QUEUE_MAX, reason: live.length ? 'clinic-online' : 'clinic-offline' }; }
-
-  _validSyncChange(change) {
-    if (!change || typeof change !== 'object' || Array.isArray(change)) return 'change must be an object';
-    if (!SYNC_ENTITIES.has(change.entity)) return 'unsupported entity';
-    if (typeof change.id !== 'string' && !(Number.isSafeInteger(change.id) && change.id > 0)) return 'id must be a positive integer or non-empty string';
-    if (typeof change.id === 'string' && (!change.id.trim() || change.id.length > 160)) return 'invalid id';
-    if (!SYNC_OPS.has(change.op)) return 'unsupported operation';
-    if (!Number.isSafeInteger(change.updatedAt) || change.updatedAt < 0) return 'updatedAt must be a non-negative integer timestamp';
-    if (change.op === 'upsert' && (!change.data || typeof change.data !== 'object' || Array.isArray(change.data))) return 'upsert requires object data';
-    if (change.op === 'delete' && change.data !== undefined && change.data !== null) return 'delete must not include data';
-    if (change.data && JSON.stringify(change.data).length > SYNC_ENTITY_MAX) return 'entity payload too large';
-    return null;
+  async queueSnapshot() {
+    const q = (await this.storage.get('q')) || []; const live = this.live();
+    return { online: live.length > 0, queued: q.length, queueLimit: QUEUE_MAX, canAcceptCallCenter: q.length < QUEUE_MAX, reason: live.length ? 'clinic-online' : 'clinic-offline', lastOnline: (await this.storage.get('last')) || null,
+      devices: this.sockets().map((s) => ({ name: s.info.name || '', version: s.info.version || '', connectedAt: s.info.connectedAt || 0, lastSeen: s.info.lastSeen || 0, live: this.now() - (s.info.lastSeen || 0) < LIVE_MS })) };
+  }
+  // ---- change log used by the Android app / PC sync (patients, bookings, doctor_appointments): the hub keeps the NEWEST version of every row and a cursor ----
+  _validSyncChange(c) {
+    if (!c || typeof c !== 'object' || Array.isArray(c)) return 'change must be an object'; if (!SYNC_ENTITIES.has(c.entity)) return 'unsupported entity';
+    if (typeof c.id !== 'string' && !(Number.isSafeInteger(c.id) && c.id > 0)) return 'id must be a positive integer or non-empty string'; if (typeof c.id === 'string' && (!c.id.trim() || c.id.length > 160)) return 'invalid id';
+    if (!SYNC_OPS.has(c.op)) return 'unsupported operation'; if (!Number.isSafeInteger(c.updatedAt) || c.updatedAt < 0) return 'updatedAt must be a non-negative integer timestamp';
+    if (c.op === 'upsert' && (!c.data || typeof c.data !== 'object' || Array.isArray(c.data))) return 'upsert requires object data'; if (c.op === 'delete' && c.data != null) return 'delete must not include data';
+    if (c.data && JSON.stringify(c.data).length > SYNC_ENTITY_MAX) return 'entity payload too large'; return null;
   }
   async syncPost(batch) {
     if (!batch || typeof batch !== 'object' || Array.isArray(batch) || !Array.isArray(batch.changes)) return { status: 400, body: { ok: false, error: 'changes must be an array' } };
@@ -38,27 +36,24 @@ export class RoomCore {
     if (JSON.stringify(batch).length > SYNC_BODY_MAX) return { status: 413, body: { ok: false, error: 'sync batch too large' } };
     for (let i = 0; i < batch.changes.length; i++) { const err = this._validSyncChange(batch.changes[i]); if (err) return { status: 400, body: { ok: false, error: err, index: i } }; }
     return { status: 200, body: await this.mutex(async () => {
-      let cursor = Number((await this.storage.get('syncCursor')) || 0); const applied = [];
-      for (const incoming of batch.changes) {
-        const key = `${incoming.entity}:${String(incoming.id)}`; const current = await this.storage.get('syncRow:' + key);
-        if (current && (current.updatedAt > incoming.updatedAt || (current.updatedAt === incoming.updatedAt && JSON.stringify(current.change) >= JSON.stringify(incoming)))) continue;
-        const change = { entity: incoming.entity, id: incoming.id, op: incoming.op, updatedAt: incoming.updatedAt, ...(incoming.op === 'upsert' ? { data: incoming.data } : {}) };
-        cursor++;
-        const row = { cursor, change };
-        await this.storage.put('syncRow:' + key, { updatedAt: incoming.updatedAt, change });
-        await this.storage.put(syncLogKey(cursor), row); applied.push(change);
+      let cursor = Number((await this.storage.get('syncCursor')) || 0); let applied = 0;
+      for (const inc of batch.changes) {
+        const key = 'syncRow:' + inc.entity + ':' + String(inc.id), cur = await this.storage.get(key);
+        if (cur && (cur.updatedAt > inc.updatedAt || (cur.updatedAt === inc.updatedAt && stable(cur.change) >= stable({ entity: inc.entity, id: inc.id, op: inc.op, updatedAt: inc.updatedAt, ...(inc.op === 'upsert' ? { data: inc.data } : {}) })))) continue;
+        const change = { entity: inc.entity, id: inc.id, op: inc.op, updatedAt: inc.updatedAt, ...(inc.op === 'upsert' ? { data: inc.data } : {}) }; cursor++;
+        if (cur && cur.cursor) await this.storage.delete(syncLogKey(cur.cursor)); // only the newest version of a row is kept, so the log never grows past the number of rows
+        await this.storage.put(key, { updatedAt: inc.updatedAt, change, cursor }); await this.storage.put(syncLogKey(cursor), { cursor, change }); applied++;
       }
       await this.storage.put('syncCursor', cursor);
-      if (applied.length) for (const s of this.sockets()) { try { s.ws.send(JSON.stringify({ t: 'sync:available', cursor })); } catch { /* socket closing */ } }
-      return { accepted: batch.changes.length, applied: applied.length, cursor };
+      if (applied) for (const s of this.sockets()) { try { s.ws.send(JSON.stringify({ t: 'sync:available', cursor })); } catch { /* closing */ } }
+      return { accepted: batch.changes.length, applied, cursor };
     }) };
   }
   async syncGet(since = 0, limit = 200) {
-    const cursor = Number((await this.storage.get('syncCursor')) || 0);
-    const rows = since < cursor ? await this.storage.list({ prefix: SYNC_LOG_PREFIX, start: syncLogKey(since + 1), limit }) : new Map();
+    const cursor = Number((await this.storage.get('syncCursor')) || 0); const rows = since < cursor ? await this.storage.list({ prefix: SYNC_LOG, start: syncLogKey(since + 1), limit }) : new Map();
     const changes = [...rows.values()].filter((x) => x.cursor > since && x.cursor <= cursor).sort((a, b) => a.cursor - b.cursor).slice(0, limit);
-    const nextCursor = changes.length ? changes[changes.length - 1].cursor : Math.min(since, cursor);
-    return { changes: changes.map((x) => ({ ...x.change, cursor: x.cursor })), cursor: nextCursor, latestCursor: cursor, hasMore: nextCursor < cursor };
+    const next = changes.length ? changes[changes.length - 1].cursor : cursor; // nothing left after `since` (older versions were compacted away): jump to the head instead of looping
+    return { changes: changes.map((x) => ({ ...x.change, cursor: x.cursor })), cursor: next, latestCursor: cursor, hasMore: next < cursor };
   }
 
   roundTrip(frame, timeout = CALL_MS) {
@@ -79,48 +74,51 @@ export class RoomCore {
     return this.roundTrip({ t: 'req', method: 'POST', path: 'api/plane/webhook', body: b });
   }
   async doctors() { return (await this.storage.get('doctors')) || null; }
-  async _queueCallCenter(method, path, body) {
-    if (!String(body.patientName || body.name || '').trim() || !/^\d{4}-\d{2}-\d{2}$/.test(String(body.date || ''))) return { status: 400, json: { ok: false, error: 'patientName and date (YYYY-MM-DD) are required' } };
-    const callCenterId = String(body.callCenterId || '');
-    const authorizedSource = body.source === 'callcenter' && /^[a-z0-9_-]{2,40}$/.test(callCenterId) && this.callCenterIds.has(callCenterId);
-    if (!authorizedSource) return { status: 403, json: { ok: false, error: 'call-centre source is not authorized' } };
-    const result = await this.mutex(async () => {
-      const q = ((await this.storage.get('q')) || []).filter((x) => this.now() - x.at < QUEUE_TTL);
-      const cid = /^[\\w-]{6,40}$/.test(String(body.clientId || '')) ? String(body.clientId) : null;
-      if (cid && q.some((x) => x.qid === cid)) return { result: { status: 202, json: { ok: true, queued: true, duplicate: true, data: { id: null, seq: null, missing: [] }, queuedCount: q.length, queueLimit: QUEUE_MAX } }, flush: false };
-      if (q.length >= QUEUE_MAX) return { result: { status: 429, json: { ok: false, error: 'queue full', code: 'QUEUE_FULL', queued: q.length, limit: QUEUE_MAX } }, flush: false };
-      const qid = cid || 'q' + this.now().toString(36) + (++this.seq);
-      q.push({ qid, at: this.now(), method, path, body: { ...body, source: 'callcenter', callCenterId } }); await this.storage.put('q', q);
-      return { result: { status: 202, json: { ok: true, queued: true, data: { id: null, seq: null, missing: [] }, queuedCount: q.length, queueLimit: QUEUE_MAX } }, flush: this.live().length > 0 };
+  // ---- bookings (the only write the call-centre may make) ----
+  // Clinic PC on  -> delivered at once (the caller gets the real queue number). Clinic PC off -> stored here and delivered, in order, when it connects.
+  // Who is a call-centre is decided by the key the request came with (role 'cc', set by index.js) — never by a field in the body.
+  async _book(method, path, b, role) {
+    const cc = role === 'cc' || (role == null && b.source === 'callcenter'); let body = b; // role is always set by index.js; the body fallback only serves direct calls (tests, tools)
+    if (cc) {
+      const id = String(b.callCenterId || 'callcenter'); if (!/^[a-z0-9_-]{2,40}$/.test(id) || (this.callCenterIds.size && !this.callCenterIds.has(id))) return { status: 403, json: { ok: false, error: `call-centre id "${id.slice(0, 40)}" is not registered`, code: 'CC_ID' } };
+      body = { ...b, source: 'callcenter', callCenterId: id };
+    }
+    if (this.live().length) {
+      if (((await this.storage.get('q')) || []).length) await this.flush(); // earlier bookings first, so queue numbers follow the order people pressed "save"
+      if (this.live().length) { const r = await this.roundTrip({ t: 'req', method, path, body }); if (!(r.status === 503 && r.json && r.json.error === 'offline')) return r; } // 504 is NOT retried here: the clinic may have saved it; the caller retries with the same clientId and the PC de-duplicates
+    }
+    if (!String(body.patientName || body.name || '').trim() || !DAY.test(String(body.date || ''))) return { status: 400, json: { ok: false, error: 'patientName and date (YYYY-MM-DD) are required' } };
+    let expired = 0;
+    const res = await this.mutex(async () => {
+      const all = (await this.storage.get('q')) || [], q = all.filter((x) => this.now() - x.at < QUEUE_TTL); expired = all.length - q.length; const cid = CID.test(String(body.clientId || '')) ? String(body.clientId) : null;
+      if (cid && q.some((x) => x.qid === cid)) return { status: 202, json: { ok: true, queued: true, duplicate: true, data: { id: null, seq: null, missing: [] }, queuedCount: q.length, queueLimit: QUEUE_MAX } }; // double tap / retry
+      const limit = cc ? QUEUE_MAX : QUEUE_MAX - QUEUE_HEADROOM_MIN; // ordinary traffic can never use the last places: they are reserved for the call-centre
+      if (q.length >= limit) return { status: 429, json: { ok: false, error: 'queue full', code: 'QUEUE_FULL', queued: q.length, limit } };
+      q.push({ qid: cid || 'q' + this.now().toString(36) + (++this.seq), at: this.now(), method, path, body, tries: 0 }); await this.storage.put('q', q);
+      return { status: 202, json: { ok: true, queued: true, data: { id: null, seq: null, missing: [] }, queuedCount: q.length, queueLimit: QUEUE_MAX } };
     });
-    if (result.flush) { try { const flushing = this.scheduleFlush ? this.scheduleFlush() : this.flush(); Promise.resolve(flushing).catch(() => {}); } catch { /* durable queue remains; reconnect hello retries */ } }
-    return result.result;
+    if (expired) await this.addEvent({ name: 'queued.expired', data: { count: expired } });
+    if (this.live().length) { try { Promise.resolve(this.scheduleFlush ? this.scheduleFlush() : this.flush()).catch(() => {}); } catch { /* next hello flushes */ } } // the PC came back while we were storing
+    return res;
   }
-  async call(method, path, body) {
+  _pendingRow(x) { const b = x.body || {}; return { id: x.qid, clientId: x.qid, doctor_id: Number(b.doctorId) || 0, patient_name: b.patientName || b.name || '', phone: b.phone || '', age: b.age == null ? null : b.age, address: b.address || '', date: b.date, seq: null, status: 'pending', wait_seconds: 0, added_by: b.agent || '', missing: [], kind: b.type === 'therapy' ? 'therapy' : 'doctor', time: b.time || '', pending: true }; }
+  async call(method, path, body, role) {
     const key = method + ' ' + path.split('?')[0];
-    const incoming = body || {};
-    if (QUEUABLE.test(key) && incoming.source === 'callcenter') return this._queueCallCenter(method, path, incoming);
+    if (QUEUABLE.test(key)) return this._book(method, path, body || {}, role);
     if (!this.live().length) {
       if (key === 'GET api/doctors') { const d = await this.doctors(); return d ? { status: 200, json: { ok: true, data: d.list, cached: true, cachedAt: d.at } } : { status: 503, json: { ok: false, error: 'offline', needsFirstConnect: true } }; }
       if (key === 'GET api/appointments') { // only what this call-centre has submitted and the clinic has not received yet
-        const u = new URLSearchParams(path.split('?')[1] || ''); const date = u.get('date'), from = u.get('from'), to = u.get('to'); const q = (await this.storage.get('q')) || [];
-        const data = q.filter((x) => { const d = (x.body || {}).date; return date ? d === date : (!from || d >= from) && (!to || d <= to); }).map((x) => ({ id: x.qid, doctor_id: Number(x.body.doctorId) || 0, patient_name: x.body.patientName || x.body.name || '', phone: x.body.phone || '', age: x.body.age == null ? null : x.body.age, address: x.body.address || '', date: x.body.date, seq: null, status: 'pending', wait_seconds: 0, added_by: x.body.agent || '', missing: [], kind: x.body.type === 'therapy' ? 'therapy' : 'doctor', time: x.body.time || '', pending: true }));
+        const u = new URLSearchParams(path.split('?')[1] || ''); const date = u.get('date'), from = u.get('from'), to = u.get('to');
+        const data = ((await this.storage.get('q')) || []).filter((x) => { const d = (x.body || {}).date; return date ? d === date : (!from || d >= from) && (!to || d <= to); }).map((x) => this._pendingRow(x));
         return { status: 200, json: { ok: true, data, offline: true } };
-      }
-      if (QUEUABLE.test(key)) { // store-and-forward: preserve call-centre first-come numbering
-        const b = body || {}; if (!String(b.patientName || b.name || '').trim() || !/^\d{4}-\d{2}-\d{2}$/.test(String(b.date || ''))) return { status: 400, json: { ok: false, error: 'patientName and date (YYYY-MM-DD) are required' } };
-        return this.mutex(async () => { const q = ((await this.storage.get('q')) || []).filter((x) => this.now() - x.at < QUEUE_TTL); if (q.length >= QUEUE_MAX - QUEUE_HEADROOM_MIN) return { status: 429, json: { ok: false, error: 'queue full', code: 'QUEUE_FULL', queued: q.length, limit: QUEUE_MAX - QUEUE_HEADROOM_MIN } };
-          const cid = /^[\w-]{6,40}$/.test(String(b.clientId || '')) ? String(b.clientId) : null; if (cid && q.some((x) => x.qid === cid)) return { status: 202, json: { ok: true, queued: true, duplicate: true, data: { id: null, seq: null, missing: [] } } }; // double tap / retry
-          q.push({ qid: cid || 'q' + this.now().toString(36) + (++this.seq), at: this.now(), method, path, body: b }); await this.storage.put('q', q); return { status: 202, json: { ok: true, queued: true, data: { id: null, seq: null, missing: [] } } }; });
       }
       return { status: 503, json: { ok: false, error: 'offline' } };
     }
     const response = await this.roundTrip({ t: 'req', method, path, body });
-    if (key === 'GET api/appointments' && response.status >= 200 && response.status < 300 && response.json && response.json.ok && Array.isArray(response.json.data)) {
+    if (key === 'GET api/appointments' && response.status >= 200 && response.status < 300 && response.json && response.json.ok && Array.isArray(response.json.data)) { // add what is still waiting here
       const u = new URLSearchParams(path.split('?')[1] || ''); const date = u.get('date'), from = date || u.get('from'), to = date || u.get('to');
       const q = ((await this.storage.get('q')) || []).filter((x) => this.now() - x.at < QUEUE_TTL && (!from || (x.body || {}).date >= from) && (!to || (x.body || {}).date <= to));
-      const existing = new Set(response.json.data.flatMap((x) => [String(x.clientId || ''), String(x.id)]));
-      const pending = q.filter((x) => x.method === 'POST' && x.path === 'api/appointments').map((x) => ({ id: x.qid, clientId: x.qid, doctor_id: Number(x.body.doctorId) || 0, patient_name: x.body.patientName || x.body.name || '', phone: x.body.phone || '', age: x.body.age == null ? null : x.body.age, address: x.body.address || '', date: x.body.date, seq: null, status: 'pending', wait_seconds: 0, added_by: x.body.agent || '', missing: [], kind: x.body.type === 'therapy' ? 'therapy' : 'doctor', time: x.body.time || '', pending: true })).filter((x) => !existing.has(String(x.id)));
+      const existing = new Set(response.json.data.flatMap((x) => [String(x.clientId || ''), String(x.id)])); const pending = q.map((x) => this._pendingRow(x)).filter((x) => !existing.has(String(x.id)));
       if (pending.length) response.json.data = [...pending, ...response.json.data];
     }
     return response;
@@ -137,6 +135,7 @@ export class RoomCore {
     else if (m.t === 'cfgput') { const b = m.bundle; if (b && typeof b === 'object' && b.data && JSON.stringify(b).length < 900000) { const cur = await this.storage.get('cfg'); if (!cur || Number(b.v) > Number(cur.v)) { const nb = { v: Number(b.v) || 1, ts: now, by: String(m.name || '').slice(0, 60), data: b.data }; await this.storage.put('cfg', nb); for (const s of this.sockets()) if (s.ws !== ws) { try { s.ws.send(JSON.stringify({ t: 'cfg', bundle: nb })); } catch { /* closing */ } } } else { try { ws.send(JSON.stringify({ t: 'cfg', bundle: cur })); } catch { /* closing */ } } } }
     else if (m.t === 'cfgpull') { const cur = (await this.storage.get('cfg')) || null; try { ws.send(JSON.stringify({ t: 'cfg', bundle: cur })); } catch { /* closing */ } }
     else if (m.t === 'res') { const f = this.pending.get(m.id); if (f) { this.pending.delete(m.id); f({ status: Number(m.status) || 200, json: m.json }); } }
+    else if (typeof m.t === 'string' && m.t.startsWith('rep.')) await this.repl.onMessage(ws, m);
     else if (m.t === 'event') await this.addEvent({ name: String(m.name || '').slice(0, 40), data: m.data || {}, push: !!m.push });
   }
   addEvent(e) { return this.mutex(() => this.addEvent_(e)); }
@@ -154,9 +153,13 @@ export class RoomCore {
       for (const it of q) {
         if (!this.live().length) break;
         const r = await this.roundTrip({ t: 'req', method: it.method, path: it.path, body: { ...it.body, clientId: it.qid, queuedAt: it.at } });
-        if (!(r.status < 300 || (r.status >= 400 && r.status < 500 && r.status !== 429))) break; n++;
-        await this.mutex(async () => { await this.storage.put('q', ((await this.storage.get('q')) || []).filter((x) => x.qid !== it.qid)); });
-        await this.addEvent({ name: r.status < 300 ? 'queued.delivered' : 'queued.rejected', data: { path: it.path, status: r.status } });
+        const ok = r.status < 300, rejected = r.status >= 400 && r.status < 500 && r.status !== 429;
+        if (!ok && !rejected) { // the clinic could not take it right now
+          if (r.status === 503) break; // PC vanished: not this booking's fault
+          const tries = (it.tries || 0) + 1; if (tries < MAX_TRIES) { await this.mutex(async () => { await this.storage.put('q', ((await this.storage.get('q')) || []).map((x) => (x.qid === it.qid ? { ...x, tries } : x))); }); break; } // give up after MAX_TRIES so one bad row cannot block the rest forever
+        }
+        n++; await this.mutex(async () => { await this.storage.put('q', ((await this.storage.get('q')) || []).filter((x) => x.qid !== it.qid)); });
+        await this.addEvent({ name: ok ? 'queued.delivered' : 'queued.rejected', data: { path: it.path, status: r.status, ...(ok ? {} : { error: String((r.json && r.json.error) || '').slice(0, 80), patient: String((it.body || {}).patientName || '').slice(0, 60) }) } });
       }
     } finally { this.flushing = false; }
     return n;

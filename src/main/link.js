@@ -2,7 +2,7 @@
 // CareDesk Link client: ONE outbound WebSocket from this PC to the hub (no open ports, no tunnel, works behind any router/NAT).
 // The hub forwards call-centre bookings and phone commands here; requests are answered by the same code as the local HTTP API.
 const SLOW = [1000, 2000, 5000, 10000, 30000, 60000];
-function create({ getToken, hubUrl, handle, command, name, version, snapshot = () => null, planeSecret = () => '', onCfg = () => {}, syncEngine = null, syncCenter = () => '', fetchFn = globalThis.fetch, WS = globalThis.WebSocket, setTimeoutFn = setTimeout, clearTimeoutFn = clearTimeout, setIntervalFn = setInterval, clearIntervalFn = clearInterval, onState = () => {} }) {
+function create({ getToken, hubUrl, handle, command, name, version, snapshot = () => null, planeSecret = () => '', onCfg = () => {}, onRep = () => {}, syncEngine = null, syncCenter = () => '', fetchFn = globalThis.fetch, WS = globalThis.WebSocket, setTimeoutFn = setTimeout, clearTimeoutFn = clearTimeout, setIntervalFn = setInterval, clearIntervalFn = clearInterval, onState = () => {} }) {
   let ws = null, tries = 0, timer = null, hb = null, want = false, state = 'off', last = null, sent = '', syncBusy = false;
   const sync = (force) => { try { const d = snapshot(); if (!d) return; const j = JSON.stringify(d); if (force || j !== sent) { sent = j; send({ t: 'sync', doctors: d }); } } catch { /* snapshot is optional */ } }; // doctors + hours: sent on connect and whenever they change
   const plane = () => { try { const x = planeSecret(); const all = (Array.isArray(x) ? x : [x]).filter(Boolean); if (all.length) send({ t: 'plane', secret: all[0], secrets: all }); } catch { /* optional */ } };
@@ -23,6 +23,7 @@ function create({ getToken, hubUrl, handle, command, name, version, snapshot = (
     ws.onmessage = async (ev) => {
       let m; try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : String(ev.data)); } catch { return; }
       if (m.t === 'cfg') { try { onCfg(m.bundle || null); } catch { /* optional */ } return; }
+      if (typeof m.t === 'string' && m.t.startsWith('rep.')) { try { onRep(m); } catch { /* replication must never break the link */ } return; }
       if (m.t === 'sync:available') { if (syncEngine) syncEngine.onReconnect().catch(() => {}); return; }
       if (m.t === 'req') { let r; try { r = await handle(m.method, m.path, m.body); } catch (e) { r = { status: 500, json: { ok: false, error: String((e && e.message) || e) } }; } send({ t: 'res', id: m.id, status: r.status, json: r.json }); }
       else if (m.t === 'cmd') { let r; try { r = { status: 200, json: { ok: true, data: await command(m.cmd, m.args || {}) } }; } catch (e) { r = { status: 400, json: { ok: false, error: String((e && e.message) || e) } }; } send({ t: 'res', id: m.id, status: r.status, json: r.json }); }
@@ -37,6 +38,7 @@ function create({ getToken, hubUrl, handle, command, name, version, snapshot = (
     syncStatus() { return syncEngine ? syncEngine.status() : { state: 'disabled', queued: 0 }; },
     syncRequest,
     stop() { want = false; clearTimeoutFn(timer); clearIntervalFn(hb); try { ws && ws.close(1000); } catch { /* ignore */ } ws = null; if (syncEngine) syncEngine.stop(); set('off'); },
+    send, // raw frame (replication)
     cfgPut(bundle) { send({ t: 'cfgput', bundle }); }, cfgPull() { send({ t: 'cfgpull' }); },
     syncPush() { return syncEngine ? syncEngine.syncNow() : Promise.resolve({ ok: false, code: 'SYNC_DISABLED' }); },
     plane, // re-send the Plane webhook secret (after the automatic setup created a new one)

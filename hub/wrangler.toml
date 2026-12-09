@@ -12,3 +12,5 @@ new_sqlite_classes = ["Room"]
 
 # Secrets (wrangler secret put NAME):  LINK_SECRET (same value as the Apps Script property LINK_SECRET) · HUB_KEY (shared with the call-centre site)
 # Optional: FCM_SA (Firebase service-account JSON, for phone push)  ·  Optional plain var: CENTERS = "babil:مركز بابل,najaf:مركز النجف"
+
+# Optional plain var: CALLCENTER_IDS = "desk-a,desk-b"  -> only these call-centre labels (body.callCenterId) may book. Leave it unset to accept any holder of HUB_KEY.

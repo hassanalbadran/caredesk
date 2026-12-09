@@ -29,11 +29,11 @@ export default {
     const m = p.match(/^\/v1\/c\/([a-z0-9_-]{2,30})\/(status|queue|events|sync|cmd|api\/.+)$/); if (!m) return json({ ok: false, error: 'not found' }, 404);
     const [, center, what] = m; if (!centersOf(env).some((c) => c.id === center)) return json({ ok: false, error: 'unknown center' }, 404);
     let a = await authorize(req, env, center);
-    if (!a && what === 'sync') { const h = req.headers.get('Authorization') || ''; const t = h.startsWith('Bearer ') ? await verify(env.LINK_SECRET, h.slice(7).trim()) : null; if (t && t.k === 'dev' && t.c === center) a = { role: 'dev', center }; }
+    if (!a && what === 'sync') { const h = req.headers.get('Authorization') || ''; const t = h.startsWith('Bearer ') ? await verify(env.LINK_SECRET, h.slice(7).trim()) : null; if (t && t.k === 'dev' && t.c === center) a = { role: 'dev', center }; } // a clinic PC may use the change log of ITS OWN centre
     if (!a) return json({ ok: false, error: 'unauthorized' }, 401);
-    if (a.role === 'cc' && !what.startsWith('api/') && what !== 'queue') return json({ ok: false, error: 'not allowed' }, 403); // call-centre keys may read queue status and use booking API
-    if (what === 'queue' && req.method === 'GET') { if (a.role !== 'cc') return json({ ok: false, error: 'not allowed' }, 403); return room(center).fetch(new Request('https://room/queue', { method: 'GET', headers: { 'X-Role': a.role } })); }
-    if (what === 'sync' && !['own', 'adm', 'dev'].includes(a.role)) return json({ ok: false, error: 'not allowed' }, 403); // sync is private to signed-in clinic devices
+    // the call-centre key can only use the booking API (doctors, appointments) and read the queue state — never the rest of the desktop API, the change log or commands
+    if (a.role === 'cc' && !(what === 'queue' || /^api\/(doctors|appointments(\/\d+)?)$/.test(what))) return json({ ok: false, error: 'not allowed' }, 403);
+    if (what === 'sync' && !['own', 'adm', 'dev'].includes(a.role)) return json({ ok: false, error: 'not allowed' }, 403);
     return room(center).fetch(new Request('https://room/' + what + url.search, { method: req.method, headers: { 'X-Role': a.role }, body: ['GET', 'HEAD'].includes(req.method) ? undefined : await req.text() }));
   },
 };
@@ -47,11 +47,10 @@ export class Room {
       storage: state.storage,
       push: (d) => this.push(d),
       scheduleFlush: () => Promise.resolve().then(() => this.core.flush()),
-      callCenterIds: String(env.CALLCENTER_IDS || '').split(',').map((x) => x.trim()).filter(Boolean),
+      callCenterIds: String(env.CALLCENTER_IDS || '').split(',').map((x) => x.trim()).filter(Boolean), // optional allow-list of call-centre labels; empty = any holder of the call-centre key
     });
   }
   async push(d) { const toks = (await this.state.storage.get('push')) || []; const dead = await sendAll(this.env, toks, d).catch(() => []); if (dead.length) await this.state.storage.put('push', toks.filter((t) => !dead.includes(t))); }
-  queueSnapshot() { return this.core.queueSnapshot(); }
   async fetch(req) {
     const u = new URL(req.url); const w = u.pathname.slice(1);
     if (w === 'ws') { const [c, s] = Object.values(new WebSocketPair()); this.state.acceptWebSocket(s); const now = Date.now(); s.serializeAttachment({ connectedAt: now, lastSeen: now, center: u.searchParams.get('c') }); await this.state.storage.deleteAlarm(); return new Response(null, { status: 101, webSocket: c }); }
@@ -64,19 +63,19 @@ export class Room {
       if (!['own', 'adm', 'dev'].includes(req.headers.get('X-Role'))) return json({ ok: false, error: 'not allowed' }, 403);
       if (req.method === 'GET') {
         const raw = u.searchParams.get('since'); if (raw !== null && (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw)))) return json({ ok: false, error: 'invalid since cursor' }, 400);
-        const limitRaw = u.searchParams.get('limit'); if (limitRaw !== null && (!/^\d+$/.test(limitRaw) || Number(limitRaw) < 1 || Number(limitRaw) > 500)) return json({ ok: false, error: 'invalid limit' }, 400);
-        return json({ ok: true, data: await this.core.syncGet(raw === null ? 0 : Number(raw), limitRaw === null ? 200 : Number(limitRaw)) });
+        const lim = u.searchParams.get('limit'); if (lim !== null && (!/^\d+$/.test(lim) || Number(lim) < 1 || Number(lim) > 500)) return json({ ok: false, error: 'invalid limit' }, 400);
+        return json({ ok: true, data: await this.core.syncGet(raw === null ? 0 : Number(raw), lim === null ? 200 : Number(lim)) });
       }
       if (req.method !== 'POST') return json({ ok: false, error: 'method not allowed' }, 405);
       let batch; try { batch = await req.json(); } catch { return json({ ok: false, error: 'invalid JSON' }, 400); }
-      const result = await this.core.syncPost(batch); return json(result.body, result.status);
+      const r = await this.core.syncPost(batch); return json(r.body, r.status);
     }
     let b; if (req.method !== 'GET') { try { b = JSON.parse(await req.text() || '{}'); } catch { return json({ ok: false, error: 'invalid JSON' }, 400); } }
     if (w === 'cmd') { if (req.headers.get('X-Role') === 'cc') return json({ ok: false, error: 'not allowed' }, 403); const r = await this.core.cmd(String((b || {}).cmd || ''), (b || {}).args); return json(r.json, r.status); }
-    if (w.startsWith('api/')) { const r = await this.core.call(req.method, w + u.search, b); return json(r.json, r.status); }
+    if (w.startsWith('api/')) { const r = await this.core.call(req.method, w + u.search, b, req.headers.get('X-Role')); return json(r.json, r.status); }
     return json({ ok: false, error: 'not found' }, 404);
   }
-  webSocketMessage(ws, msg) { return this.core.onMessage(ws, msg); }
+  async webSocketMessage(ws, msg) { try { await this.core.onMessage(ws, msg); } catch (e) { console.error('ws message', e && e.message); } } // one bad frame must never take the room down
   async webSocketClose(ws) { try { ws.close(); } catch { /* closed */ } await this.core.onClose(); if (!this.core.live().length) await this.state.storage.setAlarm(Date.now() + 3 * 60000); }
   async webSocketError(ws) { return this.webSocketClose(ws); }
   async alarm() { await this.core.checkOffline(); }
