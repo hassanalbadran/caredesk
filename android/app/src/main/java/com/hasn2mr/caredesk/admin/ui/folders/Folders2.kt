@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hasn2mr.caredesk.admin.data.DoctorVisit
@@ -152,7 +153,7 @@ private fun VisitRow(v: DoctorVisit) {
         else -> tr("محجوز", "Booked")
     }
     val color = when (v.status) {
-        "arrived" -> Lavender
+        "arrived" -> Color(0xFFE6E6FA)
         "in_room" -> cs.primary
         "finished" -> cs.onSurfaceVariant
         "away" -> cs.tertiary
