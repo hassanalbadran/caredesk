@@ -1,1 +1,1 @@
-{ "name": "caredesk-link", "private": true, "type": "module", "scripts": { "deploy": "wrangler deploy", "test": "node --test test/hub.test.mjs test/registry.test.mjs" } }
+{ "name": "caredesk-link", "private": true, "type": "module", "scripts": { "deploy": "wrangler deploy", "test": "node --test test/hub.test.mjs test/registry.test.mjs test/hmac.test.mjs" } }

@@ -285,7 +285,6 @@ const SYS = {
   },
   replOff: () => { needAdmin(); repl().turnOff(false); db.setSetting('sync.suppress', false); return SYS.replStatus(); },
   replReset: async () => { needAdmin(); if (!linkInst || link().status().state !== 'online') throw Object.assign(new Error('LINK_OFFLINE'), { code: 'LINK_OFFLINE' }); const ans = await replAsk('reset', () => link().send({ t: 'rep.reset', dev: repl().dev() })); if (ans.t === 'rep.err') throw Object.assign(new Error(ans.error), { code: ans.error }); if (replOn()) repl().turnOff(false); db.setSetting('sync.suppress', false); return SYS.replStatus(); },
-  linkCfgSync: () => { needAdmin(); if (replOn()) return { state: 'replication' }; const c = cfgsync(); c.start(); return c.status(); },
   linkSet: ({ enabled }) => { needAdmin(); db.setSetting('s.link', { enabled: !!enabled }); linkSync(); return SYS.linkStatus(); },
   syncRole: () => db.getSetting('sync.role', 'primary'),
   syncRoleSet: ({ role }) => { needAdmin(); if (!['primary', 'receiver'].includes(role)) throw Object.assign(new Error('BAD_SYNC_ROLE'), { code: 'BAD_SYNC_ROLE' }); db.setSetting('sync.role', role); if (linkInst && cache.account && cache.account.session) link().syncNow().catch(() => {}); return role; },
@@ -302,7 +301,6 @@ const SYS = {
   remoteAssist: () => { needAdmin(); const exe = app.isPackaged ? path.join(path.dirname(app.getPath('exe')), 'Tools', 'HopToDeskPortable.exe') : path.join(__dirname, '../../tools/HopToDeskPortable.exe');
     if (!fs.existsSync(exe)) throw Object.assign(new Error('NO_REMOTE_TOOL'), { code: 'NO_REMOTE_TOOL' });
     return new Promise((res, rej) => { try { const c = require('child_process').spawn(exe, [], { detached: true, stdio: 'ignore', cwd: path.dirname(exe) }); c.once('error', (e) => rej(Object.assign(new Error('LAUNCH_FAILED'), { code: e.code === 'EACCES' || e.code === 'EPERM' ? 'BLOCKED' : 'LAUNCH_FAILED' }))); c.once('spawn', () => { c.unref(); res(true); }); } catch { rej(Object.assign(new Error('LAUNCH_FAILED'), { code: 'LAUNCH_FAILED' })); } }); },
-  msOpen: () => { const exe = msExe(); if (!exe) throw Object.assign(new Error('NO_MICROSIP'), { code: 'NO_MICROSIP' }); require('child_process').spawn(exe, [], { detached: true, stdio: 'ignore' }).unref(); return true; },
   dial: async ({ phone }) => { const c = msCfg(); return require('./microsip').dial({ exe: msExe(), number: phone, prefix: c.prefix }); },
   phoneStatus: () => phone().status(),
   phoneSet: async ({ enabled, port }) => { const pl = phone(); db.setSetting('s.phoneLink', { enabled: !!enabled, port: Number(port) || 8765 }); if (enabled) await pl.start(Number(port) || 8765); else await pl.stop(); return pl.status(); },
@@ -324,7 +322,6 @@ const SYS = {
   checkUpdates: async () => { const r = await queryLatest(); if (r.ok && r.newer && pending && pending.version === r.version) r.ready = true; return r; },
   downloadUpdate: async ({ url }) => { const f = await fetchInstaller(url); return { file: path.basename(f) }; },
   installUpdate: () => applyUpdate(true),
-  updateState: () => ({ pending: pending ? { version: pending.version } : null }),
   notices: async () => { if (!GAS()) return { ok: false, code: 'NO_SERVER' }; return cloud.post(GAS(), { action: 'notices' }, 10000); },
   edition: () => ({ paid: PAID, version: app.getVersion(), site: cfg.site, repo: cfg.githubRepo || '' }),
   heartbeat: async () => { await heartbeat(true); return licStatus(); },

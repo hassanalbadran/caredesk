@@ -7,3 +7,9 @@ config.local.json
 gas/.clasp.json
 secrets/
 config/shell.json
+
+# generated / local
+__pycache__/
+*.pyc
+config/integrity.json
+files_list.txt

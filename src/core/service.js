@@ -450,12 +450,6 @@ class Service {
     const sug = issues.length ? suggest(ctx, { id: -1, date, time, end_time: fromMin(e), type_id: typeId, device_id: deviceId, therapist_id: therapistId, patient_id: patientId }, ignoreId ? [ignoreId] : []) : null;
     return { ok: !issues.length, issues, suggestion: sug };
   }
-  busyness({ date, typeId }) { // which times/devices/therapists are unavailable on a date (for red options)
-    const ctx = this._ctx(date); const dur = ctx.types.get(typeId)?.duration_min || 30; const out = { devices: {}, therapists: {} };
-    for (const d of ctx.devices) out.devices[d.id] = !findSlot(ctx, { date, duration: dur, deviceId: d.id });
-    for (const t of ctx.therapists) out.therapists[t.id] = !findSlot(ctx, { date, duration: dur, therapistId: t.id });
-    return out;
-  }
 
   // -- conflicts, gaps, compaction ------------------------------------------------
   dayConflicts({ date }) { return detectConflicts(this._ctx(date), date, date); }
@@ -534,10 +528,6 @@ class Service {
     const tags = this._tagsOf(rows.map((r) => r.pid));
     return rows.map((r) => ({ patientId: r.pid, name: r.name, phone: r.phone, status: r.status, total: r.total, attended: r.att, missed: r.total - r.att, rate: r.total ? (r.total - r.att) / r.total : 0, streak: this._streak(r.pid, today), tags: tags.get(r.pid) || [] }))
       .filter((r) => r.missed > 0).sort((a, b) => b.streak - a.streak || b.missed - a.missed).slice(0, limit);
-  }
-  overview({ date }) {
-    const d = date || this.today(); const st = this.dayStats({ date: d });
-    return { date: d, total: st.total, attended: st.attended, absent: st.total - st.attended, income: st.income, loss: st.loss, expected: st.expected, conflicts: st.conflicts.length };
   }
 
   // -- tools -------------------------------------------------------------------------------

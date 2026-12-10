@@ -2,10 +2,6 @@ name = "caredesk-callcenter"
 compatibility_date = "2024-11-01"
 pages_build_output_dir = "public"
 
-# KV namespace holding the users: create with  npx wrangler kv namespace create USERS  and paste the id here
-[[kv_namespaces]]
-binding = "USERS"
-id = "9ff04b49d8ad48f2b1ba0395765c03d6"
 # Secrets (Pages > Settings > Variables and Secrets, or `wrangler pages secret put NAME`):
 #   SESSION_SECRET  long random string (signs the 30-day sign-in token)
 #   CENTERS         JSON: [{"id":"babil","name":"مركز بابل","url":"https://...","key":"cdk_..."},{"id":"najaf","name":"مركز النجف","url":"https://...","key":"cdk_..."}]
