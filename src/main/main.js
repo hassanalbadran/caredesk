@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, shell, dialog, session, Menu, Tray, nativeImage, Notification, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, session, Menu, Tray, nativeImage, Notification, clipboard, powerSaveBlocker } = require('electron');
 const path = require('path'); const fs = require('fs');
 const { DB } = require('../core/db'); const { Service } = require('../core/service');
 const { License, getFingerprint, getFingerprintAsync } = require('../core/license');
@@ -14,6 +14,8 @@ const pubKey = (() => { try { return fs.readFileSync(path.join(__dirname, '../..
 const ALLOWED_EXTERNAL = /^(https:|whatsapp:|tel:|mailto:)/i;
 
 if (process.argv.includes('--safe')) { app.disableHardwareAcceleration(); app.commandLine.appendSwitch('disable-gpu'); } // CareDesk Doctor "Safe mode": no graphics driver involved
+// A clinic PC is left open for days: never let Chromium throttle/suspend the window when it is hidden, covered or the screen is off (the UI looked frozen when it came back)
+for (const f of ['disable-renderer-backgrounding', 'disable-background-timer-throttling', 'disable-backgrounding-occluded-windows']) app.commandLine.appendSwitch(f);
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 
 // The data lives in %APPDATA%\CareDesk\data: an installer update (or uninstall) replaces the program folder, so data must never sit there.
@@ -312,6 +314,7 @@ const SYS = {
     if (++devFails >= 5) { devFails = 0; devLockUntil = Date.now() + 10 * 60000; report('E802', 'Repeated wrong developer code'); } return { ok: false };
   },
   diagnose: ({ fix }) => { const res = diag.run(db, svc, { fix: !!fix, snapshotDir: path.join(dataDir(), 'safety') }); for (const f of res.findings) report(f.code, `${diag.byCode(f.code).en} (x${f.count})`, f.fixed); return { ...res, catalog: res.findings.map((f) => diag.byCode(f.code)) }; },
+  health: () => ({ ...dog().summary(), log: path.join(dataDir(), 'health.log') }),
   errorCatalog: () => diag.CATALOG,
   reportError: ({ code, desc, solved }) => { report(String(code || 'E901').slice(0, 6), String(desc || '').slice(0, 300), !!solved); return true; },
   license: () => licStatus(),
@@ -380,11 +383,19 @@ function makeTray() {
     tray.on('click', () => { win.show(); win.focus(); });
   } catch { tray = null; }
 }
+// ---- freeze protection (see watchdog.js): health log in the data folder, window probe + automatic reload, event-loop lag monitor ----
+let dogInst = null;
+const dog = () => dogInst || (dogInst = require('./watchdog').create({
+  file: path.join(dataDir(), 'health.log'), win: () => (win && !win.isDestroyed() && !win.webContents.isLoading() ? win : null),
+  probe: () => win.webContents.executeJavaScript('document.readyState', false),
+  reload: () => { if (win && !win.isDestroyed()) win.webContents.reload(); }, crash: () => { if (win && !win.isDestroyed()) win.webContents.forcefullyCrashRenderer(); },
+  memory: () => { const m = process.memoryUsage(); let rend = 0; try { rend = app.getAppMetrics().reduce((a, x) => a + ((x.memory && x.memory.workingSetSize) || 0), 0) >> 10; } catch { /* ignore */ } return { rssMB: Math.round(m.rss / 1048576), heapMB: Math.round(m.heapUsed / 1048576), appMB: rend }; },
+}));
 function createWindow() {
   win = new BrowserWindow({
     width: 1360, height: 860, minWidth: 1080, minHeight: 680, frame: false, show: false, backgroundColor: '#051F20', title: 'CareDesk',
     icon: path.join(__dirname, '../../build/icon.png'),
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, spellcheck: false }
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, spellcheck: false, backgroundThrottling: false }
   });
   const hiddenStart = process.argv.includes('--hidden'); win.once('ready-to-show', () => { if (!hiddenStart) win.show(); });
   setTimeout(() => { if (!hiddenStart && win && !win.isDestroyed() && !win.isVisible()) win.show(); }, 3000); // never stay invisible, even if the first paint is late
@@ -396,7 +407,8 @@ function createWindow() {
   // developer tools only through the code-protected panel: native shortcuts are blocked, any other opening is closed and reported
   win.webContents.on('before-input-event', (e, i) => { const k = String(i.key || '').toLowerCase(); if (i.type === 'keyDown' && i.control && i.shift && !i.alt && i.code === 'KeyD') { e.preventDefault(); emit('diag:open'); return; } if (i.type === 'keyDown' && (k === 'f12' || (i.control && i.shift && ['i', 'j', 'c'].includes(k)))) { e.preventDefault(); if (win.webContents.isDevToolsOpened() && Date.now() > devUntil) win.webContents.closeDevTools(); } });
   win.webContents.on('devtools-opened', () => { if (Date.now() > devUntil) { try { win.webContents.closeDevTools(); } catch { /* ignore */ } report('E802', 'devtools opened outside the unlock flow'); } });
-  win.webContents.on('render-process-gone', (_e, d) => report('E901', 'renderer process gone: ' + (d && d.reason)));
+  win.webContents.on('render-process-gone', (_e, d) => { report('E901', 'renderer process gone: ' + (d && d.reason)); dog().onGone(d && d.reason); });
+  win.on('unresponsive', () => { try { fs.appendFileSync(path.join(dataDir(), 'health.log'), JSON.stringify({ t: new Date().toISOString(), ev: 'window-unresponsive' }) + '\n'); } catch { /* ignore */ } });
   win.loadFile(path.join(__dirname, '../renderer/index.html'));
 }
 
@@ -421,15 +433,16 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   session.defaultSession.webRequest.onHeadersReceived((d, cb) => cb({ responseHeaders: { ...d.responseHeaders, 'Content-Security-Policy': ["default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"] } }));
   session.defaultSession.setPermissionRequestHandler((_w, _p, cb) => cb(false));
-  boot(); createWindow();
+  boot(); createWindow(); try { powerSaveBlocker.start('prevent-app-suspension'); dog().start(); } catch { /* ignore */ }
   setTimeout(() => { if (!verifyIntegrity()) return; }, 2500); // file-integrity scan after the window is up (it reads every source file: slow on a cold disk with antivirus)
   setTimeout(() => { ensureFp().catch(() => {}); }, 1500); // device fingerprint in the background (cached after the first run)
   setTimeout(() => { try { if (!pending) fs.rmSync(UPD_FILE(), { force: true }); } catch { /* ignore */ } }, 15000); // leftover installer from a finished update
   setTimeout(autoUpdateTick, 25000); setInterval(autoUpdateTick, 4 * 3600 * 1000);
   setTimeout(flushReports, 6000); setInterval(flushReports, 30 * 60000);
   setTimeout(() => heartbeat(false), 3000); setInterval(() => heartbeat(false), 30 * 60000);
-  setInterval(() => { try { if (!PAID || lic.status().canUse) { const r = svc.sweep({}, { name: 'system' }); if (r && (r.warned || r.dropped)) emit('notify', r); } } catch { /* ignore */ } }, 15 * 60000);
+  // sweep walks every active patient (synchronously): once at start-up, then when the day changes or after 3 hours, never every few minutes
+  let sweptDay = '', sweptAt = 0; setInterval(() => { try { const d = new Date().toDateString(); if (d === sweptDay && Date.now() - sweptAt < 3 * 3600000) return; if (!PAID || lic.status().canUse) { sweptDay = d; sweptAt = Date.now(); const r = svc.sweep({}, { name: 'system' }); if (r && (r.warned || r.dropped)) emit('notify', r); } } catch { /* ignore */ } }, 15 * 60000);
 });
-app.on('quit', () => { try { msInst && msInst.stop(); } catch { /* ignore */ }
+app.on('quit', () => { try { msInst && msInst.stop(); } catch { /* ignore */ } try { dogInst && dogInst.stop(); } catch { /* ignore */ }
    if (pending && !applying && !sessionEnding) applyUpdate(false); }); // closed by the user -> install the downloaded update silently
 app.on('window-all-closed', () => { try { db && db.close(); } catch { /* ignore */ } app.quit(); });

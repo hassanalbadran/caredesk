@@ -6,11 +6,21 @@ compatibility_date = "2025-01-01"
 name = "ROOM"
 class_name = "Room"
 
+[[durable_objects.bindings]]
+name = "REGISTRY"
+class_name = "Registry"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Registry"]
 
 # Secrets (wrangler secret put NAME):  LINK_SECRET (same value as the Apps Script property LINK_SECRET) · HUB_KEY (shared with the call-centre site)
 # Optional: FCM_SA (Firebase service-account JSON, for phone push)  ·  Optional plain var: CENTERS = "babil:مركز بابل,najaf:مركز النجف"
 
 # Optional plain var: CALLCENTER_IDS = "desk-a,desk-b"  -> only these call-centre labels (body.callCenterId) may book. Leave it unset to accept any holder of HUB_KEY.
+
+# Call-centre staff accounts + bookings archive now live inside the hub (no Google Sheet). Secret for the owner's agents page: ADMIN_KEY  (wrangler secret put ADMIN_KEY)

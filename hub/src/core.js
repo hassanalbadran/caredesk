@@ -9,6 +9,7 @@ const syncLogKey = (cursor) => SYNC_LOG + String(cursor).padStart(16, '0');
 const stable = (v) => (v && typeof v === 'object' ? (Array.isArray(v) ? '[' + v.map(stable).join(',') + ']' : '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}') : JSON.stringify(v));
 const DAY = /^\d{4}-\d{2}-\d{2}$/, CID = /^[\w-]{6,40}$/;
 const QUEUABLE = /^POST api\/appointments$/;
+export const ARCHIVE_DAYS = 400, AP = 'ap:', ARCHIVE_MAX_ROWS = 3000; // bookings the clinic PC reported are kept so the call-centre can still read them while the PC is off
 
 export class RoomCore {
   // sockets(): [{ws, info}] · touch(ws, patch) · storage: {get,put,delete,list} · push(evt) · now() · callCenterIds: optional allow-list of call-centre labels
@@ -55,6 +56,22 @@ export class RoomCore {
     const next = changes.length ? changes[changes.length - 1].cursor : cursor; // nothing left after `since` (older versions were compacted away): jump to the head instead of looping
     return { changes: changes.map((x) => ({ ...x.change, cursor: x.cursor })), cursor: next, latestCursor: cursor, hasMore: next < cursor };
   }
+
+  // ---- archive: a copy of what the clinic PC last reported per day (replaces the old Google Sheet mirror). Writes only the rows that changed. ----
+  _range(path) { const u = new URLSearchParams(path.split('?')[1] || ''); if ([...u.keys()].some((k) => !['date', 'from', 'to'].includes(k))) return null; /* a filtered query is not the whole day */ const date = u.get('date'), from = date || u.get('from'), to = date || u.get('to'); return DAY.test(String(from)) && DAY.test(String(to)) && from <= to ? { from, to } : null; }
+  async mirror(path, rows) {
+    const r = this._range(path); if (!r || !Array.isArray(rows)) return 0; const { from, to } = r; const keep = new Set(); const put = {}; let n = 0;
+    for (const x of rows.slice(0, ARCHIVE_MAX_ROWS)) { const d = String(x.date || (from === to ? from : '')); if (!DAY.test(d) || d < from || d > to || x.id == null || x.pending || x.status === 'pending') continue; const k = AP + d + ':' + String(x.id).padStart(12, '0'); keep.add(k); put[k] = { ...x, date: d }; }
+    return this.mutex(async () => {
+      const old = await this.storage.list({ prefix: AP, start: AP + from, end: AP + to + '\uffff', limit: ARCHIVE_MAX_ROWS * 2 }); const del = [];
+      for (const [k, v] of old) { if (!keep.has(k)) del.push(k); else if (stable(v) === stable(put[k])) delete put[k]; }
+      for (const [k, v] of Object.entries(put)) { await this.storage.put(k, v); n++; }
+      for (let i = 0; i < del.length; i += 100) { await this.storage.delete(del.slice(i, i + 100)); n += Math.min(100, del.length - i); }
+      const day = Math.floor(this.now() / 864e5); if (Number(await this.storage.get('apPruned')) !== day) { await this.storage.put('apPruned', day); const cut = new Date(this.now() - ARCHIVE_DAYS * 864e5).toISOString().slice(0, 10); const dead = [...(await this.storage.list({ prefix: AP, end: AP + cut, limit: 100 })).keys()]; if (dead.length) await this.storage.delete(dead); }
+      return n;
+    });
+  }
+  async archived(path) { const r = this._range(path); if (!r) return []; return [...(await this.storage.list({ prefix: AP, start: AP + r.from, end: AP + r.to + '\uffff', limit: ARCHIVE_MAX_ROWS })).values()]; }
 
   roundTrip(frame, timeout = CALL_MS) {
     const dev = this.live()[0]; if (!dev) return Promise.resolve({ status: 503, json: { ok: false, error: 'offline' } });
@@ -109,8 +126,9 @@ export class RoomCore {
       if (key === 'GET api/doctors') { const d = await this.doctors(); return d ? { status: 200, json: { ok: true, data: d.list, cached: true, cachedAt: d.at } } : { status: 503, json: { ok: false, error: 'offline', needsFirstConnect: true } }; }
       if (key === 'GET api/appointments') { // only what this call-centre has submitted and the clinic has not received yet
         const u = new URLSearchParams(path.split('?')[1] || ''); const date = u.get('date'), from = u.get('from'), to = u.get('to');
-        const data = ((await this.storage.get('q')) || []).filter((x) => { const d = (x.body || {}).date; return date ? d === date : (!from || d >= from) && (!to || d <= to); }).map((x) => this._pendingRow(x));
-        return { status: 200, json: { ok: true, data, offline: true } };
+        const pend = ((await this.storage.get('q')) || []).filter((x) => { const d = (x.body || {}).date; return date ? d === date : (!from || d >= from) && (!to || d <= to); }).map((x) => this._pendingRow(x));
+        const have = new Set(pend.map((x) => String(x.id))); const arch = (await this.archived(path)).filter((x) => !have.has(String(x.clientId || '')) && !have.has(String(x.id)));
+        return { status: 200, json: { ok: true, data: [...pend, ...arch], offline: true, ...(arch.length ? { archive: true } : {}) } };
       }
       return { status: 503, json: { ok: false, error: 'offline' } };
     }
@@ -118,6 +136,7 @@ export class RoomCore {
     if (key === 'GET api/appointments' && response.status >= 200 && response.status < 300 && response.json && response.json.ok && Array.isArray(response.json.data)) { // add what is still waiting here
       const u = new URLSearchParams(path.split('?')[1] || ''); const date = u.get('date'), from = date || u.get('from'), to = date || u.get('to');
       const q = ((await this.storage.get('q')) || []).filter((x) => this.now() - x.at < QUEUE_TTL && (!from || (x.body || {}).date >= from) && (!to || (x.body || {}).date <= to));
+      try { await this.mirror(path, response.json.data.filter((x) => !x.pending)); } catch { /* the archive is best-effort */ }
       const existing = new Set(response.json.data.flatMap((x) => [String(x.clientId || ''), String(x.id)])); const pending = q.map((x) => this._pendingRow(x)).filter((x) => !existing.has(String(x.id)));
       if (pending.length) response.json.data = [...pending, ...response.json.data];
     }

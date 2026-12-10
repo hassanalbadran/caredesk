@@ -49,7 +49,7 @@ CD.linkForm = () => {
   en.onchange = () => CD.try(async () => { draw(await CD.sys('linkSet', { enabled: en.checked })); }).catch(() => {});
   role.onchange = () => CD.try(async () => { const chosen = role.value; role.disabled = true; const saved = await CD.sys('syncRoleSet', { role: chosen }); role.value = saved; syncInfo.textContent = ''; role.disabled = false; load(); }).catch(() => { role.disabled = false; load(); });
   CD.sys('syncRole').then((x) => { role.value = x; }).catch(() => {}); CD.sys('syncNow').then((s) => { syncInfo.textContent = s.ok ? t('lk.syncDone') : t('lk.syncOffline'); }).catch(() => { syncInfo.textContent = t('lk.syncOffline'); });
-  CD.on && CD.on('link:state', load); CD.on && CD.on('sync:state', (s) => { syncInfo.textContent = s.state === 'syncing' ? t('lk.syncing') : s.state === 'offline' ? t('lk.syncOffline') : t('lk.syncDone'); }); const iv = setInterval(() => { if (!box.isConnected) return clearInterval(iv); load(); }, 5000);
+  CD.on('link:state', load, box); CD.on('sync:state', (s) => { syncInfo.textContent = s.state === 'syncing' ? t('lk.syncing') : s.state === 'offline' ? t('lk.syncOffline') : t('lk.syncDone'); }, box); const iv = setInterval(() => { if (!box.isConnected) return clearInterval(iv); load(); }, 5000);
   CD.mount(box, [h('.row', ic('link', 's'), h('b', t('lk.title')), CD.help(t('lk.help'))), h('label.chk.row', en, t('lk.enable')), h('label.fld', h('span', t('lk.role'), CD.help(t('lk.roleHelp'))), role), h('.row', syncBtn, syncInfo), info]); load(); return box;
 };
 CD.views.doctors = async (root) => {

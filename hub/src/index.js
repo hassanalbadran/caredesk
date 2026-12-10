@@ -1,6 +1,7 @@
 import { RoomCore, hmacOk } from './core.js';
-import { authorize, verify } from './auth.js';
+import { authorize, verify, safeEq } from './auth.js';
 import { sendAll } from './fcm.js';
+import { AgentsCore } from './agents.js';
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 const centersOf = (env) => String(env.CENTERS || 'babil:مركز بابل,najaf:مركز النجف').split(',').map((s) => { const [id, ...n] = s.split(':'); return { id: id.trim(), name: n.join(':').trim() || id.trim() }; }).filter((c) => c.id);
@@ -9,7 +10,7 @@ const SLUG = /^[a-z0-9_-]{2,30}$/;
 export default {
   async fetch(req, env) {
     const url = new URL(req.url); const p = url.pathname;
-    if (p === '/' || p === '/health') return json({ ok: true, service: 'caredesk-link', centers: centersOf(env).map((c) => c.id), hubKey: !!env.HUB_KEY, linkSecret: !!env.LINK_SECRET, fcm: !!env.FCM_SA });
+    if (p === '/' || p === '/health') return json({ ok: true, service: 'caredesk-link', centers: centersOf(env).map((c) => c.id), hubKey: !!env.HUB_KEY, adminKey: !!env.ADMIN_KEY, linkSecret: !!env.LINK_SECRET, fcm: !!env.FCM_SA });
     const room = (c) => env.ROOM.get(env.ROOM.idFromName(c));
     if (p === '/ws') { // desktop app, outbound connection
       const t = await verify(env.LINK_SECRET, url.searchParams.get('t')); if (!t || t.k !== 'dev' || !SLUG.test(String(t.c))) return json({ ok: false, error: 'unauthorized' }, 401);
@@ -20,6 +21,22 @@ export default {
     if (p === '/v1/push/register' && req.method === 'POST') { // Android registers its FCM token for the centres it may see
       const a = await authorize(req, env); if (!a || a.role === 'cc') return json({ ok: false, error: 'unauthorized' }, 401); const b = await req.json().catch(() => ({})); const tok = String(b.token || ''); if (tok.length < 20 || tok.length > 400) return json({ ok: false, error: 'bad token' }, 400);
       const ids = a.role === 'adm' ? centersOf(env).map((c) => c.id) : [a.center]; await Promise.all(ids.map((c) => room(c).fetch(new Request('https://room/push', { method: 'POST', body: JSON.stringify({ token: tok }) })))); return json({ ok: true });
+    }
+    if (p.startsWith('/v1/agents')) { // call-centre staff accounts (login for the Pages site, admin for the owner)
+      const reg = env.REGISTRY.get(env.REGISTRY.idFromName('agents')); const call = (path, method, b) => reg.fetch(new Request('https://reg' + path, { method, body: b === undefined ? undefined : JSON.stringify(b) }));
+      const sub = p.slice('/v1/agents'.length) || '/', key = req.headers.get('X-Hub-Key'), adminKey = req.headers.get('X-Admin-Key');
+      const isCC = !!key && !!env.HUB_KEY && safeEq(key, env.HUB_KEY); const a = await authorize(req, env);
+      const isAdmin = (!!adminKey && !!env.ADMIN_KEY && safeEq(adminKey, env.ADMIN_KEY)) || (a && a.role === 'adm');
+      if (['/login', '/check', '/password'].includes(sub)) { if (!isCC) return json({ ok: false, error: 'unauthorized' }, 401); }
+      else if (!isAdmin) return json({ ok: false, error: adminKey && !env.ADMIN_KEY ? 'ADMIN_KEY is not set on the hub' : 'unauthorized' }, 401);
+      const b = req.method === 'GET' || req.method === 'HEAD' ? undefined : await req.json().catch(() => ({}));
+      if (sub === '/login' && req.method === 'POST') return call('/login', 'POST', b);
+      if (sub === '/password' && req.method === 'POST') return call('/password', 'POST', b);
+      if (sub === '/check' && req.method === 'GET') return call('/check?email=' + encodeURIComponent(url.searchParams.get('email') || ''), 'GET');
+      if (sub === '/' && req.method === 'GET') return call('/list', 'GET');
+      if (sub === '/' && req.method === 'POST') return call('/upsert', 'POST', b);
+      if (sub === '/' && req.method === 'DELETE') return call('/remove', 'POST', b);
+      return json({ ok: false, error: 'not found' }, 404);
     }
     const pw = p.match(/^\/plane\/([a-z0-9_-]{2,30})$/); // Plane webhook receiver (verified inside the room with the secret the clinic PC registered)
     if (pw && req.method === 'POST') {
@@ -79,6 +96,25 @@ export class Room {
   async webSocketClose(ws) { try { ws.close(); } catch { /* closed */ } await this.core.onClose(); if (!this.core.live().length) await this.state.storage.setAlarm(Date.now() + 3 * 60000); }
   async webSocketError(ws) { return this.webSocketClose(ws); }
   async alarm() { await this.core.checkOffline(); }
+}
+
+// One small Durable Object that holds the call-centre staff accounts.
+export class Registry {
+  constructor(state, env) { this.state = state; this.core = new AgentsCore({ storage: state.storage }); this.chain = Promise.resolve(); }
+  mutex(fn) { const r = this.chain.then(fn, fn); this.chain = r.catch(() => {}); return r; } // password checks + lockout counters must not interleave
+  async fetch(req) {
+    const u = new URL(req.url), w = u.pathname.slice(1); const b = req.method === 'GET' ? {} : await req.json().catch(() => ({}));
+    const out = (r) => json(r.body, r.status);
+    if (w === 'check') return json(await this.core.isActive(u.searchParams.get('email')));
+    if (w === 'list') return json({ ok: true, data: await this.core.list() });
+    return this.mutex(async () => {
+      if (w === 'login') return out(await this.core.login(b.email, b.password));
+      if (w === 'password') return out(await this.core.changePassword(b.email, b.oldPassword, b.newPassword));
+      if (w === 'upsert') return out(await this.core.upsert(b));
+      if (w === 'remove') return out(await this.core.remove(b.email));
+      return json({ ok: false, error: 'not found' }, 404);
+    });
+  }
 }
 
 export { hmacOk };

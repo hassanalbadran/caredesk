@@ -9,7 +9,7 @@ const { create } = createRequire(import.meta.url)('../../src/main/link.js');
 export function memStorage(store) { // the subset of Durable Object storage the hub uses
   return { get: async (k) => (Array.isArray(k) ? new Map(k.filter((x) => store.has(x)).map((x) => [x, store.get(x)])) : store.get(k)), put: async (k, v) => { store.set(k, v); },
     delete: async (k) => { for (const x of [].concat(k)) store.delete(x); },
-    list: async ({ prefix = '', start, limit = 1e9 } = {}) => new Map([...store.keys()].filter((k) => k.startsWith(prefix) && (!start || k >= start)).sort().slice(0, limit).map((k) => [k, store.get(k)])) };
+    list: async ({ prefix = '', start, end, limit = 1e9 } = {}) => new Map([...store.keys()].filter((k) => k.startsWith(prefix) && (!start || k >= start) && (!end || k < end)).sort().slice(0, limit).map((k) => [k, store.get(k)])) };
 }
 // ---- in-memory room + a fake "desktop" built from the REAL link client, wired through fake sockets ----
 function room() {

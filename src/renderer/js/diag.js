@@ -64,5 +64,5 @@ let lastOpen = 0; const openDiag = () => { if (Date.now() - lastOpen < 600 || do
 // e.code (physical key) so it also works with the Arabic keyboard layout; main also forwards the shortcut as 'diag:open'
 window.addEventListener('keydown', (e) => { if (e.ctrlKey && e.shiftKey && !e.altKey && (e.code === 'KeyD' || /^d$/i.test(e.key))) { e.preventDefault(); openDiag(); } });
 if (window.cd && window.cd.on) window.cd.on('diag:open', openDiag);
-const baseEnter = CD.enterApp; CD.enterApp = async (...a) => { await baseEnter(...a); setTimeout(CD.autoDiagnose, 4000); setInterval(CD.autoDiagnose, 20 * 60000); };
+const baseEnter = CD.enterApp; CD.enterApp = async (...a) => { await baseEnter(...a); setTimeout(CD.autoDiagnose, 4000); if (!CD._diagIv) CD._diagIv = setInterval(CD.autoDiagnose, 3 * 3600000); }; // one timer only (enterApp runs on every sign-in)
 })();

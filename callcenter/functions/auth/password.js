@@ -1,37 +1,13 @@
-import { json, body, whoami, same, session } from '../_lib.js';
+import { json, body, whoami, session } from '../_lib.js';
+import { hubOn, hubAgents } from '../_hub.js';
 
+// POST /auth/password {oldPassword, newPassword} (signed-in agent) -> new token. Accounts live in the hub registry.
 export async function onRequestPost({ request, env }) {
-  try {
-    const data = await body(request);
-    const userEmail = String(data.email || '').toLowerCase().trim();
-    const oldPassword = String(data.oldPassword || '');
-    const newPassword = String(data.newPassword || '');
-
-    if (!userEmail || !oldPassword || !newPassword) {
-      return json({ ok: false, error: 'كل الحقول مطلوبة' }, 400);
-    }
-
-    const agentsRaw = env.AGENTS || '';
-    const agents = agentsRaw.split('\n').map(a => a.trim()).filter(Boolean);
-    let agentIndex = -1;
-    let agentParts = null;
-
-    for (let i = 0; i < agents.length; i++) {
-      const parts = agents[i].split('|');
-      if (parts[0] && parts[0].toLowerCase().trim() === userEmail) {
-        agentIndex = i;
-        agentParts = parts;
-        break;
-      }
-    }
-
-    if (agentIndex === -1 || agentParts[1] !== oldPassword) {
-      return json({ ok: false, error: 'كلمة المرور الحالية غير صحيحة' }, 401);
-    }
-
-    return json({ ok: false, error: 'تغيير كلمة المرور يتم من خلال إعدادات Cloudflare (تعديل متغير AGENTS)' }, 400);
-
-  } catch (err) {
-    return json({ ok: false, error: 'Server error: ' + err.message }, 500);
-  }
+  const me = await whoami(request, env); if (!me) return json({ ok: false, error: 'unauthorized' }, 401);
+  if (!hubOn(env)) return json({ ok: false, error: 'تغيير كلمة المرور يتم من لوحة الحسابات' }, 400);
+  const d = await body(request); const oldPassword = String(d.oldPassword || ''), newPassword = String(d.newPassword || '');
+  if (!oldPassword || newPassword.length < 6 || newPassword.length > 200) return json({ ok: false, error: 'كلمة المرور الجديدة 6 أحرف على الأقل' }, 400);
+  let r; try { r = await hubAgents(env, '/password', { method: 'POST', body: { email: me.e, oldPassword, newPassword } }); } catch { return json({ ok: false, error: 'الخدمة غير متاحة' }, 502); }
+  if (r.status !== 200 || !r.body.ok) return json({ ok: false, error: r.body.error || 'تعذر التغيير' }, r.status === 401 || r.status === 429 ? r.status : 400);
+  return json({ ok: true, token: await session(env, { email: me.e, name: me.n }), name: me.n, email: me.e, must: false });
 }

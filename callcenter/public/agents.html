@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#235347">
+<title>CareDesk · موظفو مركز الاتصال</title>
+<link rel="stylesheet" href="style.css">
+<style>
+main{max-width:640px;margin:0 auto;padding:calc(18px + var(--sat)) 16px calc(24px + var(--sab));display:flex;flex-direction:column;gap:14px}
+.card{background:var(--card);border-radius:var(--r);box-shadow:var(--sh);padding:18px;display:flex;flex-direction:column;gap:12px}
+.row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.row:first-of-type{border-top:0}
+.row b{display:block}.row small{color:var(--dim)}.row.off b{text-decoration:line-through;color:var(--dim)}
+.row .btn{min-height:38px;padding:0 12px;font-size:14px}
+h1{margin:0;font-size:22px}h2{margin:0;font-size:17px}
+.ok{color:var(--ok);font-weight:700;font-size:14px;margin:0}.ok:empty{display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>موظفو مركز الاتصال</h1>
+  <form class="card" id="keyForm" autocomplete="off">
+    <label><span>مفتاح الإدارة (ADMIN_KEY)</span><input id="key" type="password" dir="ltr" required autocomplete="off"></label>
+    <p class="dim" style="margin:0;font-size:14px">يُكتب هنا فقط ولا يُحفظ في المتصفح.</p>
+    <p class="err" id="kErr" role="alert"></p>
+    <button class="btn pri block">فتح القائمة</button>
+  </form>
+  <section id="panel" hidden>
+    <form class="card" id="addForm" autocomplete="off">
+      <h2 id="formTitle">موظف جديد</h2>
+      <label><span>البريد الإلكتروني</span><input id="aEmail" type="email" dir="ltr" required></label>
+      <label><span>الاسم الظاهر في الحجوزات</span><input id="aName" type="text" required></label>
+      <label><span id="aPwLbl">كلمة المرور (6 أحرف على الأقل)</span><input id="aPass" type="text" dir="ltr" minlength="6" autocomplete="off"></label>
+      <p class="err" id="fErr" role="alert"></p><p class="ok" id="fOk" role="status"></p>
+      <button class="btn pri block" id="aGo">حفظ</button>
+    </form>
+    <div class="card" id="list" style="margin-top:14px"></div>
+  </section>
+</main>
+<script>
+const $ = (s) => document.querySelector(s); let KEY = '', AG = [];
+const api = async (method, body) => { const r = await fetch('/auth/agents', { method, headers: { 'X-Admin-Key': KEY, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }); const j = await r.json().catch(() => ({})); if (!r.ok || j.ok === false) throw new Error(r.status === 401 ? 'المفتاح غير صحيح' : j.error || 'تعذر الاتصال'); return j; };
+function draw() {
+  const box = $('#list'); box.replaceChildren();
+  if (!AG.length) { const p = document.createElement('p'); p.className = 'dim'; p.textContent = 'لا يوجد موظفون بعد. إلى أن تضيف أول موظف يبقى الدخول عبر متغير AGENTS القديم.'; box.append(p); return; }
+  for (const a of AG) {
+    const row = document.createElement('div'); row.className = 'row' + (a.active ? '' : ' off');
+    const t = document.createElement('div'); t.className = 'grow'; const b = document.createElement('b'); b.textContent = a.name; const s = document.createElement('small'); s.textContent = a.email; s.dir = 'ltr'; t.append(b, s);
+    const mk = (txt, fn, cls = '') => { const x = document.createElement('button'); x.className = 'btn ' + cls; x.type = 'button'; x.textContent = txt; x.onclick = fn; return x; };
+    row.append(t, mk('تعديل', () => { $('#aEmail').value = a.email; $('#aName').value = a.name; $('#aPass').value = ''; $('#aPass').required = false; $('#formTitle').textContent = 'تعديل موظف'; $('#aPwLbl').textContent = 'كلمة مرور جديدة (اتركها فارغة للإبقاء)'; $('#aName').focus(); }),
+      mk(a.active ? 'إيقاف' : 'تفعيل', () => act(() => api('POST', { email: a.email, active: !a.active }))),
+      mk('حذف', () => { if (confirm('حذف ' + a.name + '؟')) act(() => api('DELETE', { email: a.email })); }, 'bad'));
+    box.append(row);
+  }
+}
+async function load() { AG = (await api('GET')).data; draw(); }
+async function act(fn) { $('#fErr').textContent = ''; $('#fOk').textContent = ''; try { await fn(); await load(); $('#fOk').textContent = 'تم'; } catch (e) { $('#fErr').textContent = e.message; } }
+$('#keyForm').onsubmit = async (e) => { e.preventDefault(); KEY = $('#key').value.trim(); $('#kErr').textContent = ''; try { await load(); $('#keyForm').hidden = true; $('#panel').hidden = false; } catch (x) { KEY = ''; $('#kErr').textContent = x.message; } };
+$('#addForm').onsubmit = (e) => { e.preventDefault(); const b = { email: $('#aEmail').value, name: $('#aName').value }; if ($('#aPass').value) b.password = $('#aPass').value; act(async () => { await api('POST', b); $('#addForm').reset(); $('#aPass').required = true; $('#formTitle').textContent = 'موظف جديد'; $('#aPwLbl').textContent = 'كلمة المرور (6 أحرف على الأقل)'; }); };
+$('#aPass').required = true;
+</script>
+</body>
+</html>

@@ -115,6 +115,8 @@ CD.applyZoom = () => {
   if (Math.abs(z - CD._zoom) < 0.01) return;
   CD._zoom = z; Promise.resolve(CD.sys('zoom', { f: z })).catch(() => { CD._zoom = 1; });
 };
+// subscribe to a main-process event; pass the view's root node so the listener removes itself once that view is gone (no leaks across re-renders)
+CD.on = (ch, cb, node) => { if (!window.cd || !window.cd.on) return () => {}; let off = () => {}; off = window.cd.on(ch, (...a) => { if (node && !node.isConnected) return off(); cb(...a); }); return off; };
 let zt = 0; addEventListener('resize', () => { clearTimeout(zt); zt = setTimeout(() => CD.applyZoom(), 150); });
 addEventListener('keydown', (e) => { // Ctrl + / Ctrl - / Ctrl 0: quick interface size
   if (!(e.ctrlKey || e.metaKey) || e.altKey || !CD.S || !CD.user) return; const k = e.key; if (!['+', '=', '-', '_', '0'].includes(k)) return; e.preventDefault();

@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert';
+import worker, { Registry } from '../src/index.js';
+import { AgentsCore } from '../src/agents.js';
+import { RoomCore, ARCHIVE_DAYS } from '../src/core.js';
+
+const mem = (store = new Map()) => ({ store, get: async (k) => store.get(k), put: async (k, v) => { store.set(k, v); }, delete: async (k) => { let n = 0; for (const x of [].concat(k)) n += store.delete(x) ? 1 : 0; return n; },
+  list: async ({ prefix = '', start, end, limit = 1e9 } = {}) => new Map([...store.keys()].filter((k) => k.startsWith(prefix) && (!start || k >= start) && (!end || k < end)).sort().slice(0, limit).map((k) => [k, store.get(k)])) });
+
+test('agents: create, login, wrong password, lockout, disable, change password, delete', async () => {
+  let clock = 1000; const a = new AgentsCore({ storage: mem(), now: () => clock, iterations: 1000 });
+  assert.strictEqual((await a.login('a@x.com', 'whatever')).body.code, 'NO_AGENTS'); // nobody registered yet -> the caller may fall back to the old variable
+  assert.strictEqual((await a.upsert({ email: 'Sara@X.com ', name: 'سارة', password: 'secret1' })).status, 200);
+  assert.strictEqual((await a.upsert({ email: 'bad', password: 'secret1' })).status, 400);
+  assert.strictEqual((await a.upsert({ email: 'new@x.com', name: 'n' })).status, 400); // a new agent needs a password
+  const ok = await a.login('sara@x.com', 'secret1'); assert.strictEqual(ok.status, 200); assert.strictEqual(ok.body.name, 'سارة');
+  assert.strictEqual((await a.login('sara@x.com', 'nope')).status, 401); assert.strictEqual((await a.login('ghost@x.com', 'secret1')).status, 401);
+  assert.ok(!JSON.stringify(await a.list()).includes('hash')); // never exposes the hash
+  for (let i = 0; i < 5; i++) await a.login('sara@x.com', 'bad' + i);
+  assert.strictEqual((await a.login('sara@x.com', 'secret1')).status, 429); clock += 16 * 60000; assert.strictEqual((await a.login('sara@x.com', 'secret1')).status, 200);
+  await a.upsert({ email: 'sara@x.com', active: false }); assert.strictEqual((await a.login('sara@x.com', 'secret1')).status, 401); assert.strictEqual((await a.isActive('sara@x.com')).active, false);
+  await a.upsert({ email: 'sara@x.com', active: true, password: 'secret2' }); assert.strictEqual((await a.login('sara@x.com', 'secret1')).status, 401); assert.strictEqual((await a.login('sara@x.com', 'secret2')).status, 200);
+  assert.strictEqual((await a.changePassword('sara@x.com', 'wrong', 'newpass1')).status, 401); assert.strictEqual((await a.changePassword('sara@x.com', 'secret2', 'newpass1')).status, 200); assert.strictEqual((await a.login('sara@x.com', 'newpass1')).status, 200);
+  assert.strictEqual((await a.isActive('stranger@x.com')).active, false); assert.strictEqual((await a.remove('sara@x.com')).status, 200); assert.strictEqual((await a.isActive('stranger@x.com')).open, true); // empty registry = open (never lock people out)
+});
+
+test('agents HTTP routes: login needs the call-centre key, admin needs ADMIN_KEY', async () => {
+  const state = { storage: mem() }; const reg = new Registry(state, {}); reg.core.it = 1000;
+  const env = { HUB_KEY: 'cc-key', ADMIN_KEY: 'adm-key', LINK_SECRET: 's', CENTERS: 'babil:B', REGISTRY: { idFromName: () => 'a', get: () => ({ fetch: (r) => reg.fetch(r) }) } };
+  const rq = (path, method, headers, body) => worker.fetch(new Request('https://hub.test' + path, { method, headers: { 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) }), env);
+  assert.strictEqual((await rq('/v1/agents', 'POST', {}, { email: 'a@x.com', password: 'secret1' })).status, 401);
+  assert.strictEqual((await rq('/v1/agents', 'POST', { 'X-Hub-Key': 'cc-key' }, { email: 'a@x.com', password: 'secret1' })).status, 401); // the call-centre key must not manage accounts
+  assert.strictEqual((await rq('/v1/agents', 'POST', { 'X-Admin-Key': 'adm-key' }, { email: 'a@x.com', name: 'Ali', password: 'secret1' })).status, 200);
+  const list = await (await rq('/v1/agents', 'GET', { 'X-Admin-Key': 'adm-key' })).json(); assert.deepStrictEqual(list.data.map((x) => x.email), ['a@x.com']);
+  assert.strictEqual((await rq('/v1/agents/login', 'POST', { 'X-Admin-Key': 'adm-key' }, { email: 'a@x.com', password: 'secret1' })).status, 401); // login is for the site only
+  const l = await rq('/v1/agents/login', 'POST', { 'X-Hub-Key': 'cc-key' }, { email: 'a@x.com', password: 'secret1' }); assert.strictEqual(l.status, 200); assert.strictEqual((await l.json()).name, 'Ali');
+  assert.strictEqual((await rq('/v1/agents/login', 'POST', { 'X-Hub-Key': 'cc-key' }, { email: 'a@x.com', password: 'x' })).status, 401);
+  assert.strictEqual((await (await rq('/v1/agents/check?email=a@x.com', 'GET', { 'X-Hub-Key': 'cc-key' })).json()).active, true);
+  assert.strictEqual((await rq('/v1/agents', 'DELETE', { 'X-Admin-Key': 'adm-key' }, { email: 'a@x.com' })).status, 200);
+  assert.strictEqual((await rq('/v1/agents', 'GET', { 'X-Admin-Key': 'wrong' })).status, 401);
+  assert.strictEqual((await worker.fetch(new Request('https://hub.test/v1/agents', { headers: { 'X-Admin-Key': 'x' } }), { ...env, ADMIN_KEY: undefined })).status, 401);
+});
+
+function room() { // a room whose "desktop" answers from `live.rows`
+  const st = mem(); const live = { on: true, rows: [] }; let clock = Date.parse('2026-12-10T10:00:00Z');
+  const core = new RoomCore({ sockets: () => (live.on ? [{ ws: {}, info: { lastSeen: clock } }] : []), touch: () => {}, storage: st, now: () => clock });
+  core.roundTrip = async (f) => ({ status: 200, json: { ok: true, data: live.rows.filter((x) => (!f.path.includes('date=') || f.path.includes('date=' + x.date)) ) } });
+  return { core, live, st, tick: (ms) => { clock += ms; } };
+}
+const row = (id, date, extra = {}) => ({ id, date, patient_name: 'P' + id, status: 'booked', seq: id, doctor_id: 1, ...extra });
+
+test('archive: live reads are mirrored; when the clinic is off the call-centre still sees them (plus pending)', async () => {
+  const r = room(); r.live.rows = [row(1, '2026-12-11'), row(2, '2026-12-11'), row(3, '2026-12-12')];
+  await r.core.call('GET', 'api/appointments?date=2026-12-11'); await r.core.call('GET', 'api/appointments?from=2026-12-12&to=2026-12-12');
+  r.live.on = false;
+  const off = await r.core.call('GET', 'api/appointments?date=2026-12-11'); assert.strictEqual(off.status, 200); assert.ok(off.json.offline && off.json.archive); assert.deepStrictEqual(off.json.data.map((x) => x.id), [1, 2]);
+  assert.deepStrictEqual((await r.core.call('GET', 'api/appointments?from=2026-12-11&to=2026-12-13')).json.data.map((x) => x.id), [1, 2, 3]);
+  await r.core.call('POST', 'api/appointments', { patientName: 'Waiting', date: '2026-12-11', clientId: 'cid-000001', callCenterId: 'callcenter' }, 'cc');
+  const mix = (await r.core.call('GET', 'api/appointments?date=2026-12-11')).json.data; assert.strictEqual(mix.length, 3); assert.strictEqual(mix[0].status, 'pending'); // pending first, then the archive
+});
+
+test('archive: a deleted/changed row is updated, filtered queries and pending rows never pollute it, writes only on change', async () => {
+  const r = room(); r.live.rows = [row(1, '2026-12-11'), row(2, '2026-12-11')];
+  await r.core.call('GET', 'api/appointments?date=2026-12-11'); let puts = 0; const put = r.st.put; r.st.put = async (k, v) => { puts++; return put(k, v); };
+  await r.core.call('GET', 'api/appointments?date=2026-12-11'); assert.strictEqual(puts, 0); // nothing changed -> nothing written
+  puts = 0; await r.core.call('GET', 'api/appointments?date=2026-12-11'); assert.strictEqual(puts, 0);
+  r.live.rows = [row(1, '2026-12-11', { status: 'arrived' })]; await r.core.call('GET', 'api/appointments?date=2026-12-11'); // row 2 deleted at the clinic, row 1 changed
+  r.live.on = false; const d = (await r.core.call('GET', 'api/appointments?date=2026-12-11')).json.data; assert.deepStrictEqual(d.map((x) => [x.id, x.status]), [[1, 'arrived']]);
+  r.live.on = true; r.live.rows = [row(9, '2026-12-11')]; await r.core.call('GET', 'api/appointments?date=2026-12-11&doctor_id=5'); // filtered: must not replace the day
+  r.live.on = false; assert.deepStrictEqual((await r.core.call('GET', 'api/appointments?date=2026-12-11')).json.data.map((x) => x.id), [1]);
+  assert.strictEqual((await r.core.call('GET', 'api/appointments?date=2026-12-11&doctor_id=5')).json.data.length, 0); // unknown filter: no archive served
+});
+
+test('archive: rows older than the retention window are pruned', async () => {
+  const r = room(); r.live.rows = [row(1, '2025-11-20')]; await r.core.call('GET', 'api/appointments?date=2025-11-20'); assert.strictEqual([...(await r.st.list({ prefix: 'ap:' })).keys()].length, 1);
+  r.tick(20 * 864e5); r.live.rows = [row(2, '2026-12-11')]; await r.core.call('GET', 'api/appointments?date=2026-12-11');
+  assert.strictEqual([...(await r.st.list({ prefix: 'ap:' })).keys()].some((k) => k.includes('2025-11-20')), false); assert.ok(ARCHIVE_DAYS >= 365);
+});

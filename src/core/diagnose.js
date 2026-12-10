@@ -35,7 +35,7 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 // run(): scan; with fix=true also repairs what is safe. Returns { findings:[{code,count,fixed,detail}], snapshot, ok }
 function run(db, svc, { fix = false, snapshotDir = null, now = Date.now() } = {}) {
   const found = []; const add = (code, count, fixed, detail) => { if (count > 0) found.push({ code, name: byCode(code).name, count, fixed: !!fixed, detail: detail || '' }); };
-  const ic = db.get('PRAGMA integrity_check'); const integ = ic && (ic.integrity_check || Object.values(ic)[0]); if (integ !== 'ok') { add('E101', 1, false, String(integ).slice(0, 200)); return { findings: found, snapshot: null, ok: false }; }
+  const ic = db.get(fix ? 'PRAGMA integrity_check' : 'PRAGMA quick_check'); // the silent periodic scan uses the fast check; a repair run does the full one const integ = ic && (ic.integrity_check || Object.values(ic)[0]); if (integ !== 'ok') { add('E101', 1, false, String(integ).slice(0, 200)); return { findings: found, snapshot: null, ok: false }; }
   let snap = null; const guard = () => { if (fix && !snap) snap = snapshot(db, snapshotDir); };
   const today = svc ? svc.today() : new Date(now).toISOString().slice(0, 10);
   const ACT = "('booked','arrived','in_session')";

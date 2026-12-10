@@ -61,3 +61,27 @@ test('hub mode: centres and bookings go through the hub with only HUB_URL + HUB_
   const r = await go('POST', 'babil/appointments', { patientName: 'x', agent: 'Spoof' }); assert.strictEqual(r.status, 202); assert.strictEqual(calls[1].u, 'https://hub.example/v1/c/babil/api/appointments'); assert.strictEqual(JSON.parse(calls[1].init.body).agent, 'Sara');
   assert.strictEqual((await go('GET', 'Bad!/doctors')).status, 404); assert.strictEqual((await go('DELETE', 'babil/appointments/1')).status, 405);
 });
+
+test('hub registry: login/active/password go through the hub, old AGENTS variable is the fallback', async () => {
+  const { _resetCache } = await import('../functions/_store.js');
+  const { onRequestPost: pw } = await import('../functions/auth/password.js'); const { onRequestGet: agList, onRequestPost: agPost } = await import('../functions/auth/agents.js');
+  _resetCache(); const e = { ...env(), HUB_URL: 'https://hub.test', HUB_KEY: 'hk' }; const seen = []; let mode = 'ok';
+  globalThis.fetch = async (u, init) => { const p = new URL(String(u)).pathname; seen.push([p, init.method, init.headers]); if (mode === 'down') throw new Error('net');
+    if (p === '/v1/agents/login') { const b = JSON.parse(init.body); if (mode === 'empty') return new Response(JSON.stringify({ ok: false, code: 'NO_AGENTS' }), { status: 404 }); return b.password === 'good-pass' ? new Response(JSON.stringify({ ok: true, name: 'سارة' })) : new Response(JSON.stringify({ ok: false, code: 'BAD' }), { status: 401 }); }
+    if (p === '/v1/agents/check') return new Response(JSON.stringify({ ok: true, active: false }));
+    if (p === '/v1/agents/password') return new Response(JSON.stringify({ ok: true }));
+    return new Response(JSON.stringify({ ok: true, data: [] })); };
+  const r = await (await login({ request: post('/auth/login', { email: 'x@y.co', password: 'good-pass' }), env: e })).json(); assert.ok(r.ok && r.name === 'سارة'); assert.strictEqual(seen[0][2]['X-Hub-Key'], 'hk');
+  assert.strictEqual((await login({ request: post('/auth/login', { email: 'x@y.co', password: 'nope-pass' }), env: e })).status, 401);
+  assert.strictEqual((await login({ request: post('/auth/login', { email: 'sara@call.co', password: 'Temp-1234' }), env: e })).status, 401); // a hub account list is authoritative: the old variable cannot override a refusal
+  mode = 'empty'; assert.strictEqual((await login({ request: post('/auth/login', { email: 'sara@call.co', password: 'Temp-1234' }), env: e })).status, 200); // nobody registered yet -> AGENTS still works
+  mode = 'down'; assert.strictEqual((await login({ request: post('/auth/login', { email: 'sara@call.co', password: 'Temp-1234' }), env: e })).status, 200); // hub unreachable -> AGENTS fallback
+  mode = 'ok'; const tok = await signToken(e.SESSION_SECRET, { e: 'x@y.co', n: 'X', m: false, exp: Date.now() + 1e5 });
+  const act = await proxy({ request: new Request('https://cc.test/api/centers', { headers: { Authorization: 'Bearer ' + tok } }), env: e, params: { path: ['centers'] } }); assert.strictEqual(act.status, 401); // disabled in the registry
+  const ch = await (await pw({ request: post('/auth/password', { oldPassword: 'good-pass', newPassword: 'newpass1' }, tok), env: e })).json(); assert.ok(ch.ok && ch.token);
+  assert.strictEqual((await pw({ request: post('/auth/password', { oldPassword: 'good-pass', newPassword: 'x' }, tok), env: e })).status, 400);
+  assert.strictEqual((await agList({ request: new Request('https://cc.test/auth/agents'), env: e })).status, 401); // no admin key typed
+  const ad = await agPost({ request: new Request('https://cc.test/auth/agents', { method: 'POST', headers: { 'X-Admin-Key': 'ak' }, body: JSON.stringify({ email: 'a@b.co', password: 'secret1' }) }), env: e }); assert.strictEqual(ad.status, 200);
+  const last = seen[seen.length - 1]; assert.strictEqual(last[2]['X-Admin-Key'], 'ak'); assert.strictEqual(last[2]['X-Hub-Key'], undefined);
+  _resetCache();
+});

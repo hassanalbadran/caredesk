@@ -32,3 +32,8 @@ Clinics do **nothing** except tick *الربط السحابي* in Settings (the 
 Auth: `X-Hub-Key` (call-centre: API routes only) · `Bearer` token minted by the dashboard: `dev` (desktop), `own` (clinic owner's phone: its centre only), `adm` (developer: all centres).
 
 Tests: `npm test` (room logic + the real desktop client over fake sockets + tokens). The Worker/DO wrapper itself (`src/index.js`) is only syntax-checked locally — first deploy is its first real run.
+
+
+## Agents + archive (v1.2.6)
+- `Registry` Durable Object (migration v2): `/v1/agents/login|check|password` (X-Hub-Key = call-centre key), `/v1/agents` GET/POST/DELETE (X-Admin-Key = secret `ADMIN_KEY`, or an admin token).
+- Room archive: live `GET api/appointments?date|from|to` results are mirrored (`ap:<date>:<id>`, changed rows only, 400 days); offline reads return pending + archive (`offline:true, archive:true`). Filtered queries are never mirrored.
