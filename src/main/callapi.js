@@ -22,7 +22,7 @@ function create({ svc, keys, touch = () => {}, onChange = () => {}, plane = null
     const h = String(req.headers.authorization || ''); const k = h.startsWith('Bearer ') ? h.slice(7).trim() : String(req.headers['x-api-key'] || '').trim(); if (!k) return null;
     const hh = Buffer.from(hashKey(k)); return keys().find((x) => { const a = Buffer.from(x.hash); return a.length === hh.length && crypto.timingSafeEqual(a, hh); }) || null;
   }
-  const fields = (b, key) => ({ doctorId: b.doctorId == null ? undefined : Number(b.doctorId) || 0, patientName: txt(b.patientName ?? b.name, 120), phone: txt(b.phone, 30), time: txt(b.time, 5), clientId: /^[\w-]{6,40}$/.test(String(b.clientId || '')) ? String(b.clientId) : null, source: key.id === 'link' && b.source === 'callcenter' ? 'callcenter' : 'clinic', status: ['booked', 'arrived', 'finished'].includes(b.status) ? b.status : undefined, kind: b.type === 'therapy' ? 'therapy' : undefined, age: b.age === undefined ? undefined : (b.age === null || b.age === '' ? null : Number(b.age)), address: txt(b.address, 200), date: txt(b.date, 10), by: txt(b.agent ?? b.addedBy, 60) || key.name });
+  const fields = (b, key) => ({ doctorId: b.doctorId == null ? undefined : Number(b.doctorId) || 0, patientName: txt(b.patientName ?? b.name, 120), phone: txt(b.phone, 30), time: txt(b.time, 5), clientId: /^[\w-]{6,40}$/.test(String(b.clientId || '')) ? String(b.clientId) : null, source: key.id === 'link' && b.source === 'callcenter' ? 'callcenter' : 'clinic', preferredSeq: key.id === 'link' && b.source === 'callcenter' && Number.isInteger(Number(b.preferredSeq)) ? Number(b.preferredSeq) : null, status: ['booked', 'arrived', 'finished'].includes(b.status) ? b.status : undefined, kind: b.type === 'therapy' ? 'therapy' : undefined, age: b.age === undefined ? undefined : (b.age === null || b.age === '' ? null : Number(b.age)), address: txt(b.address, 200), date: txt(b.date, 10), by: txt(b.agent ?? b.addedBy, 60) || key.name });
   const handler = async (req, res) => {
     if (req.method === 'OPTIONS') return send(res, 204, {});
     const ip = (req.socket && req.socket.remoteAddress) || '?'; const f = fails.get(ip) || { n: 0, until: 0 }; if (Date.now() < f.until) return err(res, 429, 'too many failed attempts');
@@ -42,7 +42,7 @@ function create({ svc, keys, touch = () => {}, onChange = () => {}, plane = null
       }
       if (req.method === 'POST' && p === '/api/appointments') {
         if (!need('add')) return; const b = fields(await readBody(req), key); if (!b.patientName) return err(res, 400, 'patientName is required'); if (!b.date || !DATE.test(b.date)) return err(res, 400, 'date (YYYY-MM-DD) is required');
-        const r = svc().addDoctorAppt({ doctorId: b.doctorId, patientName: b.patientName, phone: b.phone, age: b.age, address: b.address, date: b.date, addedBy: b.by, kind: b.kind, time: b.time || null, clientId: b.clientId, source: b.source }, actor); onChange({ kind: 'add', id: r.id, name: b.patientName, by: b.by, missing: r.missing });
+        const r = svc().addDoctorAppt({ doctorId: b.doctorId, patientName: b.patientName, phone: b.phone, age: b.age, address: b.address, date: b.date, addedBy: b.by, kind: b.kind, time: b.time || null, clientId: b.clientId, source: b.source, preferredSeq: b.preferredSeq }, actor); onChange({ kind: 'add', id: r.id, name: b.patientName, by: b.by, missing: r.missing });
         return send(res, 201, { ok: true, data: r });
       }
       const m = /^\/api\/appointments\/(\d+)$/.exec(p);

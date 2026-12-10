@@ -29,7 +29,7 @@ function create({ file = null, win, probe, reload, crash = () => {}, memory = ()
     } finally { ticking = false; }
   };
   return {
-    state: st, tick, lag, doReload,
+    state: st, tick, lag, doReload, note: (o) => line(o),
     start() { last = now(); ivs = [setIntervalFn(lag, 1000), setIntervalFn(tick, TICK)]; line({ ev: 'start' }); },
     stop() { ivs.forEach((i) => clearIntervalFn(i)); ivs = []; },
     onGone(reason) { line({ ev: 'renderer-gone', reason }); if (reason !== 'clean-exit' && reason !== 'killed') setTimeout(() => doReload('renderer gone: ' + reason), 500); },

@@ -108,17 +108,25 @@ export class RoomCore {
     let expired = 0;
     const res = await this.mutex(async () => {
       const all = (await this.storage.get('q')) || [], q = all.filter((x) => this.now() - x.at < QUEUE_TTL); expired = all.length - q.length; const cid = CID.test(String(body.clientId || '')) ? String(body.clientId) : null;
-      if (cid && q.some((x) => x.qid === cid)) return { status: 202, json: { ok: true, queued: true, duplicate: true, data: { id: null, seq: null, missing: [] }, queuedCount: q.length, queueLimit: QUEUE_MAX } }; // double tap / retry
+      if (cid && q.some((x) => x.qid === cid)) return { status: 202, json: { ok: true, queued: true, duplicate: true, data: { id: null, seq: (q.find((x) => x.qid === cid) || {}).seq || null, missing: [], provisional: true }, queuedCount: q.length, queueLimit: QUEUE_MAX } }; // double tap / retry
       const limit = cc ? QUEUE_MAX : QUEUE_MAX - QUEUE_HEADROOM_MIN; // ordinary traffic can never use the last places: they are reserved for the call-centre
       if (q.length >= limit) return { status: 429, json: { ok: false, error: 'queue full', code: 'QUEUE_FULL', queued: q.length, limit } };
-      q.push({ qid: cid || 'q' + this.now().toString(36) + (++this.seq), at: this.now(), method, path, body, tries: 0 }); await this.storage.put('q', q);
-      return { status: 202, json: { ok: true, queued: true, data: { id: null, seq: null, missing: [] }, queuedCount: q.length, queueLimit: QUEUE_MAX } };
+      const seq = cc ? await this._provisionalSeq(body, q) : 0; const item = { qid: cid || 'q' + this.now().toString(36) + (++this.seq), at: this.now(), method, path, body: seq ? { ...body, preferredSeq: seq } : body, tries: 0, ...(seq ? { seq } : {}) }; q.push(item); await this.storage.put('q', q);
+      return { status: 202, json: { ok: true, queued: true, data: { id: null, seq: seq || null, missing: [], provisional: !!seq }, queuedCount: q.length, queueLimit: QUEUE_MAX } };
     });
     if (expired) await this.addEvent({ name: 'queued.expired', data: { count: expired } });
     if (this.live().length) { try { Promise.resolve(this.scheduleFlush ? this.scheduleFlush() : this.flush()).catch(() => {}); } catch { /* next hello flushes */ } } // the PC came back while we were storing
     return res;
   }
-  _pendingRow(x) { const b = x.body || {}; return { id: x.qid, clientId: x.qid, doctor_id: Number(b.doctorId) || 0, patient_name: b.patientName || b.name || '', phone: b.phone || '', age: b.age == null ? null : b.age, address: b.address || '', date: b.date, seq: null, status: 'pending', wait_seconds: 0, added_by: b.agent || '', missing: [], kind: b.type === 'therapy' ? 'therapy' : 'doctor', time: b.time || '', pending: true }; }
+  // Queue number for a booking taken while the clinic PC is off: the next number after what the clinic last reported for that doctor/day (archive) and what is already waiting here.
+  // The clinic PC keeps this number when the booking arrives (call-centre numbers have priority), so what the agent tells the patient stays true.
+  async _provisionalSeq(body, q) {
+    const did = Number(body.doctorId) || 0; if (!did || body.type === 'therapy' || body.kind === 'therapy' || !DAY.test(String(body.date || ''))) return 0;
+    const d = (await this.doctors()) || {}; const arch = await this.archived('api/appointments?date=' + body.date);
+    let m = Math.max(Number(d.blank) || 0, ...arch.filter((x) => Number(x.doctor_id) === did && x.kind !== 'therapy').map((x) => Number(x.seq) || 0), ...q.filter((x) => x.seq && Number((x.body || {}).doctorId) === did && (x.body || {}).date === body.date).map((x) => x.seq));
+    return m + 1;
+  }
+  _pendingRow(x) { const b = x.body || {}; return { id: x.qid, clientId: x.qid, doctor_id: Number(b.doctorId) || 0, patient_name: b.patientName || b.name || '', phone: b.phone || '', age: b.age == null ? null : b.age, address: b.address || '', date: b.date, seq: x.seq || null, provisional: !!x.seq, status: 'pending', wait_seconds: 0, added_by: b.agent || '', missing: [], kind: b.type === 'therapy' ? 'therapy' : 'doctor', time: b.time || '', pending: true }; }
   async call(method, path, body, role) {
     const key = method + ' ' + path.split('?')[0];
     if (QUEUABLE.test(key)) return this._book(method, path, body || {}, role);
@@ -149,7 +157,7 @@ export class RoomCore {
     const now = this.now();
     if (m.t === 'hello') { this.touch(ws, { name: String(m.name || '').slice(0, 60), version: String(m.version || '').slice(0, 20), lastSeen: now }); await this.flush(); }
     else if (m.t === 'hb') this.touch(ws, { lastSeen: now });
-    else if (m.t === 'sync' && Array.isArray(m.doctors)) await this.storage.put('doctors', { at: now, list: m.doctors.slice(0, 50).map((d) => ({ id: Number(d.id) || 0, name: String(d.name || '').slice(0, 120), start: d.start || null, end: d.end || null, days_off: Array.isArray(d.days_off) ? d.days_off.slice(0, 400) : [], est_min: Number(d.est_min) || null })) });
+    else if (m.t === 'sync' && Array.isArray(m.doctors)) await this.storage.put('doctors', { at: now, blank: Math.max(0, Math.min(50, Number(m.blank) || 0)), list: m.doctors.slice(0, 50).map((d) => ({ id: Number(d.id) || 0, name: String(d.name || '').slice(0, 120), start: d.start || null, end: d.end || null, days_off: Array.isArray(d.days_off) ? d.days_off.slice(0, 400) : [], est_min: Number(d.est_min) || null })) });
     else if (m.t === 'plane') { const all = (Array.isArray(m.secrets) ? m.secrets : [m.secret]).map((x) => String(x || '').slice(0, 200)).filter((x) => x.length >= 8).slice(0, 10); if (all.length) { await this.storage.put('planeSecrets', all); await this.storage.put('planeSecret', all[0]); } }
     else if (m.t === 'cfgput') { const b = m.bundle; if (b && typeof b === 'object' && b.data && JSON.stringify(b).length < 900000) { const cur = await this.storage.get('cfg'); if (!cur || Number(b.v) > Number(cur.v)) { const nb = { v: Number(b.v) || 1, ts: now, by: String(m.name || '').slice(0, 60), data: b.data }; await this.storage.put('cfg', nb); for (const s of this.sockets()) if (s.ws !== ws) { try { s.ws.send(JSON.stringify({ t: 'cfg', bundle: nb })); } catch { /* closing */ } } } else { try { ws.send(JSON.stringify({ t: 'cfg', bundle: cur })); } catch { /* closing */ } } } }
     else if (m.t === 'cfgpull') { const cur = (await this.storage.get('cfg')) || null; try { ws.send(JSON.stringify({ t: 'cfg', bundle: cur })); } catch { /* closing */ } }

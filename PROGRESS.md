@@ -100,3 +100,8 @@ NOTE: DeepSeek fragments (TS/React/better-sqlite3) were NOT adopted (conflict wi
 
 - (v1.2.6, same release) Cloudflare-only: hub Registry DO (call-centre agents, PBKDF2, lockout, ADMIN_KEY) + bookings archive in Room (replaces Google Sheet Store); Pages login/password/agents via hub with AGENTS/GAS fallback; `callcenter/public/agents.html`. See docs/CLOUDFLARE-ONLY-ar.md.
 - (v1.2.6) Anti-freeze: src/main/watchdog.js (window probe + auto reload, lag monitor, health.log), Chromium no-throttle switches, powerSaveBlocker, sweep throttled, diagnose quick_check, single diag timer, CD.on defined (listeners were no-ops). Tests: 135 unit (+watchdog), hub 36, callcenter 14, UI v1-v6.
+
+## v1.2.7
+- Call-centre offline numbering: hub gives a provisional queue number (after the clinic's last reported number for that doctor/day + numbers already waiting; blank slots sent by the desktop in the `sync` frame) and stores it as `preferredSeq`; desktop `Service._claimSeq` keeps it on delivery (call-centre priority: clinic rows move to the next free numbers, never another call-centre row). Call-centre UI shows the number in the toast/list.
+- Call-centre booking form: "حسب الدور" (by turn) is offered for every doctor, default; hours are optional. Fixed missing `refresh` icon.
+- health.log notes `call-in` events (freeze at incoming call investigation). Tests: root 136, hub 37, callcenter 14 + ui.mjs.

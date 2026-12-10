@@ -2,9 +2,9 @@
 // CareDesk Link client: ONE outbound WebSocket from this PC to the hub (no open ports, no tunnel, works behind any router/NAT).
 // The hub forwards call-centre bookings and phone commands here; requests are answered by the same code as the local HTTP API.
 const SLOW = [1000, 2000, 5000, 10000, 30000, 60000];
-function create({ getToken, hubUrl, handle, command, name, version, snapshot = () => null, planeSecret = () => '', onCfg = () => {}, onRep = () => {}, syncEngine = null, syncCenter = () => '', fetchFn = globalThis.fetch, WS = globalThis.WebSocket, setTimeoutFn = setTimeout, clearTimeoutFn = clearTimeout, setIntervalFn = setInterval, clearIntervalFn = clearInterval, onState = () => {} }) {
+function create({ getToken, hubUrl, handle, command, name, version, snapshot = () => null, blank = () => 0, planeSecret = () => '', onCfg = () => {}, onRep = () => {}, syncEngine = null, syncCenter = () => '', fetchFn = globalThis.fetch, WS = globalThis.WebSocket, setTimeoutFn = setTimeout, clearTimeoutFn = clearTimeout, setIntervalFn = setInterval, clearIntervalFn = clearInterval, onState = () => {} }) {
   let ws = null, tries = 0, timer = null, hb = null, want = false, state = 'off', last = null, sent = '', syncBusy = false;
-  const sync = (force) => { try { const d = snapshot(); if (!d) return; const j = JSON.stringify(d); if (force || j !== sent) { sent = j; send({ t: 'sync', doctors: d }); } } catch { /* snapshot is optional */ } }; // doctors + hours: sent on connect and whenever they change
+  const sync = (force) => { try { const d = snapshot(); if (!d) return; const b = Math.max(0, Number(blank()) || 0); const j = JSON.stringify([d, b]); if (force || j !== sent) { sent = j; send({ t: 'sync', doctors: d, blank: b }); } } catch { /* snapshot is optional */ } }; // doctors + hours: sent on connect and whenever they change
   const plane = () => { try { const x = planeSecret(); const all = (Array.isArray(x) ? x : [x]).filter(Boolean); if (all.length) send({ t: 'plane', secret: all[0], secrets: all }); } catch { /* optional */ } };
   async function syncRequest(method, path, body) {
     const token = await getToken(), center = syncCenter();

@@ -60,7 +60,7 @@ const names = (pg) => pg.locator('.item .nm').allTextContents();
   // 7) booking: everything is a button (no <select>), doctor -> day -> time, double tap = one booking (same clientId)
   await pg.click('#addBtn'); await pg.waitForSelector('#sheet .opt'); ok((await pg.locator('#sheet select').count()) === 0, 'no dropdowns'); await pg.screenshot({ path: `${SH}/cc-book0.png` });
   await pg.click('#sheet [data-doc="1"]'); const days = await pg.locator('#sheet [data-day]').evaluateAll((o) => o.map((x) => new Date(x.dataset.day + 'T12:00:00').getDay())); ok(days.length > 20 && !days.includes(5), 'Friday excluded');
-  const times = await pg.locator('#sheet [data-t]').allTextContents(); ok(times.length === 4 && times.every((x) => /^(4|5):\d\d م/.test(x)), 'doctor hours only ' + times.join('|'));
+  const times = await pg.locator('#sheet [data-t]').allTextContents(); ok(times.length === 5 && times[0] === 'حسب الدور' && times.slice(1).every((x) => /^(4|5):\d\d م/.test(x)), 'by-turn option first, then the doctor hours ' + times.join('|'));
   await pg.click('#sheet [data-t="17:00"]'); await pg.click('#sheet .btn.pri'); ok(/الاسم مطلوب/.test(await pg.textContent('#sheet .err')), 'name required');
   await pg.fill('#sheet input >> nth=0', 'مراجع جديد'); await pg.fill('#sheet input >> nth=1', '٠٧٧٠١١١٢٢٢٣'); await pg.fill('#sheet input[type=number]', '41'); await pg.screenshot({ path: `${SH}/cc-book1.png` });
   await pg.dblclick('#sheet .btn.pri'); await pg.waitForSelector('#sheetWrap', { state: 'hidden' }); await pg.waitForSelector('.item:has-text("مراجع جديد")');

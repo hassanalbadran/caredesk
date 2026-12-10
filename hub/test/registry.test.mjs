@@ -76,3 +76,16 @@ test('archive: rows older than the retention window are pruned', async () => {
   r.tick(20 * 864e5); r.live.rows = [row(2, '2026-12-11')]; await r.core.call('GET', 'api/appointments?date=2026-12-11');
   assert.strictEqual([...(await r.st.list({ prefix: 'ap:' })).keys()].some((k) => k.includes('2025-11-20')), false); assert.ok(ARCHIVE_DAYS >= 365);
 });
+
+test('offline call-centre booking gets a provisional queue number that continues the clinic\'s last numbers, and is kept for delivery', async () => {
+  const r = room(); r.live.rows = [row(1, '2026-12-11', { seq: 4 }), row(2, '2026-12-11', { seq: 5 })];
+  await r.core.call('GET', 'api/appointments?date=2026-12-11'); r.live.on = false;
+  const b = (n, extra = {}) => r.core.call('POST', 'api/appointments', { patientName: 'N' + n, date: '2026-12-11', doctorId: 1, clientId: 'cid-00000' + n, callCenterId: 'callcenter', ...extra }, 'cc');
+  const a1 = await b(1), a2 = await b(2); assert.strictEqual(a1.json.data.seq, 6); assert.strictEqual(a2.json.data.seq, 7); assert.ok(a1.json.data.provisional);
+  assert.strictEqual((await b(1)).json.data.seq, 6); // retry of the same booking keeps its number
+  assert.strictEqual((await b(3, { doctorId: 2 })).json.data.seq, 1); // another doctor: own numbering
+  assert.strictEqual((await b(4, { type: 'therapy', doctorId: 0 })).json.data.seq, null); // therapy has no queue number
+  const q = await r.core.queueSnapshot(); assert.strictEqual(q.queued, 4); const stored = (await r.st.get('q')).find((x) => x.qid === 'cid-000001'); assert.strictEqual(stored.body.preferredSeq, 6);
+  const shown = (await r.core.call('GET', 'api/appointments?date=2026-12-11')).json.data; assert.deepStrictEqual(shown.filter((x) => x.status === 'pending' && x.doctor_id === 1).map((x) => x.seq).sort(), [6, 7]);
+  assert.strictEqual((await r.core.call('POST', 'api/appointments', { patientName: 'Walk', date: '2026-12-11', doctorId: 1 })).json.data.seq, null); // ordinary (non call-centre) bookings are not numbered here
+});

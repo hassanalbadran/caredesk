@@ -82,3 +82,15 @@ test('doctor visit flow: arrived -> in_room -> away (test) -> back -> in_room ->
   T += 600e3; assert.strictEqual(svc.listDoctorAppts({ doctorId: d, date: '2026-12-07' })[0].wait_seconds, 300); S('arrived'); T += 60e3; r = S('in_room'); assert.strictEqual(r.wait_seconds, 360);
   T += 180e3; r = S('finished'); assert.deepStrictEqual([r.wait_seconds, r.consult_seconds], [360, 300]); T += 999e3; assert.strictEqual(svc.listDoctorAppts({ doctorId: d, date: '2026-12-07' })[0].consult_seconds, 300);
 });
+
+test('call-centre booking taken offline keeps its announced number; clinic rows on/after it move down, never another call-centre row', () => {
+  const { svc, doc, A } = setup(); const date = '2026-12-11'; const add = (n, source, preferredSeq) => svc.addDoctorAppt({ doctorId: doc, patientName: n, date, source, preferredSeq }, A);
+  const c1 = add('clinic-1', 'clinic'), c2 = add('clinic-2', 'clinic'), b = c1.seq; assert.strictEqual(c2.seq, b + 1); // numbering starts after the blank slots
+  const cc = add('cc-A', 'callcenter', b + 1); assert.strictEqual(cc.seq, b + 1); // wanted number is taken by a clinic row -> call-centre wins
+  const seqs = () => Object.fromEntries(svc.listDoctorAppts({ doctorId: doc, date }).map((r) => [r.patient_name, r.seq - b])); assert.deepStrictEqual(seqs(), { 'clinic-1': 0, 'cc-A': 1, 'clinic-2': 2 });
+  assert.strictEqual(add('cc-B', 'callcenter', b + 3).seq, b + 3); // free number: taken as is
+  assert.strictEqual(add('cc-C', 'callcenter', b + 1).seq, b + 4); // belongs to another call-centre booking: never stolen, goes to the end
+  assert.deepStrictEqual(seqs(), { 'clinic-1': 0, 'cc-A': 1, 'clinic-2': 2, 'cc-B': 3, 'cc-C': 4 });
+  assert.strictEqual(add('clinic-3', 'clinic', b).seq, b + 5); // clinic bookings ignore the hint
+  assert.strictEqual(add('cc-D', 'callcenter', b).seq, b); assert.deepStrictEqual(seqs(), { 'cc-D': 0, 'cc-A': 1, 'clinic-1': 2, 'cc-B': 3, 'cc-C': 4, 'clinic-2': 5, 'clinic-3': 6 });
+});

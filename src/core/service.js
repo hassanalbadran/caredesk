@@ -145,8 +145,17 @@ class Service {
     return [!doctorId && 'doctor', (age === null || age === undefined || age === '') && 'age', !String(address || '').trim() && 'address', !String(phone || '').trim() && 'phone'].filter(Boolean).join(',') || null;
   }
   _nextSeq(doctorId, date) { const blank = Math.max(0, Number(this.db.settings().doctorQueue?.blankSlots) || 0); return Math.max(blank, this.db.get('SELECT COALESCE(MAX(seq),0) m FROM doctor_appointments WHERE doctor_id=? AND date=?', doctorId, date).m) + 1; }
+  // A booking the call-centre took while the clinic PC was off already has a number (told to the patient). Keep it: call-centre numbers have priority, so clinic rows
+  // that sit on/after it move down to the next free numbers (never another call-centre row). Returns the number, or 0 when it cannot be honoured.
+  _claimSeq(did, d, pref) {
+    const p = Number(pref); if (!Number.isInteger(p) || p < 1 || p > 999) return 0;
+    const occ = this.db.get('SELECT source FROM doctor_appointments WHERE doctor_id=? AND date=? AND seq=?', did, d, p); if (!occ) return p; if (occ.source === 'callcenter') return 0;
+    const rows = this.db.all('SELECT id,seq,source FROM doctor_appointments WHERE doctor_id=? AND date=? AND seq>=? ORDER BY seq,id', did, d, p); const taken = new Set(rows.filter((x) => x.source === 'callcenter').map((x) => x.seq)); let n = p + 1;
+    for (const r of rows.filter((x) => x.source !== 'callcenter')) { while (taken.has(n)) n++; if (r.seq !== n) this.db.run('UPDATE doctor_appointments SET seq=?,updated_at=? WHERE id=?', n, this.now(), r.id); n++; }
+    return p;
+  }
   // doctorId 0/empty = not chosen yet (flagged "doctor" in missing). Numbering starts after the configured blank rows.
-  addDoctorAppt({ doctorId = 0, patientName, phone = '', age = null, address = '', date = null, patientId = null, addedBy = null, kind = 'doctor', time = null, clientId = null, source = 'clinic' }, actor) {
+  addDoctorAppt({ doctorId = 0, patientName, phone = '', age = null, address = '', date = null, patientId = null, addedBy = null, kind = 'doctor', time = null, clientId = null, source = 'clinic', preferredSeq = null }, actor) {
     const cid = clientId ? String(clientId).slice(0, 40) : null; if (cid) { const dup = this.db.get('SELECT id,seq,missing m FROM doctor_appointments WHERE client_id=?', cid); if (dup) return { id: dup.id, seq: dup.seq, missing: (dup.m || '').split(',').filter(Boolean), dayOff: false, duplicate: true }; } // same request sent twice (double tap, retry, queue redelivery) = same booking
     if (!['doctor', 'therapy'].includes(kind)) throw new Error('bad kind'); const did = kind === 'therapy' ? 0 : Number(doctorId) || 0; const doc = did ? this.db.get('SELECT * FROM doctors WHERE id=? AND active=1', did) : null; if (did && !doc) throw new Error('doctor not found');
     const name = String(patientName || '').trim(); if (!name) throw new Error('name required'); source = source === 'callcenter' ? 'callcenter' : 'clinic';
@@ -156,7 +165,7 @@ class Service {
     if (tm && doc && doc.start && doc.end && (tm < doc.start || tm >= doc.end)) throw new Error('time outside the doctor hours');
     let id; let seq;
     this.db.tx(() => {
-      seq = this._nextSeq(did, d);
+      seq = (kind === 'doctor' && source === 'callcenter' && this._claimSeq(did, d, preferredSeq)) || this._nextSeq(did, d);
       id = Number(this.db.run('INSERT INTO doctor_appointments(doctor_id,patient_id,patient_name,phone,age,address,date,seq,source,priority_seq,added_by,created_at,updated_at,missing,kind,time,client_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', did, patientId || null, name, String(phone || '').trim() || null, ag, String(address || '').trim() || null, d, seq, source, source === 'callcenter' ? seq : null, addedBy || (actor && actor.name) || null, this.now(), this.now(), this._missing(did, ag, address, phone, kind), kind, tm, cid).lastInsertRowid);
     });
     const dow = new Date(d + 'T00:00:00Z').getUTCDay();
