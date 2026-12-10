@@ -53,16 +53,24 @@ const away = (e) => { if (menu && !menu.contains(e.target) && !(e.target.closest
 document.addEventListener('pointerdown', away, true); window.addEventListener('blur', () => CD.closeCtx()); window.addEventListener('resize', () => CD.closeCtx());
 
 // text fields: cut / copy / paste / select-all
-const fieldMenu = (el) => { const ro = el.readOnly || el.disabled; const sel = el.selectionStart !== el.selectionEnd; return [
-  !ro && { icon: 'x', label: t('ctx.cut'), disabled: !sel, onclick: () => { document.execCommand('cut'); } }, { icon: 'save', label: t('ctx.copy'), disabled: !sel, onclick: () => { document.execCommand('copy'); } },
-  !ro && { icon: 'download', label: t('ctx.paste'), onclick: async () => { el.focus(); try { const tx = await navigator.clipboard.readText(); document.execCommand('insertText', false, tx); } catch { /* clipboard blocked */ } } },
-  { sep: 1 }, { icon: 'check', label: t('ctx.selAll'), onclick: () => { el.focus(); el.select(); } }]; };
+// Right-click menu of a text box. The menu takes focus away from the box, so the selection is captured NOW and the system clipboard is used from the main process
+// (execCommand needs focus; navigator.clipboard.readText is denied by the app's permission handler — both made cut/copy/paste silently do nothing).
+const fieldMenu = (el) => {
+  const ro = el.readOnly || el.disabled; const a = el.selectionStart || 0, z = el.selectionEnd || 0, sel = z > a, txt = String(el.value || '').slice(a, z);
+  const put = (v) => { el.focus(); el.setRangeText(v, a, z, 'end'); el.dispatchEvent(new Event('input', { bubbles: true })); };
+  const copy = () => CD.sys('copyText', { text: txt }).catch(() => {});
+  return [
+    !ro && { icon: 'x', label: t('ctx.cut'), disabled: !sel, onclick: async () => { await copy(); put(''); } },
+    { icon: 'save', label: t('ctx.copy'), disabled: !sel, onclick: () => { copy(); el.focus(); el.setSelectionRange(a, z); } },
+    !ro && { icon: 'download', label: t('ctx.paste'), onclick: async () => { let tx = ''; try { tx = await CD.sys('pasteText'); } catch { /* ignore */ } if (tx) put(String(tx).replace(el.tagName === 'INPUT' ? /[\r\n]+/g : /$^/, ' ')); else el.focus(); } },
+    { sep: 1 }, { icon: 'check', label: t('ctx.selAll'), onclick: () => { el.focus(); el.select(); } }];
+};
 document.addEventListener('contextmenu', (e) => {
   e.preventDefault();
   for (let n = e.target; n && n !== document; n = n.parentNode) {
     const fn = reg.get(n); if (fn) { const items = fn(e); if (items && items.length) return CD.ctx(e, items); }
     if (n.matches && n.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea')) return CD.ctx(e, fieldMenu(n));
   }
-  const sel = String(window.getSelection()); CD.ctx(e, [sel && { icon: 'save', label: t('ctx.copy'), onclick: () => document.execCommand('copy') }, CD.newPatientItem ? CD.newPatientItem({ onDone: () => CD.refresh() }) : null, { icon: 'refresh', label: t('ctx.refresh'), onclick: () => CD.refresh() }]);
+  const sel = String(window.getSelection()); CD.ctx(e, [sel && { icon: 'save', label: t('ctx.copy'), onclick: () => CD.sys('copyText', { text: sel }).catch(() => {}) }, CD.newPatientItem ? CD.newPatientItem({ onDone: () => CD.refresh() }) : null, { icon: 'refresh', label: t('ctx.refresh'), onclick: () => CD.refresh() }]);
 });
 })();

@@ -272,6 +272,7 @@ const SYS = {
   planeSnapshot: ({ id }) => planeInst().snapshotGet(id),
   planeSend: async ({ therapistId, kind, date }) => { needAdmin(); const d = date || svc.today(); if (therapistId) return { sent: (await planeInst().sendList(Number(therapistId), kind === 'week' ? 'week' : 'day', d)) ? 1 : 0 }; return planeInst().sendAll(kind === 'week' ? 'week' : 'day', d); },
   planeSummary: ({ date }) => planeInst().summary(date || svc.today()),
+  pasteText: () => clipboard.readText().slice(0, 20000),
   copyText: ({ text }) => { clipboard.writeText(String(text == null ? '' : text).slice(0, 5000)); return true; }, // the system clipboard from the main process always works (navigator.clipboard needs focus/permission)
   linkStatus: () => { needAdmin(); return { available: !!cfg.hubUrl, enabled: linkCfg().enabled, signedIn: !!(cache.account && cache.account.session), center: linkInfo.center, error: linkInfo.error, role: db.getSetting('sync.role', 'primary'), sync: link().syncStatus(), ...link().status(), cfg: (() => { try { return cfgsync().status(); } catch { return null; } })() }; },
   replStatus: () => ({ ...repl().status(), link: linkInst ? link().status().state : 'off', dev: repl().dev() }),

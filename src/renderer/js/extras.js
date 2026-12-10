@@ -141,7 +141,7 @@ CD.devPanel = async () => {
     CD.dialog({ title: t('dev.title'), body: h('div', { style: { display: 'grid', gap: '14px' } },
       h('.row', h('b', t('dev.net')), h('.sp'), h('label.chk.row', off, t('dev.offline'))),
       h('.row', h('button.btn.sm', { onclick: () => CD.try(async () => { await CD.sys('heartbeat'); await refresh(); CD.toast('OK'); }) }, ic('refresh', 's'), t('dev.hb')), h('button.btn.sm', { onclick: () => CD.sys('devtools') }, ic('tools', 's'), t('dev.tools'))),
-      h('b', t('dev.state')), info, h('.row', h('b', t('dev.errors')), h('.sp'), h('button.btn.sm', { onclick: () => { CD.errLog.length = 0; refresh(); } }, t('dev.clear')), h('button.btn.sm', { onclick: () => navigator.clipboard.writeText(info.textContent + '\n\n' + errs.textContent).then(() => CD.toast('OK')) }, t('dev.copy'))), errs) });
+      h('b', t('dev.state')), info, h('.row', h('b', t('dev.errors')), h('.sp'), h('button.btn.sm', { onclick: () => { CD.errLog.length = 0; refresh(); } }, t('dev.clear')), h('button.btn.sm', { onclick: () => CD.copy(info.textContent + '\n\n' + errs.textContent) }, t('dev.copy'))), errs) });
     refresh();
   }
 };
