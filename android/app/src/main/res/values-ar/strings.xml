@@ -83,4 +83,19 @@
     <string name="opt_light">فاتح</string>
     <string name="opt_dark">داكن</string>
     <string name="tip_calendar">اضغط على أي يوم لعرض جلساته</string>
+    <string name="set_updates">التحديثات</string>
+    <string name="upd_version">النسخة المثبّتة</string>
+    <string name="upd_check">البحث عن تحديث</string>
+    <string name="upd_checking">جارٍ البحث…</string>
+    <string name="upd_latest">أنت على أحدث نسخة</string>
+    <string name="upd_available">النسخة %1$s متوفرة</string>
+    <string name="upd_beta">تجريبية</string>
+    <string name="upd_install">حدّث الآن</string>
+    <string name="upd_later">لاحقًا</string>
+    <string name="upd_downloading">جارٍ التنزيل… %1$d%%</string>
+    <string name="upd_allow">اسمح بالتثبيت من CareDesk في الشاشة التي فُتحت، ثم اضغط «حدّث الآن» مرة أخرى.</string>
+    <string name="upd_err_offline">لا يوجد اتصال. جرّب عند توفر الإنترنت.</string>
+    <string name="upd_err_limit">GitHub يحدّ الطلبات. جرّب بعد دقائق.</string>
+    <string name="upd_err_installer">لا يوجد مثبّت تطبيقات على هذا الهاتف.</string>
+    <string name="upd_err_other">تعذّر التحديث (%1$s). حاول مرة أخرى.</string>
 </resources>

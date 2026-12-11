@@ -56,7 +56,8 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit) {
         Group(1, stringResource(R.string.set_lang)) {
             Choice(null, listOf("system" to stringResource(R.string.opt_auto), "ar" to "العربية", "en" to "English"), s.lang) { scope.launch { c.settings.setLang(it) } }
         }
-        Group(2, stringResource(R.string.set_about)) {
+        Group(2, stringResource(R.string.set_updates)) { UpdateSection(c) }
+        Group(3, stringResource(R.string.set_about)) {
             Line("CareDesk", BuildConfig.VERSION_NAME)
             Line(stringResource(R.string.set_credit), "Elaph")
         }

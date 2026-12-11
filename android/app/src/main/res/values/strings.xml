@@ -83,4 +83,19 @@
     <string name="opt_light">Light</string>
     <string name="opt_dark">Dark</string>
     <string name="tip_calendar">Tap a day to see its sessions</string>
+    <string name="set_updates">Updates</string>
+    <string name="upd_version">Installed version</string>
+    <string name="upd_check">Check for updates</string>
+    <string name="upd_checking">Checking…</string>
+    <string name="upd_latest">You have the latest version</string>
+    <string name="upd_available">Version %1$s is available</string>
+    <string name="upd_beta">Beta</string>
+    <string name="upd_install">Update now</string>
+    <string name="upd_later">Later</string>
+    <string name="upd_downloading">Downloading… %1$d%%</string>
+    <string name="upd_allow">Allow installs from CareDesk in the screen that opened, then tap Update now again.</string>
+    <string name="upd_err_offline">No connection. Try again when you are online.</string>
+    <string name="upd_err_limit">GitHub is limiting requests. Try again in a few minutes.</string>
+    <string name="upd_err_installer">This phone has no app installer available.</string>
+    <string name="upd_err_other">Could not update (%1$s). Try again.</string>
 </resources>

@@ -8,6 +8,7 @@ import com.hasn2mr.caredesk.admin.data.GasClient
 import com.hasn2mr.caredesk.admin.data.HubSession
 import com.hasn2mr.caredesk.admin.data.Repository
 import com.hasn2mr.caredesk.admin.data.SettingsStore
+import com.hasn2mr.caredesk.admin.data.UpdateManager
 import com.hasn2mr.caredesk.admin.push.Notifications
 
 /** Hand-rolled dependency container (no DI framework needed at this size). */
@@ -18,6 +19,7 @@ class AppContainer(app: Application) {
     val settings = SettingsStore(app)
     val repo = Repository(gas, db, accounts)
     val hub = HubSession(gas, accounts)
+    val updates = UpdateManager(app)
 }
 
 class CareDeskApp : Application() {

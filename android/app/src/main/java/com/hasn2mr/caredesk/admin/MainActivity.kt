@@ -30,6 +30,7 @@ import com.hasn2mr.caredesk.admin.ui.day.DayScreen
 import com.hasn2mr.caredesk.admin.ui.link.LinkScreen
 import com.hasn2mr.caredesk.admin.ui.link.LinkViewModel
 import com.hasn2mr.caredesk.admin.ui.settings.SettingsScreen
+import com.hasn2mr.caredesk.admin.ui.settings.UpdatePrompt
 import com.hasn2mr.caredesk.admin.ui.login.AuthViewModel
 import com.hasn2mr.caredesk.admin.ui.login.LoginScreen
 import com.hasn2mr.caredesk.admin.ui.main.MainScreen
@@ -81,8 +82,10 @@ private fun Root(c: AppContainer, lang: String) {
             val vm: AuthViewModel = viewModel(factory = AuthViewModel.Factory(c, lang))
             LoginScreen(vm)
         }
-        else -> AppNav(c, lang)
+        else -> { AppNav(c, lang); UpdatePrompt(c) }
     }
+    // Quiet check once per launch; failures stay silent, Settings has the manual button.
+    LaunchedEffect(Unit) { c.updates.check(silent = true) }
 }
 
 @Composable

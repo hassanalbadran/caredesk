@@ -108,7 +108,7 @@ class UpdateChecker(
                 val v = r.tag.removePrefix(tagPrefix)
                 if (Versions.parse(v) == null) null else Triple(v, r, apk)
             }
-            .maxWithOrNull { a, b -> Versions.compare(a.first, b.first) }
+            .maxWithOrNull(Comparator { a, b -> Versions.compare(a.first, b.first) })
             ?: return@withContext UpdateCheck.UpToDate
         if (Versions.compare(best.first, current) <= 0) UpdateCheck.UpToDate
         else UpdateCheck.Available(UpdateInfo(best.first, best.second.tag, best.third.url, best.third.size, best.second.body.orEmpty().trim(), best.second.prerelease))
