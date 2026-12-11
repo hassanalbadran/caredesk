@@ -26,7 +26,7 @@ CD.callPatient = async (patientId) => CD.try(async () => {
 let popTimer = null;
 CD.incomingCall = (r) => {
   let box = $('#callpop'); if (!box) { box = h('div#callpop', { popover: 'manual' }); document.body.append(box); }
-  const close = () => { clearTimeout(popTimer); try { box.hidePopover(); } catch { /* ok */ } };
+  const close = () => { clearTimeout(popTimer); box.dataset.live = '0'; try { box.hidePopover(); } catch { /* ok */ } };
   const when = (b) => `${b.time || ''} · ${b.type_name || ''}${b.device_name ? ' · ' + b.device_name : ''}`;
   const docBtn = (name) => (CD.perms.includes('add_patient') ? h('button.btn.sm', { onclick: () => { close(); CD.doctorApptForm({ name, phone: r.number }); } }, ic('plus', 's'), t('cl.doc')) : null);
   const body = !r.matches.length
@@ -35,7 +35,11 @@ CD.incomingCall = (r) => {
         m.next.length ? h('small.dim', `${t('cl.next')}: ${m.next[0].date} ${when(m.next[0])}`) : null,
         h('.row', h('button.btn.pri.sm', { onclick: () => { close(); CD.openProfile(m.id); } }, ic('eye', 's'), t('cl.open')), docBtn(m.name))));
   CD.mount(box, [h('.cp-head', ic('phone', 's'), h('b', t('cl.title')), h('span.cp-num', { style: { direction: 'ltr' } }, r.number), h('.sp'), h('button.btn.ico.sm', { 'data-tip': t('cl.close'), onclick: close, html: ic('x', 's') })), ...body]);
-  try { if (box.matches(':popover-open')) box.hidePopover(); box.showPopover(); } catch { /* ok */ }
+  // A modal dialog (e.g. the booking form) makes everything outside it unclickable, so the card is placed inside the open dialog and moved back to the page when it closes.
+  try { if (box.matches(':popover-open')) box.hidePopover(); } catch { /* ok */ }
+  const dlg = [...document.querySelectorAll('dialog[open]')].pop(); (dlg || document.body).append(box); box.dataset.live = '1';
+  if (dlg) dlg.addEventListener('close', () => { if (box.dataset.live === '1' && !box.isConnected) { document.body.append(box); try { box.showPopover(); } catch { /* ok */ } } }, { once: true });
+  try { box.showPopover(); } catch { /* ok */ }
   clearTimeout(popTimer); popTimer = setTimeout(close, 60000); try { CD.beep && CD.beep('ok'); } catch { /* ok */ }
 };
 

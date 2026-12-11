@@ -46,7 +46,7 @@ class Service {
   call(method, args, actor) {
     if (typeof this[method] !== 'function' || method.startsWith('_') || ['call', 'constructor'].includes(method)) throw new Error('unknown method ' + method);
     const need = PERM_OF[method];
-    if (need && actor && !this._perms(actor).includes(need)) { const e = new Error('forbidden'); e.code = 'FORBIDDEN'; throw e; }
+    if (need && actor && !this._perms(actor).includes(need)) { const e = new Error('forbidden'); e.code = 'FORBIDDEN'; e.need = need; throw e; }
     const out = this[method](args || {}, actor);
     return actor && !this._perms(actor).includes('view_income') ? redactMoney(out) : out;
   }

@@ -89,9 +89,12 @@ const tipHide = () => { tipFor = null; if (tipEl) try { tipEl.hidePopover(); } c
 document.addEventListener('mouseover', (e) => { const el = e.target.closest && e.target.closest('[data-tip]'); if (el && el !== tipFor) tipShow(el); else if (!el && tipFor) tipHide(); });
 document.addEventListener('mousedown', tipHide); document.addEventListener('scroll', tipHide, true);
 CD.help = (txt) => { const e = h('span.help', { 'data-tip': txt, tabindex: 0, role: 'button' }, '?'); e.onclick = (ev) => { ev.stopPropagation(); CD.popover(e, h('div.pop-txt', txt)); }; return e; };
+// A modal <dialog> makes everything outside it inert (no hover, no clicks), even top-layer popovers. Interactive popovers must therefore live INSIDE the open dialog
+// they were opened from; they still render in the top layer, so position and clipping are unaffected.
+CD.layerHost = (el) => (el && el.closest && el.closest('dialog[open]')) || document.body;
 // Anchored rich popover (click). Closes on outside click / Escape.
 CD.popover = (anchor, content) => {
-  const p = h('div.pop', { popover: 'auto' }, content); document.body.append(p); p.showPopover();
+  const p = h('div.pop', { popover: 'auto' }, content); CD.layerHost(anchor).append(p); p.showPopover();
   const r = anchor.getBoundingClientRect(), pr = p.getBoundingClientRect();
   let top = r.bottom + 8; if (top + pr.height > innerHeight - 8) top = Math.max(8, r.top - pr.height - 8);
   p.style.top = top + 'px'; p.style.left = Math.min(Math.max(8, r.left + r.width / 2 - pr.width / 2), innerWidth - pr.width - 8) + 'px';

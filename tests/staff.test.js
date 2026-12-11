@@ -37,3 +37,11 @@ test('admin keeps every permission even if an old custom permission list is stor
   assert.ok(svc._perms(actor).includes('reschedule') && svc._perms(actor).includes('view_audit'));
   assert.doesNotThrow(() => { try { svc.call('moveBooking', { id: 999999, date: '2026-12-07', hour: '10:00', deviceId: 1 }, actor); } catch (e) { if (e.code === 'FORBIDDEN') throw e; } });
 });
+test('a refused call says which permission it lacked, so screens that only read data are not reported as attacks (E803)', () => {
+  const { DB } = require('../src/core/db'); const { Service } = require('../src/core/service'); const db = new DB(':memory:'); const svc = new Service(db);
+  const id = svc.saveSecretary({ name: 'سكرتير', role: 'secretary', perms: ['view_today'] }, { id: 0, name: 'x' }); const actor = { id, name: 'سكرتير' };
+  let e1; try { svc.call('monthCalendar', { month: '2026-12' }, actor); } catch (e) { e1 = e; }
+  assert.strictEqual(e1.code, 'FORBIDDEN'); assert.strictEqual(e1.need, 'view_calendar');
+  let e2; try { svc.call('deleteCatalog', { kind: 'tag', id: 1 }, actor); } catch (e) { e2 = e; }
+  assert.strictEqual(e2.need, 'manage_settings');
+});

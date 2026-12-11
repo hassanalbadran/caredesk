@@ -214,7 +214,7 @@ ipcMain.handle('cd:call', wrap((method, args) => {
   if (method === 'whoami') return actor ? { actor, perms: svc._perms(actor), role: db.get('SELECT role FROM secretaries WHERE id=?', actor.id).role } : null;
   if (!actor && !['getSettings', 'getCatalog'].includes(method) && !(method === 'listSecretaries')) { const e = new Error('NOT_SIGNED_IN'); e.code = 'AUTH'; throw e; }
   if (method === 'listSecretaries') return db.all('SELECT id,name,role,active,(code_hash IS NOT NULL) has_code FROM secretaries WHERE active=1 ORDER BY id');
-  try { return svc.call(method, args, actor); } catch (e) { if (e && e.code === 'FORBIDDEN') { try { svc._log(actor, 'security.forbidden', 'call', method, {}); } catch { /* ignore */ } report('E803', 'Permission bypass attempt: ' + method); } throw e; }
+  try { return svc.call(method, args, actor); } catch (e) { if (e && e.code === 'FORBIDDEN') { try { svc._log(actor, 'security.forbidden', 'call', method, {}); } catch { /* ignore */ } if (!/^view_/.test(String(e.need || ''))) report('E803', 'Permission bypass attempt: ' + method); /* a screen that merely loads data the person may not see is not an attack */ } throw e; }
 }));
 
 // ---- cloud (accounts, licence) -----------------------------------------------------------
@@ -274,8 +274,8 @@ const SYS = {
   planeSummary: ({ date }) => planeInst().summary(date || svc.today()),
   pasteText: () => clipboard.readText().slice(0, 20000),
   copyText: ({ text }) => { clipboard.writeText(String(text == null ? '' : text).slice(0, 5000)); return true; }, // the system clipboard from the main process always works (navigator.clipboard needs focus/permission)
-  linkStatus: () => { needAdmin(); return { available: !!cfg.hubUrl, enabled: linkCfg().enabled, signedIn: !!(cache.account && cache.account.session), center: linkInfo.center, error: linkInfo.error, role: db.getSetting('sync.role', 'primary'), sync: link().syncStatus(), ...link().status(), cfg: (() => { try { return cfgsync().status(); } catch { return null; } })() }; },
-  replStatus: () => ({ ...repl().status(), link: linkInst ? link().status().state : 'off', dev: repl().dev() }),
+  linkStatus: () => { if (!actor) return { available: false, state: 'not_logged_in' }; needAdmin(); return { available: !!cfg.hubUrl, enabled: linkCfg().enabled, signedIn: !!(cache.account && cache.account.session), center: linkInfo.center, error: linkInfo.error, role: db.getSetting('sync.role', 'primary'), sync: link().syncStatus(), ...link().status(), cfg: (() => { try { return cfgsync().status(); } catch { return null; } })() }; },
+  replStatus: () => !actor ? { available: false, state: 'not_logged_in' } : ({ ...repl().status(), link: linkInst ? link().status().state : 'off', dev: repl().dev() }),
   replStart: async ({ role }) => {
     needAdmin(); if (!['source', 'join'].includes(role)) throw Object.assign(new Error('BAD_ROLE'), { code: 'BAD_ROLE' }); if (replOn()) throw Object.assign(new Error('REPL_ALREADY_ON'), { code: 'REPL_ALREADY_ON' });
     if (!linkInst || link().status().state !== 'online') throw Object.assign(new Error('LINK_OFFLINE'), { code: 'LINK_OFFLINE' });
