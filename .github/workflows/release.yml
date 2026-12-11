@@ -21,6 +21,17 @@ jobs:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN || github.token }}
           REPO: ${{ vars.RELEASES_REPO || github.repository }}
         run: |
-          gh release delete "${GITHUB_REF_NAME}" --repo "$REPO" --yes 2>/dev/null || true
-          gh release create "${GITHUB_REF_NAME}" dist/*.exe --repo "$REPO" --draft --title "CareDesk ${GITHUB_REF_NAME}" --notes "CareDesk ${GITHUB_REF_NAME}"
-          gh release edit "${GITHUB_REF_NAME}" --repo "$REPO" --draft=false --latest
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          # GitHub releases are immutable: once a release is published its tag can never be reused, even after the
+          # release is deleted. So a published release is never deleted here; only drafts left by an interrupted run are.
+          if [ "$(gh release view "$TAG" --repo "$REPO" --json isDraft -q .isDraft 2>/dev/null || echo none)" = "false" ]; then
+            echo "::error::Release $TAG is already published and its tag is locked. Bump the version in package.json and push a new tag."
+            exit 1
+          fi
+          gh release list --repo "$REPO" --limit 50 --json tagName,name,isDraft \
+            -q ".[] | select(.isDraft and .name==\"CareDesk $TAG\") | .tagName" | tr -d '\r' | while read -r t; do
+            [ -n "$t" ] && gh release delete "$t" --repo "$REPO" --yes
+          done
+          gh release create "$TAG" dist/*.exe --repo "$REPO" --draft --title "CareDesk $TAG" --notes "CareDesk $TAG"
+          gh release edit "$TAG" --repo "$REPO" --draft=false --latest
