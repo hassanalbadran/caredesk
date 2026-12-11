@@ -2,6 +2,9 @@ name: release
 on:
   push:
     tags: ['v*']
+    # No manual tag needed: raising "version" in package.json on main publishes that version (the tag is created when the release is published).
+    branches: [main]
+    paths: ['package.json']
 permissions:
   contents: write
 jobs:
@@ -9,20 +12,39 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 24 }
-      - run: npm ci
-      - run: npm test
-      - run: npm audit --omit=dev --audit-level=high
-      - run: npm run dist
-      - name: Publish installer (RELEASES_REPO/RELEASES_TOKEN if set, otherwise this repo with the built-in token)
+      - name: Decide which version to publish
+        id: ver
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN || github.token }}
           REPO: ${{ vars.RELEASES_REPO || github.repository }}
         run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then TAG="${GITHUB_REF_NAME}"; else TAG="v$(node -p "require('./package.json').version")"; fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          # A package.json edit that did not raise the version (or a re-run) must not rebuild a release that already exists.
+          if [ "$(gh release view "$TAG" --repo "$REPO" --json isDraft -q .isDraft 2>/dev/null || echo none)" = "false" ]; then
+            echo "Release $TAG is already published; nothing to do."; echo "skip=true" >> "$GITHUB_OUTPUT"
+          else echo "skip=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.ver.outputs.skip != 'true'
+        uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - if: steps.ver.outputs.skip != 'true'
+        run: npm ci
+      - if: steps.ver.outputs.skip != 'true'
+        run: npm test
+      - if: steps.ver.outputs.skip != 'true'
+        run: npm audit --omit=dev --audit-level=high
+      - if: steps.ver.outputs.skip != 'true'
+        run: npm run dist
+      - name: Publish installer (RELEASES_REPO/RELEASES_TOKEN if set, otherwise this repo with the built-in token)
+        if: steps.ver.outputs.skip != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN || github.token }}
+          REPO: ${{ vars.RELEASES_REPO || github.repository }}
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
           set -euo pipefail
-          TAG="${GITHUB_REF_NAME}"
           # GitHub releases are immutable: once a release is published its tag can never be reused, even after the
           # release is deleted. So a published release is never deleted here; only drafts left by an interrupted run are.
           if [ "$(gh release view "$TAG" --repo "$REPO" --json isDraft -q .isDraft 2>/dev/null || echo none)" = "false" ]; then
@@ -33,5 +55,5 @@ jobs:
             -q ".[] | select(.isDraft and .name==\"CareDesk $TAG\") | .tagName" | tr -d '\r' | while read -r t; do
             [ -n "$t" ] && gh release delete "$t" --repo "$REPO" --yes
           done
-          gh release create "$TAG" dist/*.exe --repo "$REPO" --draft --title "CareDesk $TAG" --notes "CareDesk $TAG"
+          gh release create "$TAG" dist/*.exe --repo "$REPO" --draft --target "$GITHUB_SHA" --title "CareDesk $TAG" --notes "CareDesk $TAG"
           gh release edit "$TAG" --repo "$REPO" --draft=false --latest

@@ -4,6 +4,7 @@
   "version": "1.2.9",
   "description": "CareDesk — clinic bookings & reminders",
   "author": "Elaph Adnan",
+  "homepage": "https://github.com/hassanalbadran/caredesk",
   "license": "MIT",
   "private": false,
   "main": "src/main/main.js",
