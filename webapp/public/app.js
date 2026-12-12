@@ -55,7 +55,7 @@ function renderLogin(msg = '') {
   const em = h('input.in', { type: 'email', name: 'email', autocomplete: 'username', required: true, value: S.email || '', inputmode: 'email' }), pw = h('input.in', { type: 'password', name: 'password', autocomplete: 'current-password', required: true }), er = h('p.err', { role: 'alert' }, msg);
   const go = h('button.btn.pri.block', { type: 'submit' }, T.login);
   const form = h('form.card', { onsubmit: async (e) => { e.preventDefault(); er.textContent = ''; go.disabled = true; unlockAudio();
-    try { const r = await fetch('/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: em.value, password: pw.value }) }); const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) throw new Error(j.error || T.bad); saveSession(j); chooseCenter(); }
+    try { const r = await fetch('/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: em.value, password: pw.value }) }); const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) throw new Error((j.error || T.bad) + (j.detail ? ' (' + j.detail + ')' : '')); saveSession(j); chooseCenter(); }
     catch (x) { er.textContent = x.message === 'Failed to fetch' ? T.offline : x.message; go.disabled = false; } } },
   h('div.logo', h('i', { html: ic('cal') }), T.app), h('label.f', T.email, em), h('label.f', T.password, pw), er, go);
   mount($root, h('main.gate', form)); em.value ? pw.focus() : em.focus();

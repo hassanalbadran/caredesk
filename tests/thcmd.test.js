@@ -42,3 +42,8 @@ test('unassigned sessions on a device the therapist works with are theirs; the w
   const { addDays } = require('../src/core/util'); bk(pat('z'), th1, '09:00', 'booked', { date: addDays(today, 6) }); bk(pat('w'), th1, '09:00', 'booked', { date: addDays(today, 7) });
   const w = c.thWeek({ therapistId: th1 }); assert.strictEqual(w.sessions.length, 2); assert.strictEqual(w.to, addDays(today, 6));
 });
+
+test('thStaff lists the staff profiles an account can be linked to (active first)', () => {
+  const { svc, db, th1 } = boot(); const c = create(svc); db.run("INSERT INTO therapists(name,active) VALUES('معطّل',0)");
+  const r = c.thStaff(); assert.ok(r.therapists.length >= 2); assert.strictEqual(r.therapists[0].active, true); assert.strictEqual(r.therapists.at(-1).active, false); assert.ok(r.therapists.some((t) => t.id === th1)); assert.deepStrictEqual(Object.keys(r.therapists[0]).sort(), ['active', 'id', 'name']);
+});

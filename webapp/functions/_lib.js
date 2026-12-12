@@ -16,11 +16,18 @@ export async function verifyToken(secret, token) {
 export const mint = (env, u, now = Date.now()) => signToken(env.SESSION_SECRET, { e: u.email, n: u.name, iat: now, exp: now + SESSION_DAYS * 864e5 });
 export async function whoami(request, env) { const h = request.headers.get('Authorization') || ''; return h.startsWith('Bearer ') ? verifyToken(env.SESSION_SECRET, h.slice(7).trim()) : null; }
 export const body = async (request) => { try { return await request.json(); } catch { return {}; } };
-export const hubOn = (env) => !!(env.HUB_URL && env.HUB_KEY);
-export async function hub(env, path, b, ms = 9000) {
-  const r = await fetch(String(env.HUB_URL).replace(/\/+$/, '') + path, { method: b === undefined ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json', 'X-Hub-Key': env.HUB_KEY }, body: b === undefined ? undefined : JSON.stringify(b), signal: AbortSignal.timeout(ms) });
+// Values pasted into the Cloudflare dashboard often carry a stray space, newline or quotes; a bad character in a header makes fetch() throw,
+// which used to surface as "cannot reach the service". Clean them once, here.
+const clean = (v) => String(v == null ? '' : v).trim().replace(/^["']+|["']+$/g, '').trim();
+export const hubUrl = (env) => { let u = clean(env.HUB_URL).replace(/\/+$/, ''); if (u && !/^https?:\/\//i.test(u)) u = 'https://' + u; return u; };
+export const hubKey = (env) => clean(env.TH_KEY) || clean(env.HUB_KEY); // TH_KEY (the therapist-site key) wins; HUB_KEY still works
+export const hubOn = (env) => !!(hubUrl(env) && hubKey(env));
+export async function hub(env, path, b, ms = 9000, extra = {}) {
+  const r = await fetch(hubUrl(env) + path, { method: extra.method || (b === undefined ? 'GET' : 'POST'), headers: { 'Content-Type': 'application/json', 'X-Hub-Key': hubKey(env), ...(extra.headers || {}) }, body: b === undefined ? undefined : JSON.stringify(b), signal: AbortSignal.timeout(ms) });
   let j = null; try { j = await r.json(); } catch { /* not JSON */ }
   return { status: r.status, body: j || { ok: false, error: 'bad hub response' } };
 }
+// a short, secret-free reason for the log line shown to the owner when the hub cannot be reached
+export const why = (e) => String((e && (e.name + ': ' + e.message)) || e || '').replace(/\s+/g, ' ').slice(0, 120);
 // centre names for the picker (best effort: the id is shown if the hub cannot be reached)
 export async function centerNames(env) { try { const r = await hub(env, '/v1/centers'); return new Map((r.body.data || []).map((c) => [c.id, c.name])); } catch { return new Map(); } }

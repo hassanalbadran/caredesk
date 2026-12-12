@@ -57,6 +57,10 @@ export default {
       if (sub === '/check' && req.method === 'GET') { if (!isCC) return json({ ok: false, error: 'unauthorized' }, 401); const acc = await (await call('/get?email=' + encodeURIComponent(url.searchParams.get('email') || ''), 'GET')).json().catch(() => null); const me = acc && acc.data; return me ? json({ ok: true, active: me.active, name: me.name, links: me.links }) : json({ ok: false, active: false, error: 'unauthorized' }, 401); }
       if (sub === '/login' || sub === '/password') { if (!isCC || req.method !== 'POST') return json({ ok: false, error: 'unauthorized' }, 401); return call(sub, 'POST', b); }
       if (!isAdmin) return json({ ok: false, error: adminKey && !env.ADMIN_KEY ? 'ADMIN_KEY is not set on the hub' : 'unauthorized' }, 401);
+      if (sub === '/staff' && req.method === 'GET') { // the staff profiles on that centre's clinic PC, so the owner can link an account to one (needs the PC online)
+        const c = url.searchParams.get('center') || ''; if (!centersOf(env).some((x) => x.id === c)) return json({ ok: false, error: 'unknown center' }, 404);
+        return room(c).fetch(new Request('https://room/cmd', { method: 'POST', headers: { 'X-Role': 'adm' }, body: JSON.stringify({ cmd: 'thStaff', args: {} }) }));
+      }
       if (sub === '/' && req.method === 'GET') return call('/list', 'GET');
       if (sub === '/' && req.method === 'POST') return call('/upsert', 'POST', b);
       if (sub === '/' && req.method === 'DELETE') return call('/remove', 'POST', b);

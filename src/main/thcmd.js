@@ -14,6 +14,8 @@ function create(svc) {
   const need = (tid, id) => { const b = db.get(`SELECT b.* FROM bookings b WHERE b.id=? AND ${mine(tid)}`, Number(id)); if (!b) throw Object.assign(new Error('not found'), { code: 'NOT_YOURS' }); return b; };
   const timer = (b) => ({ id: b.id, status: b.status, timerStart: b.timer_start || null, timerMin: b.timer_min || null, now: svc.now() });
   return {
+    // the staff profiles an account can be linked to (used by the owner's admin page, never by a therapist: the hub does not whitelist it for them)
+    thStaff() { return { therapists: db.all('SELECT id,name,active FROM therapists ORDER BY active DESC,name,id').map((t) => ({ id: t.id, name: t.name, active: !!t.active })) }; },
     // seven days from `from`, refreshed by the app every few hours
     thWeek({ therapistId, from } = {}) { const f = DATE.test(from || '') ? from : svc.today(); const { addDays } = require('../core/util'); const to = addDays(f, 6);
       return { from: f, to, now: svc.now(), sessions: rows(therapistId, 'b.date>=? AND b.date<=?', f, to).map(slim) }; },

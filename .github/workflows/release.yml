@@ -55,5 +55,7 @@ jobs:
             -q ".[] | select(.isDraft and .name==\"CareDesk $TAG\") | .tagName" | tr -d '\r' | while read -r t; do
             [ -n "$t" ] && gh release delete "$t" --repo "$REPO" --yes
           done
-          gh release create "$TAG" dist/*.exe --repo "$REPO" --draft --target "$GITHUB_SHA" --title "CareDesk $TAG" --notes "CareDesk $TAG"
+          # What's New = the section of docs/CHANGELOG.md headed "## <tag without v>"; never an empty note.
+          node -e "const fs=require('fs');const v=process.env.TAG.replace(/^v/,'');const t=fs.readFileSync('docs/CHANGELOG.md','utf8').replace(/\r/g,'').split('\n');let o=[],on=false;for(const l of t){if(/^## /.test(l)){if(on)break;on=l.trim()==='## v'+v||l.trim()==='## '+v;continue}if(on)o.push(l)}const body=o.join('\n').trim();fs.writeFileSync('notes.md',body?'## What is new in '+process.env.TAG+'\n\n'+body+'\n':'CareDesk '+process.env.TAG+'\n')"
+          gh release create "$TAG" dist/*.exe --repo "$REPO" --draft --target "$GITHUB_SHA" --title "CareDesk $TAG" --notes-file notes.md
           gh release edit "$TAG" --repo "$REPO" --draft=false --latest

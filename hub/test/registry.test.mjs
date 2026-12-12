@@ -130,3 +130,12 @@ test('TH_KEY opens only the therapist routes and the centre list, never the clin
   assert.strictEqual((await rq('/v1/centers', 'GET', { 'X-Hub-Key': 'th-key' })).status, 200);
   for (const [path, m] of [['/v1/c/babil/queue', 'GET'], ['/v1/c/babil/api/appointments', 'GET'], ['/v1/c/babil/cmd', 'POST'], ['/v1/agents/login', 'POST'], ['/v1/therapists', 'GET']]) assert.strictEqual((await rq(path, m, { 'X-Hub-Key': 'th-key' }, m === 'POST' ? {} : undefined)).status, 401, path);
 });
+
+test('/v1/therapists/staff: admin only, known centre only, asks the centre\'s clinic PC for its staff profiles', async () => {
+  const state = { storage: mem() }; const reg = new Registry(state, {}); const seen = [];
+  const env = { HUB_KEY: 'cc-key', TH_KEY: 'th-key', ADMIN_KEY: 'adm-key', LINK_SECRET: 's', CENTERS: 'babil:B', REGISTRY: { idFromName: () => 'a', get: () => ({ fetch: (r) => reg.fetch(r) }) }, ROOM: { idFromName: (n) => n, get: (id) => ({ fetch: async (r) => { seen.push([id, new URL(r.url).pathname, r.headers.get('X-Role'), await r.text()]); return new Response('{"ok":true,"data":{"therapists":[]}}'); } }) } };
+  const rq = (path, headers) => worker.fetch(new Request('https://hub.test' + path, { method: 'GET', headers }), env);
+  for (const h of [{}, { 'X-Hub-Key': 'cc-key' }, { 'X-Hub-Key': 'th-key' }, { 'X-Admin-Key': 'wrong' }]) assert.strictEqual((await rq('/v1/therapists/staff?center=babil', h)).status, 401); assert.strictEqual(seen.length, 0);
+  assert.strictEqual((await rq('/v1/therapists/staff?center=nope', { 'X-Admin-Key': 'adm-key' })).status, 404);
+  assert.strictEqual((await rq('/v1/therapists/staff?center=babil', { 'X-Admin-Key': 'adm-key' })).status, 200); assert.deepStrictEqual(seen, [['babil', '/cmd', 'adm', '{"cmd":"thStaff","args":{}}']]);
+});
