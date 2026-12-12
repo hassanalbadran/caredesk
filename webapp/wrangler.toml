@@ -2,6 +2,11 @@ name = "caredesk-therapist"
 compatibility_date = "2024-11-01"
 pages_build_output_dir = "public"
 
+# With a wrangler config in the project, Pages ignores plain-text variables set in the dashboard, so the (non-secret) hub address lives here.
+# Secrets stay in the dashboard: TH_KEY (or HUB_KEY) and SESSION_SECRET.
+[vars]
+HUB_URL = "https://caredesk-link.hassanalbadrab.workers.dev"
+
 # Variables / secrets (Pages > Settings > Variables and Secrets):
 #   HUB_URL         https://caredesk-link.<account>.workers.dev       (CareDesk Link hub)
 #   HUB_KEY         the same HUB_KEY the call-centre site uses
