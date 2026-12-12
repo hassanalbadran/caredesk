@@ -56,7 +56,7 @@ const plansRow = () => {
     const sub = period === 'monthly' ? t('eqYear').replace('{v}', '$' + yr.toFixed(2)) : period === 'yearly' ? t('saveVs').replace('{v}', Math.round((1 - pr / yr) * 100)) : t('lifeVs').replace('{v}', '$' + (TP[k].yearly * 5).toFixed(2));
     return h('button.plan', { class: (tier === k ? 'sel ' : '') + (k === 'max' ? 'best' : ''), onclick: () => { tier = k; draw(); } },
       h('b.t', k === 'pro' ? 'Pro' : 'Max'), k === 'max' ? h('span.pill.ok', t('best')) : null, h('b.pr', '$' + pr), h('small.dim', t('per.' + period)), h('small.sub', sub),
-      h('ul.feat', FEATS(k).map(([ok, tx]) => h('li', { class: ok ? '' : 'no' }, h('i', ok ? '✓' : '—'), tx)))); };
+      h('ul.feat', FEATS(k).map(([ok, tx]) => h('li', { class: ok ? '' : 'no' }, h('i', { html: ok ? CD.ic('check', 's') : '' }), tx)))); };
   const draw = () => CD.mount(box, h('.seg', ['monthly', 'yearly', 'lifetime'].map(per)), h('.plans', card('pro'), card('max')),
     h('button.btn.pri', { onclick: async () => CD.sys('open', (await site()) + '?plan=' + tier + '&period=' + period) }, ic('link', 's'), t('buyPlan').replace('{p}', tier === 'pro' ? 'Pro' : 'Max')),
     h('small.dim', { style: { textAlign: 'center' } }, t('trialNote'))); draw(); return box; };
@@ -121,7 +121,7 @@ Auth.verify = (id, email, creds) => {
     const l = await CD.cloud('login', { id: creds.id, password: creds.pw }); if (l.ok) { localStorage.setItem('cd.welcomed', '1'); CD.afterAuth(); } else Auth.login();
   });
   shell(logo(), h('h3', { style: { margin: 0 } }, t('verify')), h('p.dim', { style: { margin: 0 } }, t('verify_sub'), ' ', email), code, h('button.btn.pri', { onclick: go }, t('confirm')),
-    h('.row', h('button.btn.sm', { onclick: () => CD.try(async () => { const r = await CD.cloud('resendCode', { id }); if (!r.ok) throw Object.assign(new Error(r.code), { code: r.code }); CD.toast('✓'); }) }, t('resend')), h('.sp'),
+    h('.row', h('button.btn.sm', { onclick: () => CD.try(async () => { const r = await CD.cloud('resendCode', { id }); if (!r.ok) throw Object.assign(new Error(r.code), { code: r.code }); CD.toast(t('saved')); }) }, t('resend')), h('.sp'),
       h('button.btn.flat.sm', { onclick: async () => { const l = await CD.cloud('login', { id: creds.id, password: creds.pw }); if (l.ok) { localStorage.setItem('cd.welcomed', '1'); CD.afterAuth(); } else Auth.login(); } }, t('later'))));
 };
 Auth.forgot = () => {
@@ -130,7 +130,7 @@ Auth.forgot = () => {
   const draw = () => CD.mount(body, fld(t('email'), em), sent ? [fld(t('code'), code), fld(t('newpass'), np)] : null,
     h('button.btn.pri', { onclick: () => CD.try(async () => {
       if (!sent) { await CD.cloud('forgot', { email: em.value.trim() }); sent = true; draw(); return; }
-      const r = await CD.cloud('resetPassword', { email: em.value.trim(), code: CD.nd(code.value), newPassword: np.value }); if (!r.ok) throw Object.assign(new Error(r.code), { code: r.code }); CD.toast('✓'); Auth.login();
+      const r = await CD.cloud('resetPassword', { email: em.value.trim(), code: CD.nd(code.value), newPassword: np.value }); if (!r.ok) throw Object.assign(new Error(r.code), { code: r.code }); CD.toast(t('saved')); Auth.login();
     }) }, sent ? t('save') : t('send')));
   draw(); shell(logo(), h('h3', { style: { margin: 0 } }, t('recover')), h('p.dim', { style: { margin: 0 } }, t('recover.sub')), body, h('button.btn.flat.sm', { onclick: Auth.login }, t('back')));
 };

@@ -11,7 +11,7 @@ CD.addDict({
   minimize: 'Minimize', maximize: 'Maximize', closeApp: 'Close', syncBusy: 'Syncing…', syncDone: 'Up to date', syncOffline: 'Sync paused offline'
 });
 CD.views = {}; CD.perms = []; CD.route = { name: 'today', arg: null };
-const NAV = [['calendar', 'today', 'view_calendar'], ['today', 'calendar', 'view_today'], ['doctors', 'steth', 'view_today'], ['staff', 'check', 'view_calendar'], ['patients', 'users', 'view_today'], ['history', 'refresh', 'view_audit'], ['tools', 'tools', 'use_tools'], ['settings', 'settings', null]];
+const NAV = [['calendar', 'today', 'view_calendar'], ['today', 'calendar', 'view_today'], ['doctors', 'steth', 'view_today'], ['staff', 'check', 'view_calendar'], ['patients', 'users', 'view_today'], ['payroll', 'wallet', 'view_payroll'], ['history', 'refresh', 'view_audit'], ['tools', 'tools', 'use_tools'], ['settings', 'settings', null]];
 const clinicName = () => (CD.S.clinic && CD.S.clinic.name) || '';
 
 CD.layout = () => {

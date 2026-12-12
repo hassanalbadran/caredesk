@@ -18,7 +18,7 @@ CD.planeForm = () => {
     const save = () => CD.try(async () => { await CD.sys('planeSave', { ...data(), acct }); CD.toast(t('saved')); });
     const auto = () => CD.try(async () => {
       out.textContent = '…'; await CD.sys('planeSave', { ...data(), enabled: true, acct }); const r = await CD.sys('planeSetup', { acct });
-      CD.mount(out, r.steps.map((x) => h('div', { style: { color: x.ok ? '' : '#B45309' } }, `${x.ok ? '✓' : '!'} ${x.name}: ${x.detail}`)));
+      CD.mount(out, r.steps.map((x) => h('div', { style: { color: x.ok ? '' : '#B45309' } }, `${x.ok ? '' : '! '}${x.name}: ${x.detail}`)));
       draw(r.state); // `out` (the step report) is kept; therapist dropdowns now show the automatic matches
     });
     const send = () => CD.try(async () => { await CD.sys('planeSave', { ...data(), acct }); const r = await CD.sys('planeMorning', {}); CD.toast(`+${r.created} / ${r.skipped} / ${r.errors}`); });

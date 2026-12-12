@@ -125,6 +125,7 @@ async function linkCommand(cmd, a) {
 }
 // ---- full replication between the PCs of one centre (core/repl.js). While it is on, the older partial syncs (settings bundle, patients/bookings log) stand down. ----
 let replE = null, replWait = null, replT = null, replN = 0; const replOn = () => { try { return !!(db && db.getSetting('repl', {}).on); } catch { return false; } };
+let zkInst = null; const zk = () => zkInst || (zkInst = require('./zkhub').create({ db, svc, emit })); // fingerprint terminals
 const repl = () => replE || (replE = require('../core/repl').engine({ db, send: (o) => { if (linkInst) link().send(o); }, onApplied: (n) => emit('repl:applied', n), onPulled: () => { emit('repl:state', repl().status()); replPulled(); } }));
 const replPulled = () => { const s = db.getSetting('repl', {}); if (!s.joining) return; db.setSetting('repl', { ...s, joining: false }); emit('repl:done'); setTimeout(() => { app.relaunch(); app.exit(0); }, 3000); }; // the first import replaced secretaries, catalogue, everything: restart so the app starts clean on the new data
 const onRep = (m) => { if (!db) return; if (replWait && m.op === replWait.op && (m.t === 'rep.ok' || m.t === 'rep.err')) { const w = replWait; replWait = null; w.resolve(m); return; } const r = repl().onFrame(m); if (r && (r.lost || r.reset)) db.setSetting('sync.suppress', false); emit('repl:state', repl().status()); };
@@ -285,6 +286,18 @@ const SYS = {
   },
   replOff: () => { needAdmin(); repl().turnOff(false); db.setSetting('sync.suppress', false); return SYS.replStatus(); },
   replReset: async () => { needAdmin(); if (!linkInst || link().status().state !== 'online') throw Object.assign(new Error('LINK_OFFLINE'), { code: 'LINK_OFFLINE' }); const ans = await replAsk('reset', () => link().send({ t: 'rep.reset', dev: repl().dev() })); if (ans.t === 'rep.err') throw Object.assign(new Error(ans.error), { code: ans.error }); if (replOn()) repl().turnOff(false); db.setSetting('sync.suppress', false); return SYS.replStatus(); },
+  zkStatus: () => { needAdmin(); return zk().status(); },
+  zkScan: async () => { needAdmin(); return zk().scan(); },
+  zkTest: async ({ ip, port, commKey }) => { needAdmin(); if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(String(ip || ''))) throw new Error('bad ip'); return zk().test({ ip, port: Number(port) || 4370, commKey: Number(commKey) || 0 }); },
+  zkSaveDevices: async ({ devices }) => {
+    needAdmin(); const list = (Array.isArray(devices) ? devices : []).slice(0, 8).filter((d) => d && /^\d{1,3}(\.\d{1,3}){3}$/.test(String(d.ip || ''))).map((d, i) => ({ id: String(d.id || 'zk' + (i + 1) + '-' + String(d.ip).replace(/\./g, '-')), name: String(d.name || d.ip).slice(0, 40), ip: String(d.ip), port: Number(d.port) || 4370, commKey: Number(d.commKey) || 0 }));
+    db.saveSettings({ zkDevices: list }); if (db.getSetting('zk.collector', false)) await zk().restart(); return zk().status();
+  },
+  zkPull: async ({ id }) => { needAdmin(); return zk().pull(String(id)); },
+  zkUsers: async ({ id }) => { needAdmin(); return zk().users(String(id)); },
+  zkCollector: async ({ on }) => { needAdmin(); return zk().setCollector(!!on); },
+  zkEnrollStart: async ({ kind, id }) => { needAdmin(); return zk().enrollStart({ kind, id: Number(id) }); },
+  zkEnrollCancel: async () => { needAdmin(); return zk().enrollCancel(); },
   linkSet: ({ enabled }) => { needAdmin(); db.setSetting('s.link', { enabled: !!enabled }); linkSync(); return SYS.linkStatus(); },
   syncRole: () => db.getSetting('sync.role', 'primary'),
   syncRoleSet: ({ role }) => { needAdmin(); if (!['primary', 'receiver'].includes(role)) throw Object.assign(new Error('BAD_SYNC_ROLE'), { code: 'BAD_SYNC_ROLE' }); db.setSetting('sync.role', role); if (linkInst && cache.account && cache.account.session) link().syncNow().catch(() => {}); return role; },
@@ -438,6 +451,7 @@ app.whenReady().then(() => {
   setTimeout(() => { try { if (!pending) fs.rmSync(UPD_FILE(), { force: true }); } catch { /* ignore */ } }, 15000); // leftover installer from a finished update
   setTimeout(autoUpdateTick, 25000); setInterval(autoUpdateTick, 4 * 3600 * 1000);
   setTimeout(flushReports, 6000); setInterval(flushReports, 30 * 60000);
+  setTimeout(() => { try { if (db.getSetting('zk.collector', false)) zk().start(); } catch (e) { report('E0ZK', 'zk start: ' + e.message); } }, 8000); // fingerprint terminals (only on the PC chosen as collector)
   setTimeout(() => heartbeat(false), 3000); setInterval(() => heartbeat(false), 30 * 60000);
   // sweep walks every active patient (synchronously): once at start-up, then when the day changes or after 3 hours, never every few minutes
   let sweptDay = '', sweptAt = 0; setInterval(() => { try { const d = new Date().toDateString(); if (d === sweptDay && Date.now() - sweptAt < 3 * 3600000) return; if (!PAID || lic.status().canUse) { sweptDay = d; sweptAt = Date.now(); const r = svc.sweep({}, { name: 'system' }); if (r && (r.warned || r.dropped)) emit('notify', r); } } catch { /* ignore */ } }, 15 * 60000);

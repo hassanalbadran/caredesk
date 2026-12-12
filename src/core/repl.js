@@ -11,6 +11,7 @@ const TABLES = { // table -> key columns
   settings: ['key'], secretaries: ['id'], session_types: ['id'], devices: ['id'], device_types: ['device_id', 'type_id'], therapists: ['id'], therapist_devices: ['therapist_id', 'device_id'],
   patient_groups: ['id'], tags: ['id'], patients: ['id'], patient_tags: ['patient_id', 'tag_id'], bookings: ['id'], notifications: ['id'], audit_log: ['id'], doctors: ['id'],
   doctor_appointments: ['id'], day_snapshots: ['id'], staff_attendance: ['id'], rating_links: ['id'],
+  staff_pay: ['id'], pay_adjust: ['id'], staff_leave: ['id'], pay_runs: ['id'], staff_biometric: ['id'], zk_punches: ['id'],
 };
 const SKEYS = KEYS.map((k) => 's.' + k); // only the centre-wide settings travel; licence, link, ports, look & feel stay per PC
 const sq = (s) => "'" + String(s).replace(/'/g, "''") + "'";

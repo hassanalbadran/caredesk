@@ -2,7 +2,7 @@
 // One setup per centre: the clinic profile, hours, session types, devices, therapists (+ their weekly schedule), doctors, groups, tags and messages are
 // kept in the hub as ONE versioned bundle; every other PC of the same centre downloads it (and uploads its own later edits). Patients and bookings are not part of it.
 const crypto = require('node:crypto');
-const KEYS = ['countryCode', 'currency', 'slotStep', 'hours', 'absenceWarnAfter', 'absenceRemoveAfter', 'lateTagPolicy', 'doctorQueue', 'autoTags', 'laggardMisses', 'committedStreak', 'timerWarnMin', 'sessionPatterns', 'ratingBase', 'reminderGapMin', 'clinic', 'receipt', 'msg', 'sessionLine'];
+const KEYS = ['countryCode', 'currency', 'slotStep', 'hours', 'absenceWarnAfter', 'absenceRemoveAfter', 'lateTagPolicy', 'doctorQueue', 'autoTags', 'laggardMisses', 'committedStreak', 'timerWarnMin', 'sessionPatterns', 'payroll', 'zkDevices', 'ratingBase', 'reminderGapMin', 'clinic', 'receipt', 'msg', 'sessionLine'];
 const TABLES = { session_types: ['id'], devices: ['id'], device_types: null, therapists: ['id'], therapist_devices: null, patient_groups: ['id'], tags: ['id'], doctors: ['id'] }; // null = pure link table: replaced as a whole
 const hashOf = (d) => crypto.createHash('sha256').update(JSON.stringify(d)).digest('hex').slice(0, 24);
 

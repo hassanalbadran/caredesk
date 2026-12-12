@@ -30,6 +30,8 @@ const DEFAULTS = {
   laggardMisses: 2,           // misses within the last 8 sessions => laggard
   committedStreak: 6,         // consecutive attended sessions => committed
   timerWarnMin: 2,
+  payroll: {},                // payroll policy overrides (cycleStart, graceMin, lateMode, absentDeduct, dayBasis, overtimeMultiplier, round)
+  zkDevices: [],              // ZKTeco devices of this centre [{ id, name, ip, port, commKey }]
   sessionPatterns: [],        // recent drag-and-drop session patterns (max 12)
   ratingApi: { enabled: false, base: '', token: '' },
   ratingBase: '',             // public rating-form base URL (set when the form is published)
@@ -60,7 +62,7 @@ const DEFAULT_TAGS = [
   { name: 'إدامة', name_en: 'Maintenance', tone: 'pos', effect: 'maintenance', system: 1, color: '#7b6bb5' }
 ];
 const ROLES = ['secretary', 'admin']; // legacy 'manager'/'god' are migrated to 'admin'
-const PERMS = ['view_today', 'mark_attendance', 'add_patient', 'edit_patient', 'delete_patient', 'view_calendar', 'view_stats', 'use_tools', 'print', 'view_income', 'reschedule', 'cancel_session', 'settings_look', 'manage_settings', 'manage_staff', 'backup', 'import_export', 'diagnostics', 'view_audit'];
+const PERMS = ['view_today', 'mark_attendance', 'add_patient', 'edit_patient', 'delete_patient', 'view_calendar', 'view_stats', 'use_tools', 'print', 'view_income', 'reschedule', 'cancel_session', 'settings_look', 'manage_settings', 'manage_staff', 'backup', 'import_export', 'diagnostics', 'view_audit', 'view_payroll', 'manage_payroll'];
 const ROLE_PERMS = {
   secretary: ['view_today', 'mark_attendance', 'add_patient', 'edit_patient', 'reschedule', 'view_calendar', 'use_tools', 'print', 'settings_look'],
   admin: PERMS,

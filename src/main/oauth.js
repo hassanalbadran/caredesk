@@ -8,7 +8,7 @@ const PROVIDERS = {
 };
 const b64u = (b) => b.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const err = (code) => Object.assign(new Error(code), { code });
-const page = (ok) => `<!doctype html><meta charset="utf-8"><title>CareDesk</title><body style="font:18px system-ui;background:#051F20;color:#DAF1DE;display:grid;place-items:center;height:100vh;margin:0"><div style="text-align:center"><h2>${ok ? '✓ تم تسجيل الدخول — يمكنك إغلاق هذه النافذة' : '✕ لم يكتمل تسجيل الدخول'}</h2><p>${ok ? 'You can close this window and return to CareDesk.' : 'Please try again from CareDesk.'}</p></div>`;
+const page = (ok) => `<!doctype html><meta charset="utf-8"><title>CareDesk</title><body style="font:18px system-ui;background:#051F20;color:#DAF1DE;display:grid;place-items:center;height:100vh;margin:0"><div style="text-align:center"><h2>${ok ? 'تم تسجيل الدخول — يمكنك إغلاق هذه النافذة' : 'لم يكتمل تسجيل الدخول'}</h2><p>${ok ? 'You can close this window and return to CareDesk.' : 'Please try again from CareDesk.'}</p></div>`;
 // openExternal(url) opens the system browser; fetchFn defaults to the global fetch (tests inject their own)
 async function getAccessToken({ provider, clientId, clientSecret = '', openExternal, timeoutMs = 180000, fetchFn = fetch }) {
   const P = PROVIDERS[provider]; if (!P) throw err('BAD_PROVIDER'); if (!clientId) throw err('NO_CLIENT');

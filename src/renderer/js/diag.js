@@ -3,12 +3,12 @@
 (() => {
 const { h, t, ic } = CD;
 CD.addDict({
-  'dg.title': 'فحص النظام وإصلاحه', 'dg.scan': 'افحص الآن', 'dg.fix': 'إصلاح تلقائي', 'dg.ok': 'كل شيء سليم ✔', 'dg.found': 'تم رصد {n} مشكلة', 'dg.fixed': 'تم الإصلاح', 'dg.manual': 'يحتاج تدخلاً يدوياً', 'dg.auto': 'يُصلح تلقائياً',
+  'dg.title': 'فحص النظام وإصلاحه', 'dg.scan': 'افحص الآن', 'dg.fix': 'إصلاح تلقائي', 'dg.ok': 'كل شيء سليم', 'dg.found': 'تم رصد {n} مشكلة', 'dg.fixed': 'تم الإصلاح', 'dg.manual': 'يحتاج تدخلاً يدوياً', 'dg.auto': 'يُصلح تلقائياً',
   'dg.safe': 'قبل أي إصلاح تُحفظ نسخة أمان من بياناتك، ولا يُحذف أي مريض أو جلسة أبداً.', 'dg.confirm': 'سيجري الإصلاح التلقائي بعد حفظ نسخة أمان. لن يُحذف أي مريض أو جلسة. متابعة؟', 'dg.steps': 'خطوات المعالجة', 'dg.copy': 'نسخ التقرير',
   'dg.sent': 'تُرسل تفاصيل المشكلة (الرمز والوصف فقط، بدون أسماء مرضى) لمطوّر البرنامج ليساعدك.', 'dg.snap': 'نسخة الأمان', 'dg.sev.critical': 'حرج', 'dg.sev.medium': 'متوسط', 'dg.sev.low': 'بسيط', 'dg.scanning': 'جارٍ الفحص…',
   'dg.auto.title': 'رصد النظام مشكلة', 'dg.auto.body': 'اكتشف الفحص التلقائي {n} مشكلة ({codes}). هل تريد إصلاحها الآن؟ لن تُفقد أي بيانات.', 'dg.auto.fix': 'إصلاح الآن', 'dg.auto.later': 'لاحقاً', 'dg.auto.details': 'التفاصيل', 'dg.errs': 'تكررت أخطاء في الواجهة. يمكن فحص النظام وإصلاحه.', 'dg.open': 'فحص وإصلاح'
 }, {
-  'dg.title': 'System check & repair', 'dg.scan': 'Scan now', 'dg.fix': 'Auto-fix', 'dg.ok': 'Everything is healthy ✔', 'dg.found': '{n} problem(s) found', 'dg.fixed': 'Fixed', 'dg.manual': 'Needs manual action', 'dg.auto': 'Fixed automatically',
+  'dg.title': 'System check & repair', 'dg.scan': 'Scan now', 'dg.fix': 'Auto-fix', 'dg.ok': 'Everything is healthy', 'dg.found': '{n} problem(s) found', 'dg.fixed': 'Fixed', 'dg.manual': 'Needs manual action', 'dg.auto': 'Fixed automatically',
   'dg.safe': 'A safety copy of your data is saved before any repair, and no patient or session is ever deleted.', 'dg.confirm': 'Auto-fix runs after saving a safety copy. No patient or session will be deleted. Continue?', 'dg.steps': 'How to handle it', 'dg.copy': 'Copy report',
   'dg.sent': 'Problem details (code and description only, no patient names) are sent to the maker so he can help you.', 'dg.snap': 'Safety copy', 'dg.sev.critical': 'Critical', 'dg.sev.medium': 'Medium', 'dg.sev.low': 'Minor', 'dg.scanning': 'Scanning…',
   'dg.auto.title': 'A problem was detected', 'dg.auto.body': 'The automatic check found {n} problem(s) ({codes}). Fix now? No data will be lost.', 'dg.auto.fix': 'Fix now', 'dg.auto.later': 'Later', 'dg.auto.details': 'Details', 'dg.errs': 'The interface hit repeated errors. You can scan and repair the system.', 'dg.open': 'Check & repair'
@@ -24,7 +24,7 @@ CD.diagPanel = () => CD.try(async () => {
     last = r; const rows = r.findings || [];
     const cat = new Map((r.catalog || []).map((c) => [c.code, c]));
     CD.mount(out, [
-      h('.row', h('b', rows.length ? t('dg.found', { n: rows.length }) : t('dg.ok')), h('.sp'), r.snapshot ? h('small.dim', `${t('dg.snap')} ✔`) : null),
+      h('.row', h('b', rows.length ? t('dg.found', { n: rows.length }) : t('dg.ok')), h('.sp'), r.snapshot ? h('small.dim', `${t('dg.snap')}`) : null),
       ...rows.map((f) => { const c = cat.get(f.code) || { code: f.code, sev: 'medium' }; const steps = (CD.lang === 'ar' ? c.steps_ar : c.steps_en) || [];
         return h('.card.inset', { style: { padding: '10px 12px', display: 'grid', gap: '6px' }, 'data-code': f.code }, h('.row', h('span.pill', { style: { direction: 'ltr' } }, f.code), h('b', nm(c)), h('.sp'), h('span.pill', { class: c.sev === 'critical' ? 'bad' : c.sev === 'low' ? '' : 'warn' }, t('dg.sev.' + (c.sev || 'medium'))), h('small', { style: { color: f.fixed ? 'var(--ok)' : 'var(--bad)' } }, f.fixed ? t('dg.fixed') : (c.auto ? t('dg.auto') : t('dg.manual'))), h('span.pill', '×' + f.count)),
           steps.length ? h('ul', { style: { margin: '0', paddingInlineStart: '18px', fontSize: '13px', opacity: .85 } }, steps.map((s) => h('li', s))) : null); }),

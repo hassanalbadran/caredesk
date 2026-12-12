@@ -3,11 +3,11 @@
 (() => {
 const { h, t, ic } = CD;
 CD.addDict({
-  'pl.title': 'تحديد أيام الجلسات', 'pl.hint': 'اسحب الجلسة من الأعلى وضعها على أول يوم أو يومين في التقويم (مثلاً: نيرو + سحب + سحب، ثم يوم فارغ، ثم نفس الشيء). النظام يفهم النمط ويكمل باقي الجلسات تلقائياً. اضغط ✕ أو اسحب الجلسة لسلة الحذف لإزالتها.',
+  'pl.title': 'تحديد أيام الجلسات', 'pl.hint': 'اسحب الجلسة من الأعلى وضعها على أول يوم أو يومين في التقويم (مثلاً: نيرو + سحب + سحب، ثم يوم فارغ، ثم نفس الشيء). النظام يفهم النمط ويكمل باقي الجلسات تلقائياً. اضغط زر الحذف أو اسحب الجلسة لسلة الحذف لإزالتها.',
   'pl.clear': 'مسح الكل', 'pl.apply': 'اعتماد الجدول', 'pl.trash': 'اسحب هنا للحذف', 'pl.pattern': 'النمط', 'pl.total': 'عدد الجلسات', 'pl.ends': 'آخر جلسة', 'pl.unplaced': 'تعذّر وضع {n} جلسة (ازدحام أو أيام مغلقة)', 'pl.none': 'ابدأ بسحب جلسة إلى يوم',
   'pl.past': 'يوم ماضٍ', 'pl.closed': 'يوم مغلق (خارج أوقات الدوام)', 'pl.prevPatterns': 'أنماط سابقة…', 'pl.noPkg': 'أضف نوع جلسة وعدداً أولاً', 'pl.today': 'اليوم', 'pl.usePattern': 'تطبيق نمط سابق', 'pl.applied': 'تم توزيع الجلسات'
 }, {
-  'pl.title': 'Set session days', 'pl.hint': 'Drag a session from the top onto the first one or two days (e.g. Neuro + Pull + Pull, then an empty day, then the same again). The system learns the pattern and fills the remaining sessions. Press ✕ or drag a session to the bin to remove it.',
+  'pl.title': 'Set session days', 'pl.hint': 'Drag a session from the top onto the first one or two days (e.g. Neuro + Pull + Pull, then an empty day, then the same again). The system learns the pattern and fills the remaining sessions. Press the remove button or drag a session to the bin to remove it.',
   'pl.clear': 'Clear all', 'pl.apply': 'Use this schedule', 'pl.trash': 'Drop here to delete', 'pl.pattern': 'Pattern', 'pl.total': 'Sessions', 'pl.ends': 'Last session', 'pl.unplaced': '{n} sessions could not be placed (busy or closed days)', 'pl.none': 'Start by dragging a session onto a day',
   'pl.past': 'Past day', 'pl.closed': 'Closed day (outside working hours)', 'pl.prevPatterns': 'Previous patterns…', 'pl.noPkg': 'Add a session type and count first', 'pl.today': 'Today', 'pl.usePattern': 'Apply a previous pattern', 'pl.applied': 'Sessions distributed'
 });

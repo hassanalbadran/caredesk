@@ -24,6 +24,13 @@ CREATE TABLE IF NOT EXISTS audit_log(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL
 CREATE TABLE IF NOT EXISTS doctors(id INTEGER PRIMARY KEY, name TEXT NOT NULL, start TEXT, end TEXT, days_off TEXT NOT NULL DEFAULT '[]', est_min INTEGER, fee REAL, active INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS doctor_appointments(id INTEGER PRIMARY KEY, doctor_id INTEGER NOT NULL, patient_id INTEGER, patient_name TEXT NOT NULL, phone TEXT, age INTEGER, address TEXT, date TEXT NOT NULL, seq INTEGER NOT NULL, source TEXT NOT NULL DEFAULT 'clinic', priority_seq INTEGER, status TEXT NOT NULL DEFAULT 'booked', arrived_at INTEGER, finished_at INTEGER, wait_seconds INTEGER NOT NULL DEFAULT 0, added_by TEXT, archived INTEGER NOT NULL DEFAULT 0, created_at INTEGER, updated_at INTEGER);
 CREATE INDEX IF NOT EXISTS idx_da_doc_date ON doctor_appointments(doctor_id,date);
+CREATE TABLE IF NOT EXISTS staff_pay(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, staff_id INTEGER NOT NULL, base REAL NOT NULL DEFAULT 0, hire_date TEXT, end_date TEXT, note TEXT, UNIQUE(kind,staff_id));
+CREATE TABLE IF NOT EXISTS pay_adjust(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, staff_id INTEGER NOT NULL, date TEXT NOT NULL, type TEXT NOT NULL, amount REAL, hours REAL, note TEXT, by TEXT, ts INTEGER);
+CREATE INDEX IF NOT EXISTS idx_pay_adj ON pay_adjust(kind,staff_id,date);
+CREATE TABLE IF NOT EXISTS staff_leave(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, staff_id INTEGER NOT NULL, date TEXT NOT NULL, type TEXT NOT NULL DEFAULT 'paid', note TEXT, by TEXT, UNIQUE(kind,staff_id,date));
+CREATE TABLE IF NOT EXISTS pay_runs(id INTEGER PRIMARY KEY, ym TEXT NOT NULL, kind TEXT NOT NULL, staff_id INTEGER NOT NULL, net REAL NOT NULL, data TEXT NOT NULL, closed_at INTEGER, by TEXT, UNIQUE(ym,kind,staff_id));
+CREATE TABLE IF NOT EXISTS staff_biometric(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, staff_id INTEGER NOT NULL, bio_id TEXT NOT NULL UNIQUE, name_on_device TEXT, linked_at INTEGER, by TEXT);
+CREATE TABLE IF NOT EXISTS zk_punches(id INTEGER PRIMARY KEY, device TEXT NOT NULL, bio_id TEXT NOT NULL, ts INTEGER NOT NULL, state INTEGER, mapped INTEGER NOT NULL DEFAULT 0, UNIQUE(device,bio_id,ts));
 CREATE TABLE IF NOT EXISTS day_snapshots(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, date TEXT NOT NULL, reason TEXT, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS staff_attendance(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, staff_id INTEGER NOT NULL, date TEXT NOT NULL, in_at INTEGER NOT NULL, out_at INTEGER, by TEXT);
 CREATE INDEX IF NOT EXISTS idx_sa ON staff_attendance(kind,staff_id,date);

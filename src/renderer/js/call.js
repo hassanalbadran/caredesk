@@ -48,7 +48,7 @@ CD.microsipForm = () => {
   const box = h('.card.inset', { style: { padding: '12px', display: 'grid', gap: '10px' } });
   const en = h('input.switch', { type: 'checkbox' }), path = h('input.in', { dir: 'ltr', placeholder: 'C:\\Program Files\\MicroSIP\\microsip.exe' }), port = h('input.in', { type: 'number', min: 1024, max: 65535, value: 3848, dir: 'ltr' }), prefix = h('input.in', { inputmode: 'numeric', maxlength: 4, dir: 'ltr' });
   const info = h('small.dim'), ini = h('small.dim', { style: { direction: 'ltr', userSelect: 'text', wordBreak: 'break-all' } });
-  const draw = (s) => { en.checked = !!s.enabled; path.value = s.path || s.found || ''; port.value = s.port || 3848; prefix.value = s.prefix || ''; info.textContent = (s.found ? '✓ ' + t('ms.found') + ' · ' : '⚠ ' + t('ms.missing') + ' · ') + (s.running ? t('ms.running') + ' ' + s.port : t('ms.stopped')); ini.textContent = s.ini ? t('ms.ini') + ': ' + s.ini : ''; };
+  const draw = (s) => { en.checked = !!s.enabled; path.value = s.path || s.found || ''; port.value = s.port || 3848; prefix.value = s.prefix || ''; info.textContent = (s.found ? t('ms.found') + ' · ' : t('ms.missing') + ' · ') + (s.running ? t('ms.running') + ' ' + s.port : t('ms.stopped')); ini.textContent = s.ini ? t('ms.ini') + ': ' + s.ini : ''; };
   const load = () => CD.sys('msStatus').then(draw).catch(() => {});
   const apply = () => CD.try(async () => { try { draw(await CD.sys('msSet', { enabled: en.checked, path: path.value.trim(), port: port.value, prefix: prefix.value })); CD.toast(t('saved')); } catch (e) { CD.toast(errText(e), 'bad'); load(); } });
   const fld = (l, el) => h('label', { style: { display: 'grid', gap: '4px' } }, h('small.dim', l), el);

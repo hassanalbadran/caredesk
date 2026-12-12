@@ -77,7 +77,7 @@ CREATE TABLE IF NOT EXISTS day_snapshots(id INTEGER PRIMARY KEY, ts INTEGER NOT 
     return days.map((d) => ({ date: d, rows: this._day(d).filter((b) => b.therapist_id === tid) }));
   }
   listHtml(tid, kind, date) {
-    const MARK = { booked: '⏳', arrived: '🟡 حضر', in_session: '🔵 قيد الجلسة', attended: '✅ انتهت', missed: '❌ غاب' }; const t = this.db.get('SELECT name FROM therapists WHERE id=?', tid);
+    const MARK = { booked: 'بانتظار', arrived: 'حضر', in_session: 'قيد الجلسة', attended: 'انتهت', missed: 'غاب' }; const t = this.db.get('SELECT name FROM therapists WHERE id=?', tid);
     const days = this._listRows(tid, kind, date).filter((d) => d.rows.length || kind === 'day');
     const body = days.map((d) => `<h3>${esc(d.date)}</h3>` + (d.rows.length ? '<ol>' + d.rows.map((b) => `<li><b>${esc(b.time)}</b> — ${esc(b.patient_name)}${b.type_name ? ' — ' + esc(b.type_name) : ''}${b.device_name ? ' (' + esc(b.device_name) + ')' : ''} ${MARK[b.status] || ''}</li>`).join('') + '</ol>' : '<p>لا جلسات</p>')).join('');
     return { name: `${kind === 'week' ? 'قائمة الأسبوع' : 'قائمة اليوم'} — ${t ? t.name : ''} — ${date}`, html: `<div dir="rtl">${body}</div>`, count: days.reduce((n, d) => n + d.rows.length, 0) };
@@ -151,8 +151,8 @@ CREATE TABLE IF NOT EXISTS day_snapshots(id INTEGER PRIMARY KEY, ts INTEGER NOT 
     const date = this.svc.today(); const c = this.cfg(); const nowM = this.svc._minutesOfDay(this.svc.now()); const made = [];
     const log = (b, kind, minutes, text) => { const r = this.db.run('INSERT OR IGNORE INTO late_log(ts,date,booking_id,therapist_id,kind,minutes,text) VALUES(?,?,?,?,?,?,?)', this.svc.now(), date, b.id, b.therapist_id, kind, minutes, text); if (r.changes) { this.svc._notify('late_alert', { bookingId: b.id, kind, minutes, text, tone: 'yellow', date }); made.push({ id: b.id, kind, minutes }); } };
     for (const b of this._day(date)) {
-      if (b.status === 'booked' && nowM - toMin(b.time) >= c.graceMin) log(b, 'patient_late', nowM - toMin(b.time), `⚠️ ${b.patient_name} متأخر ${nowM - toMin(b.time)} دقيقة عن موعده ${b.time}`);
-      if (b.status === 'arrived' && b.arrived_at) { const w = Math.floor((this.svc.now() - b.arrived_at) / 60000); if (w >= c.waitAlertMin) log(b, 'waiting_long', w, `⚠️ ${b.patient_name} ينتظر منذ ${w} دقيقة ولم تبدأ جلسته`); }
+      if (b.status === 'booked' && nowM - toMin(b.time) >= c.graceMin) log(b, 'patient_late', nowM - toMin(b.time), `${b.patient_name} متأخر ${nowM - toMin(b.time)} دقيقة عن موعده ${b.time}`);
+      if (b.status === 'arrived' && b.arrived_at) { const w = Math.floor((this.svc.now() - b.arrived_at) / 60000); if (w >= c.waitAlertMin) log(b, 'waiting_long', w, `${b.patient_name} ينتظر منذ ${w} دقيقة ولم تبدأ جلسته`); }
     }
     return made;
   }

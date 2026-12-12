@@ -75,7 +75,9 @@ window.CD_PLANS = {
    "backup",
    "import_export",
    "diagnostics",
-   "view_audit"
+   "view_audit",
+   "view_payroll",
+   "manage_payroll"
   ],
   "manager": [
    "view_today",
@@ -96,7 +98,9 @@ window.CD_PLANS = {
    "backup",
    "import_export",
    "diagnostics",
-   "view_audit"
+   "view_audit",
+   "view_payroll",
+   "manage_payroll"
   ],
   "god": [
    "view_today",
@@ -117,7 +121,9 @@ window.CD_PLANS = {
    "backup",
    "import_export",
    "diagnostics",
-   "view_audit"
+   "view_audit",
+   "view_payroll",
+   "manage_payroll"
   ]
  },
  "PERMS": [
@@ -139,6 +145,8 @@ window.CD_PLANS = {
   "backup",
   "import_export",
   "diagnostics",
-  "view_audit"
+  "view_audit",
+  "view_payroll",
+  "manage_payroll"
  ]
 };
