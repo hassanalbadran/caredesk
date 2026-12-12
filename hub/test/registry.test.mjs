@@ -89,3 +89,44 @@ test('offline call-centre booking gets a provisional queue number that continues
   const shown = (await r.core.call('GET', 'api/appointments?date=2026-12-11')).json.data; assert.deepStrictEqual(shown.filter((x) => x.status === 'pending' && x.doctor_id === 1).map((x) => x.seq).sort(), [6, 7]);
   assert.strictEqual((await r.core.call('POST', 'api/appointments', { patientName: 'Walk', date: '2026-12-11', doctorId: 1 })).json.data.seq, null); // ordinary (non call-centre) bookings are not numbered here
 });
+
+test('therapist accounts: linked to a staff profile per centre; the app can only run its own whitelisted commands for that profile', async () => {
+  const state = { storage: mem() }; const reg = new Registry(state, {}); reg.core.it = 1000; const sent = [];
+  const env = { HUB_KEY: 'cc-key', ADMIN_KEY: 'adm-key', LINK_SECRET: 's', CENTERS: 'babil:B,najaf:N', REGISTRY: { idFromName: (n) => n, get: () => ({ fetch: (r) => reg.fetch(r) }) },
+    ROOM: { idFromName: (n) => n, get: (id) => ({ fetch: async (r) => { sent.push({ id, role: r.headers.get('X-Role'), body: JSON.parse(await r.text()) }); return new Response(JSON.stringify({ ok: true, data: { fine: 1 } }), { headers: { 'Content-Type': 'application/json' } }); } }) } };
+  const rq = (path, method, headers, body) => worker.fetch(new Request('https://hub.test' + path, { method, headers: { 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) }), env);
+  const ADM = { 'X-Admin-Key': 'adm-key' }, CC = { 'X-Hub-Key': 'cc-key' };
+  assert.strictEqual((await rq('/v1/therapists', 'POST', CC, { email: 't@x.com', password: 'secret1' })).status, 401); // the site key cannot create accounts
+  assert.strictEqual((await rq('/v1/therapists', 'POST', ADM, { email: 't@x.com', name: 'سارة', password: 'secret1', links: [{ center: 'babil', kind: 'therapist', id: 7 }, { center: 'najaf', id: 3 }, { center: 'BAD CENTER', id: 1 }] })).status, 200);
+  const list = (await (await rq('/v1/therapists', 'GET', ADM)).json()).data; assert.deepStrictEqual(list[0].links.map((l) => l.center + ':' + l.id), ['babil:7', 'najaf:3']);
+  const login = await (await rq('/v1/therapists/login', 'POST', CC, { email: 't@x.com', password: 'secret1' })).json(); assert.ok(login.ok); assert.strictEqual(login.links.length, 2);
+  assert.strictEqual((await rq('/v1/therapists/login', 'POST', ADM, { email: 't@x.com', password: 'secret1' })).status, 401);
+  // commands: therapistId always comes from the account's link for that centre
+  const ok = await rq('/v1/th', 'POST', CC, { email: 't@x.com', center: 'najaf', cmd: 'thToday', args: { therapistId: 999, x: 1 } }); assert.strictEqual(ok.status, 200);
+  assert.deepStrictEqual([sent[0].id, sent[0].role, sent[0].body.cmd, sent[0].body.args.therapistId, sent[0].body.args.who], ['najaf', 'th', 'thToday', 3, 'سارة']);
+  assert.strictEqual((await rq('/v1/th', 'POST', CC, { email: 't@x.com', center: 'babil', cmd: 'backup' })).status, 403); // not whitelisted
+  assert.strictEqual((await rq('/v1/th', 'POST', CC, { email: 't@x.com', center: 'karbala', cmd: 'thToday' })).status, 403); // not linked there
+  assert.strictEqual((await rq('/v1/th', 'POST', ADM, { email: 't@x.com', center: 'babil', cmd: 'thToday' })).status, 401); // only the site
+  await rq('/v1/therapists', 'POST', ADM, { email: 't@x.com', active: false }); assert.strictEqual((await rq('/v1/th', 'POST', CC, { email: 't@x.com', center: 'babil', cmd: 'thToday' })).status, 401); // switching an account off stops it at once
+  await rq('/v1/therapists', 'POST', ADM, { email: 't@x.com', active: true }); assert.strictEqual((await rq('/v1/th', 'POST', CC, { email: 't@x.com', center: 'babil', cmd: 'thToday' })).status, 200); assert.strictEqual(sent.length, 2); // links survive an edit that does not mention them
+  assert.strictEqual((await rq('/v1/th', 'POST', CC, { email: 'nobody@x.com', center: 'babil', cmd: 'thToday' })).status, 401);
+});
+
+test('therapist /check tells the site whether an account may still sign in', async () => {
+  const state = { storage: mem() }; const reg = new Registry(state, {}); reg.core.it = 1000;
+  const env = { HUB_KEY: 'cc-key', ADMIN_KEY: 'adm-key', LINK_SECRET: 's', CENTERS: 'babil:B', REGISTRY: { idFromName: () => 'a', get: () => ({ fetch: (r) => reg.fetch(r) }) } };
+  const rq = (path, method, headers, body) => worker.fetch(new Request('https://hub.test' + path, { method, headers: { 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) }), env);
+  await rq('/v1/therapists', 'POST', { 'X-Admin-Key': 'adm-key' }, { email: 't@x.com', name: 'س', password: 'secret1', links: [{ center: 'babil', id: 2 }] });
+  const ok = await (await rq('/v1/therapists/check?email=t@x.com', 'GET', { 'X-Hub-Key': 'cc-key' })).json(); assert.deepStrictEqual([ok.active, ok.links[0].id], [true, 2]);
+  assert.strictEqual((await rq('/v1/therapists/check?email=t@x.com', 'GET', {})).status, 401); assert.strictEqual((await rq('/v1/therapists/check?email=zz@x.com', 'GET', { 'X-Hub-Key': 'cc-key' })).status, 401);
+});
+
+test('TH_KEY opens only the therapist routes and the centre list, never the clinic or call-centre routes', async () => {
+  const state = { storage: mem() }; const reg = new Registry(state, {}); reg.core.it = 1000;
+  const env = { HUB_KEY: 'cc-key', TH_KEY: 'th-key', ADMIN_KEY: 'adm-key', LINK_SECRET: 's', CENTERS: 'babil:B', REGISTRY: { idFromName: () => 'a', get: () => ({ fetch: (r) => reg.fetch(r) }) }, ROOM: { idFromName: (n) => n, get: () => ({ fetch: async () => new Response('{"ok":true}') }) } };
+  const rq = (path, method, headers, body) => worker.fetch(new Request('https://hub.test' + path, { method, headers: { 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) }), env);
+  await rq('/v1/therapists', 'POST', { 'X-Admin-Key': 'adm-key' }, { email: 't@x.com', name: 'س', password: 'secret1', links: [{ center: 'babil', id: 2 }] });
+  assert.strictEqual((await rq('/v1/therapists/login', 'POST', { 'X-Hub-Key': 'th-key' }, { email: 't@x.com', password: 'secret1' })).status, 200);
+  assert.strictEqual((await rq('/v1/centers', 'GET', { 'X-Hub-Key': 'th-key' })).status, 200);
+  for (const [path, m] of [['/v1/c/babil/queue', 'GET'], ['/v1/c/babil/api/appointments', 'GET'], ['/v1/c/babil/cmd', 'POST'], ['/v1/agents/login', 'POST'], ['/v1/therapists', 'GET']]) assert.strictEqual((await rq(path, m, { 'X-Hub-Key': 'th-key' }, m === 'POST' ? {} : undefined)).status, 401, path);
+});

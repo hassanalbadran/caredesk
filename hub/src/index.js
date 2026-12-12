@@ -5,6 +5,7 @@ import { AgentsCore } from './agents.js';
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 const centersOf = (env) => String(env.CENTERS || 'babil:مركز بابل,najaf:مركز النجف').split(',').map((s) => { const [id, ...n] = s.split(':'); return { id: id.trim(), name: n.join(':').trim() || id.trim() }; }).filter((c) => c.id);
+const TH_CMDS = new Set(['thWeek', 'thToday', 'thWaiting', 'thFinished', 'thSession', 'thAct']);
 const SLUG = /^[a-z0-9_-]{2,30}$/;
 
 export default {
@@ -17,7 +18,7 @@ export default {
       if (req.headers.get('Upgrade') !== 'websocket') return json({ ok: false, error: 'websocket only' }, 426);
       return room(t.c).fetch(new Request('https://room/ws?c=' + t.c, req));
     }
-    if (p === '/v1/centers') { const a = await authorize(req, env); if (!a) return json({ ok: false, error: 'unauthorized' }, 401); const all = centersOf(env); return json({ ok: true, data: a.role === 'own' ? all.filter((c) => c.id === a.center) : all }); }
+    if (p === '/v1/centers') { const thk = req.headers.get('X-Hub-Key'); const a = (await authorize(req, env)) || (thk && env.TH_KEY && safeEq(thk, env.TH_KEY) ? { role: 'th' } : null); if (!a) return json({ ok: false, error: 'unauthorized' }, 401); const all = centersOf(env); return json({ ok: true, data: a.role === 'own' ? all.filter((c) => c.id === a.center) : all }); }
     if (p === '/v1/push/register' && req.method === 'POST') { // Android registers its FCM token for the centres it may see
       const a = await authorize(req, env); if (!a || a.role === 'cc') return json({ ok: false, error: 'unauthorized' }, 401); const b = await req.json().catch(() => ({})); const tok = String(b.token || ''); if (tok.length < 20 || tok.length > 400) return json({ ok: false, error: 'bad token' }, 400);
       const ids = a.role === 'adm' ? centersOf(env).map((c) => c.id) : [a.center]; await Promise.all(ids.map((c) => room(c).fetch(new Request('https://room/push', { method: 'POST', body: JSON.stringify({ token: tok }) })))); return json({ ok: true });
@@ -33,6 +34,29 @@ export default {
       if (sub === '/login' && req.method === 'POST') return call('/login', 'POST', b);
       if (sub === '/password' && req.method === 'POST') return call('/password', 'POST', b);
       if (sub === '/check' && req.method === 'GET') return call('/check?email=' + encodeURIComponent(url.searchParams.get('email') || ''), 'GET');
+      if (sub === '/' && req.method === 'GET') return call('/list', 'GET');
+      if (sub === '/' && req.method === 'POST') return call('/upsert', 'POST', b);
+      if (sub === '/' && req.method === 'DELETE') return call('/remove', 'POST', b);
+      return json({ ok: false, error: 'not found' }, 404);
+    }
+    if (p.startsWith('/v1/therapists') || p === '/v1/th') { // therapist accounts + the therapist app's commands (the Pages site holds HUB_KEY; the owner manages accounts with the admin key)
+      const reg = env.REGISTRY.get(env.REGISTRY.idFromName('therapists')); const call = (path, method, b) => reg.fetch(new Request('https://reg' + path, { method, body: b === undefined ? undefined : JSON.stringify(b) }));
+      const key = req.headers.get('X-Hub-Key'), adminKey = req.headers.get('X-Admin-Key'); const isCC = !!key && ((!!env.HUB_KEY && safeEq(key, env.HUB_KEY)) || (!!env.TH_KEY && safeEq(key, env.TH_KEY))); const a = await authorize(req, env); // the therapist site may hold its own key (TH_KEY) that opens nothing else
+      const isAdmin = (!!adminKey && !!env.ADMIN_KEY && safeEq(adminKey, env.ADMIN_KEY)) || (a && a.role === 'adm');
+      const b = req.method === 'GET' || req.method === 'HEAD' ? undefined : await req.json().catch(() => ({}));
+      if (p === '/v1/th') { // {email, center, cmd, args}: only the commands below, always for the staff profile this account is linked to
+        if (!isCC || req.method !== 'POST') return json({ ok: false, error: 'unauthorized' }, 401);
+        const acc = await (await call('/get?email=' + encodeURIComponent(String((b || {}).email || '')), 'GET')).json().catch(() => null);
+        const me = acc && acc.ok && acc.data; if (!me || !me.active) return json({ ok: false, error: 'unauthorized', code: 'INACTIVE' }, 401);
+        const link = me.links.find((l) => l.center === String(b.center || '')); if (!link || !centersOf(env).some((c) => c.id === link.center)) return json({ ok: false, error: 'not linked to this centre', code: 'NOT_LINKED' }, 403);
+        if (!TH_CMDS.has(String(b.cmd))) return json({ ok: false, error: 'not allowed' }, 403);
+        const args = { ...(b.args && typeof b.args === 'object' ? b.args : {}), therapistId: link.id, who: me.name }; // the profile always comes from the account, never from the request
+        return room(link.center).fetch(new Request('https://room/cmd', { method: 'POST', headers: { 'X-Role': 'th' }, body: JSON.stringify({ cmd: String(b.cmd), args }) }));
+      }
+      const sub = p.slice('/v1/therapists'.length) || '/';
+      if (sub === '/check' && req.method === 'GET') { if (!isCC) return json({ ok: false, error: 'unauthorized' }, 401); const acc = await (await call('/get?email=' + encodeURIComponent(url.searchParams.get('email') || ''), 'GET')).json().catch(() => null); const me = acc && acc.data; return me ? json({ ok: true, active: me.active, name: me.name, links: me.links }) : json({ ok: false, active: false, error: 'unauthorized' }, 401); }
+      if (sub === '/login' || sub === '/password') { if (!isCC || req.method !== 'POST') return json({ ok: false, error: 'unauthorized' }, 401); return call(sub, 'POST', b); }
+      if (!isAdmin) return json({ ok: false, error: adminKey && !env.ADMIN_KEY ? 'ADMIN_KEY is not set on the hub' : 'unauthorized' }, 401);
       if (sub === '/' && req.method === 'GET') return call('/list', 'GET');
       if (sub === '/' && req.method === 'POST') return call('/upsert', 'POST', b);
       if (sub === '/' && req.method === 'DELETE') return call('/remove', 'POST', b);
@@ -107,6 +131,7 @@ export class Registry {
     const out = (r) => json(r.body, r.status);
     if (w === 'check') return json(await this.core.isActive(u.searchParams.get('email')));
     if (w === 'list') return json({ ok: true, data: await this.core.list() });
+    if (w === 'get') return json({ ok: true, data: await this.core.get(u.searchParams.get('email')) });
     return this.mutex(async () => {
       if (w === 'login') return out(await this.core.login(b.email, b.password));
       if (w === 'password') return out(await this.core.changePassword(b.email, b.oldPassword, b.newPassword));
