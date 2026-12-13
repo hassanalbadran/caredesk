@@ -58,7 +58,7 @@ CD.openProfile = (id) => CD.try(async () => {
     { id: 'bc', icon: 'barcode', title: t('prof.barcode'), sub: p.barcode, body: () => h('div', { style: { background: '#fff', padding: '10px', borderRadius: '10px', display: 'inline-block' }, html: svg }) },
     call ? { id: 'call', icon: 'phone', title: t('prof.call'), body: () => h('p', { style: { margin: 0, whiteSpace: 'pre-wrap' } }, call.text) } : null
   ].filter(Boolean);
-  CD.dialog({ title: p.name, cls: 'wide', body: CD.accordion(items), foot: (close) => [h('button.btn', { onclick: () => CD.printMenu(id) }, ic('printer', 's'), t('print')), h('button.btn', { onclick: () => CD.waPatient(id) }, ic('chat', 's'), t('wa')), h('button.btn', { onclick: () => { close(); CD.editPatient(id); } }, ic('pencil', 's'), t('editAll')), h('button.btn.pri', { onclick: () => close() }, t('close'))] });
+  CD.dialog({ title: p.name, cls: 'wide flat', body: CD.accordion(items), foot: (close) => [h('button.btn', { onclick: () => CD.printMenu(id) }, ic('printer', 's'), t('print')), h('button.btn', { onclick: () => CD.waPatient(id) }, ic('chat', 's'), t('wa')), h('button.btn', { onclick: () => { close(); CD.editPatient(id); } }, ic('pencil', 's'), t('editAll')), h('button.btn.pri', { onclick: () => close() }, t('close'))] });
 });
 
 // ---- editor (add / edit everything) ---------------------------------------------------------
@@ -121,7 +121,7 @@ CD.editPatient = (id, done) => CD.try(async () => {
     { id: 'sess', icon: 'calendar', title: t('pat.sessions'), open: !id, body: () => h('div', { style: { display: 'grid', gap: '10px' } }, pkgHost, h('.row', h('button.btn.sm', { onclick: () => { newPkg(); drawPkgs(); } }, ic('plus', 's'), t('addPkg')), h('button.btn.pri.sm', { onclick: openPlanner }, ic('calendar', 's'), t('pl.title')), patSel, id ? h('label.chk.row', replace, t('replaceHint')) : null), warn, preview) }
   ];
   drawPkgs();
-  CD.dialog({ title: id ? P.name : t('pat.add'), cls: 'wide', body: CD.accordion(items), foot: (close) => [h('button.btn', { onclick: () => close() }, t('cancel')), id ? h('button.btn', { onclick: () => CD.printMenu(id) }, ic('printer', 's'), t('print')) : null, h('button.btn.pri', { onclick: () => save(close) }, ic('save', 's'), t('save'))] });
+  CD.dialog({ title: id ? P.name : t('pat.add'), cls: 'wide flat', body: CD.accordion(items), foot: (close) => [h('button.btn', { onclick: () => close() }, t('cancel')), id ? h('button.btn', { onclick: () => CD.printMenu(id) }, ic('printer', 's'), t('print')) : null, h('button.btn.pri', { onclick: () => save(close) }, ic('save', 's'), t('save'))] });
 });
 
 })();

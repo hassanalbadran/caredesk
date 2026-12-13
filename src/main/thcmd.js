@@ -6,7 +6,8 @@ const toMin = (hm) => { const [h, m] = String(hm || '0:0').split(':').map(Number
 
 function create(svc) {
   const db = svc.db;
-  const mine = (tid) => `(b.therapist_id=${Number(tid) | 0} OR (b.therapist_id IS NULL AND b.device_id IN (SELECT device_id FROM therapist_devices WHERE therapist_id=${Number(tid) | 0})))`;
+  // A session is the therapist's only when it is assigned to them (never by device: a shared device must not leak other therapists' patients).
+  const mine = (tid) => `b.therapist_id=${Number(tid) | 0}`;
   const rows = (tid, where, ...args) => db.all(`SELECT b.id,b.date,b.time,b.end_time end,b.status,b.seq,b.total,b.arrived_at arrivedAt,b.attended_at attendedAt,b.timer_start timerStart,b.timer_min timerMin,
       p.id patientId,p.name patient,t.name type,d.name device FROM bookings b JOIN patients p ON p.id=b.patient_id LEFT JOIN session_types t ON t.id=b.type_id LEFT JOIN devices d ON d.id=b.device_id
       WHERE ${mine(tid)} AND b.status!='cancelled' AND ${where} ORDER BY b.date,b.time,b.id`, ...args);

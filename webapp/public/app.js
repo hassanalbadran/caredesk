@@ -5,6 +5,7 @@ const $root = document.getElementById('root');
 const T = {
   app: 'CareDesk', email: 'البريد الإلكتروني', password: 'كلمة المرور', login: 'تسجيل الدخول', pickCenter: 'اختر المركز', week: 'الجلسات الأسبوعية', next: 'الجلسة التالية', done: 'المنتهية',
   today: 'اليوم', refresh: 'تحديث', updated: 'آخر تحديث', noWeek: 'لا توجد جلسات في هذا اليوم', noNext: 'لا يوجد مريض في الانتظار', noNextHint: 'عندما يصل مريض إلى المركز سيظهر هنا فوراً.', noDone: 'لم تنتهِ أي جلسة اليوم',
+  stopAlarm: 'إيقاف المنبه', editTime: 'تعديل المدة', durMin: 'مدة الجلسة بالدقائق', saveDur: 'حفظ المدة', sub5: '-5',
   running: 'جلسات جارية', todayList: 'مرضى اليوم', waitingList: 'قائمة الانتظار', queue: 'رقم الدور', waited: 'ينتظر منذ {n} د', start: 'بدء الجلسة', open: 'فتح الجلسة', resume: 'متابعة الجلسة',
   finish: 'إنهاء الجلسة', finishQ: 'إنهاء الجلسة وحفظها؟', finishQ2: 'سيُسجَّل المريض كحاضر وتتوقف المدة.', yes: 'نعم، أنهِ', no: 'رجوع', reset: 'إعادة', add5: 'دقائق', alert: 'التنبيه', alertOn: 'التنبيه يعمل', alertOff: 'التنبيه متوقف',
   remaining: 'المتبقي', elapsed: 'المنقضي', over: 'تجاوز الوقت', planned: 'المدة', ended: 'انتهت الجلسة', at: 'عند', settings: 'الإعدادات', sound: 'صوت التنبيه', notif: 'إشعارات الجهاز', notifGo: 'تفعيل الإشعارات', notifOn: 'مفعّلة', notifDenied: 'محظورة من إعدادات المتصفح',
@@ -13,7 +14,7 @@ const T = {
   weekEmpty: 'لا توجد جلسات هذا الأسبوع', loadErr: 'تعذر تحميل البيانات', retry: 'إعادة المحاولة', signedOut: 'انتهت الجلسة، سجّل الدخول من جديد',
 };
 // ---- icons (inline, stroke) ----
-const P = { cal: 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z', users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8', check: 'M22 11.1V12a10 10 0 1 1-5.9-9.1M22 4 12 14l-3-3', refresh: 'M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5', gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z', play: 'M6 3l14 9-14 9V3z', stop: 'M6 6h12v12H6z', plus: 'M12 5v14M5 12h14', undo: 'M3 12a9 9 0 1 1 3 6.7L3 16M3 21v-5h5', bell: 'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0', bellOff: 'M13.7 21a2 2 0 0 1-3.4 0M18.6 13A17 17 0 0 1 18 8a6 6 0 0 0-9.3-5M6.3 6.3A6 6 0 0 0 6 8c0 7-3 9-3 9h14M2 2l20 20', vol: 'M11 5 6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14', mute: 'M11 5 6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6', out: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9', back: 'M9 18l6-6-6-6', x: 'M18 6 6 18M6 6l12 12', swap: 'M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3', clock: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2' };
+const P = { minus: 'M5 12h14', cal: 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z', users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8', check: 'M22 11.1V12a10 10 0 1 1-5.9-9.1M22 4 12 14l-3-3', refresh: 'M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5', gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z', play: 'M6 3l14 9-14 9V3z', stop: 'M6 6h12v12H6z', plus: 'M12 5v14M5 12h14', undo: 'M3 12a9 9 0 1 1 3 6.7L3 16M3 21v-5h5', bell: 'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0', bellOff: 'M13.7 21a2 2 0 0 1-3.4 0M18.6 13A17 17 0 0 1 18 8a6 6 0 0 0-9.3-5M6.3 6.3A6 6 0 0 0 6 8c0 7-3 9-3 9h14M2 2l20 20', vol: 'M11 5 6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14', mute: 'M11 5 6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6', out: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9', back: 'M9 18l6-6-6-6', x: 'M18 6 6 18M6 6l12 12', swap: 'M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3', clock: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2' };
 const ic = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
 const h = (tag, props, ...kids) => { if (props != null && (props.nodeType || typeof props !== 'object' || Array.isArray(props))) { kids.unshift(props); props = null; } const [t, ...cl] = tag.split('.'); const e = document.createElement(t || 'div'); if (cl.length) e.className = cl.join(' ');
   for (const [k, v] of Object.entries(props || {})) { if (v == null || v === false) continue; if (k === 'html') e.innerHTML = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'dataset') Object.assign(e.dataset, v); else e.setAttribute(k, v === true ? '' : v); }
@@ -35,7 +36,11 @@ const unlockAudio = () => { try { if (!actx) { const A = window.AudioContext || 
 const chime = (kind = 'arrive') => { if (!S.sound || !actx) return; try { const seq = kind === 'end' ? [[880, 0], [880, 0.28], [880, 0.56], [1175, 0.84]] : [[659, 0], [880, 0.16]]; const t0 = actx.currentTime;
   for (const [f, at] of seq) { const o = actx.createOscillator(), g = actx.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t0 + at); g.gain.exponentialRampToValueAtTime(0.35, t0 + at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + 0.24); o.connect(g).connect(actx.destination); o.start(t0 + at); o.stop(t0 + at + 0.26); }
   if (navigator.vibrate) navigator.vibrate(kind === 'end' ? [200, 100, 200, 100, 300] : [120]); } catch { /* ignore */ } };
-const notify = async (title, body, kind) => { chime(kind); if (typeof Notification === 'undefined' || Notification.permission !== 'granted' || !document.hidden) return; try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) reg.showNotification(title, { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: kind || 'cd', lang: 'ar', dir: 'rtl', vibrate: [200, 100, 200] }); else new Notification(title, { body, icon: 'icon-192.png' }); } catch { /* ignore */ } };
+// The end-of-session alarm repeats until the therapist taps Stop alarm or finishes the session (a phone that locks its screen may still pause it: browsers cannot ring in the background without push).
+let alarmTimer = null; const alarmOn = () => !!alarmTimer;
+const alarmStop = () => { clearInterval(alarmTimer); alarmTimer = null; try { if (navigator.vibrate) navigator.vibrate(0); } catch { /* ignore */ } };
+const alarmStart = () => { if (alarmTimer) return; chime('end'); alarmTimer = setInterval(() => chime('end'), 2600); };
+const notify = async (title, body, kind) => { if (kind !== 'alarm') chime(kind); if (typeof Notification === 'undefined' || Notification.permission !== 'granted' || !document.hidden) return; try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) reg.showNotification(title, { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: kind || 'cd', lang: 'ar', dir: 'rtl', vibrate: [200, 100, 200] }); else new Notification(title, { body, icon: 'icon-192.png' }); } catch { /* ignore */ } };
 // ---- api ----
 class AuthErr extends Error {}
 async function api(cmd, args = {}) {
@@ -73,7 +78,7 @@ function renderApp() {
   mount($root, h('div.shell', h('header.top', h('div', h('h1', S.name), h('small', centerName())), h('div.sp'), h('button.ib', { 'aria-label': T.refresh, onclick: () => reloadAll(true), html: ic('refresh') }), h('button.ib', { 'aria-label': T.settings, onclick: openSettings, html: ic('gear') })),
     h('div.off', { hidden: true }, T.offline), h('main.main', { id: 'main' }), h('nav.tabs', { role: 'tablist' }, ['week', 'next', 'done'].map((k) => h('button.tab', { role: 'tab', id: 'tab-' + k, 'aria-selected': String(S.tab === k), onclick: () => setTab(k) }, h('span', { html: ic({ week: 'cal', next: 'users', done: 'check' }[k]) }), T[k])))));
   setTab(S.tab); reloadAll();
-  pollers.push(setInterval(() => { if (!document.hidden) refresh.waiting().then(paint).catch(() => {}); }, 15000), setInterval(() => { if (!document.hidden) refresh.today().then(paint).catch(() => {}); }, 60000), setInterval(() => refresh.week().then(paint).catch(() => {}), 5 * 3600 * 1000));
+  pollers.push(setInterval(() => { if (!document.hidden) refresh.waiting().then(paint).catch(() => {}); }, 15000), setInterval(() => { if (!document.hidden) refresh.today().then(paint).catch(() => {}); }, 20000), setInterval(() => { if (!document.hidden) refresh.week().then(paint).catch(() => {}); }, 3 * 60000));
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.token && S.center) reloadAll(); });
 window.addEventListener('online', () => { if (S.token && S.center) reloadAll(); });
@@ -99,7 +104,7 @@ function paintNext(m) {
   if (w.running.length) body.push(h('h2', T.running), ...w.running.map((s) => sesRow(s, () => openSession(s.id))));
   if (nx) {
     const badge = w.others.length ? h('button.badge-btn', { 'aria-label': T.waitingList, onclick: () => { if (!lp.fired) showWaiting(); lp.fired = false; }, onpointerdown: () => lpStart(showWaiting), onpointerup: lpEnd, onpointerleave: lpEnd, onpointercancel: lpEnd, oncontextmenu: (e) => e.preventDefault() }, h('span', { html: ic('users') }), h('b', String(w.others.length)), h('span', T.waitingList)) : null;
-    body.push(h('div.hero', h('div.row', h('span.q.num', String(nx.queue)), h('span.dim', T.next), h('div.sp'), badge), h('div.name', nx.patient), h('div.meta', h('span.pill', [nx.type, nx.device].filter(Boolean).join(' - ') || T.today), h('span.pill.warn', T.waited.replace('{n}', nx.waitMin)), nx.time ? h('span.pill.num', nx.time) : null), h('button.btn.pri.block', { style: 'min-height:60px;font-size:20px', onclick: () => openSession(nx.id), html: ic('play') + T.start })));
+    body.push(h('div.hero', h('div.row', h('span.q.num', String(nx.queue)), h('span.dim', T.next), h('div.sp'), badge), h('div.name', nx.patient), h('div.meta', h('span.pill', [nx.type, nx.device].filter(Boolean).join(' - ') || T.today), h('span.pill.warn', T.waited.replace('{n}', nx.waitMin)), nx.time ? h('span.pill.num', nx.time) : null), h('button.btn.pri.block', { style: 'min-height:60px;font-size:20px', onclick: () => openSession(nx.id, true), html: ic('play') + T.start })));
   } else if (!w.running.length) body.push(h('div.empty', h('span', { html: ic('users') }), h('b', T.noNext), h('span', T.noNextHint)));
   const t = S.today; if (t && t.sessions.length) body.push(h('h2', T.todayList), ...t.sessions.map((s) => sesRow(s, s.status === 'attended' ? null : () => openSession(s.id))));
   mount(m, stamp('waiting'), body);
@@ -123,11 +128,11 @@ function openSettings() {
 }
 // ---- session screen ----
 let sessTick = null, sessSync = null;
-async function openSession(id) {
+async function openSession(id, autoStart) {
   unlockAudio(); let d; try { d = await api('thSession', { id }); } catch (e) { if (e instanceof AuthErr) return signOut(true); return toast(T.bad); }
   const st = { ...d, mode: 'down', alerted: false, snap: d }; const el = h('section.sess', { role: 'dialog', 'aria-modal': 'true', 'aria-label': d.patient }); document.body.append(el); document.body.style.overflow = 'hidden';
-  const close = () => { clearInterval(sessTick); clearInterval(sessSync); el.remove(); document.body.style.overflow = ''; refresh.waiting().then(paint).catch(() => {}); refresh.today().then(paint).catch(() => {}); refresh.finished().then(paint).catch(() => {}); };
-  const act = async (action, minutes) => { try { const r = await api('thAct', { id, action, minutes }); Object.assign(st, r, { alerted: action === 'reset' ? false : st.alerted }); if (action === 'start') st.alerted = false; draw(); tick(); } catch (e) { if (e instanceof AuthErr) { close(); return signOut(true); } toast(T.bad); } };
+  const close = () => { alarmStop(); clearInterval(sessTick); clearInterval(sessSync); el.remove(); document.body.style.overflow = ''; refresh.waiting().then(paint).catch(() => {}); refresh.today().then(paint).catch(() => {}); refresh.finished().then(paint).catch(() => {}); };
+  const act = async (action, minutes) => { try { const r = await api('thAct', { id, action, minutes }); if (action !== 'start') alarmStop(); Object.assign(st, r, { alerted: action === 'reset' || action === 'add' ? false : st.alerted }); if (action === 'start') st.alerted = false; draw(); tick(); } catch (e) { if (e instanceof AuthErr) { close(); return signOut(true); } toast(T.bad); } };
   const running = () => st.status === 'in_session' && st.timerStart; const planned = () => (st.timerMin || st.plannedMin || 30) * 60;
   const elapsed = () => Math.max(0, (nowS() - st.timerStart) / 1000);
   function draw() {
@@ -136,7 +141,14 @@ async function openSession(id) {
       h('div.clock', h('div.nm', st.patient), h('div.sub', [st.type, st.device].filter(Boolean).join(' - ')), h('button.big.num', { id: 'big', 'aria-live': 'off', onclick: () => { st.mode = st.mode === 'down' ? 'up' : 'down'; tick(); } }, '00:00'), h('div.lbl', { id: 'lbl' })),
       h('div.ctl', fin ? h('div.empty', h('span', { html: ic('check') }), T.ended + (st.attendedAt ? ' ' + T.at + ' ' + fmtT(st.attendedAt) : '')) : [
         run ? h('button.btn.bad.block.go', { onclick: askFinish, html: ic('stop') + T.finish }) : h('button.btn.pri.block.go', { onclick: () => act('start'), html: ic('play') + T.start }),
-        h('div.r2', h('button.sq', { disabled: !run, onclick: () => act('add', 5), 'aria-label': '+5' }, h('span', { html: ic('plus') }), '+5 ' + T.add5), h('button.sq', { disabled: !run, onclick: () => act('reset') }, h('span', { html: ic('undo') }), T.reset), h('button.sq' + (S.alert ? '.on' : ''), { 'aria-pressed': String(S.alert), onclick: () => { S.alert = !S.alert; ls.set('cd.alert', S.alert); if (S.alert) { unlockAudio(); chime('arrive'); } draw(); tick(); } }, h('span', { html: ic(S.alert ? 'bell' : 'bellOff') }), S.alert ? T.alertOn : T.alertOff))]));
+        alarmOn() ? h('button.btn.warn.block', { style: 'min-height:56px;font-size:19px', onclick: () => { alarmStop(); draw(); }, html: ic('bellOff') + T.stopAlarm }) : null,
+        h('div.r2', h('button.sq', { disabled: !run, onclick: () => act('add', 5), 'aria-label': '+5' }, h('span', { html: ic('plus') }), '+5 ' + T.add5), h('button.sq', { disabled: !run, onclick: () => act('add', -5), 'aria-label': '-5' }, h('span', { html: ic('minus') }), T.sub5 + ' ' + T.add5), h('button.sq', { disabled: !run, onclick: editTime }, h('span', { html: ic('clock') }), T.editTime)),
+        h('div.r2.two', h('button.sq', { disabled: !run, onclick: () => act('reset') }, h('span', { html: ic('undo') }), T.reset), h('button.sq' + (S.alert ? '.on' : ''), { 'aria-pressed': String(S.alert), onclick: () => { S.alert = !S.alert; ls.set('cd.alert', S.alert); if (!S.alert) alarmStop(); if (S.alert) { unlockAudio(); chime('arrive'); } draw(); tick(); } }, h('span', { html: ic(S.alert ? 'bell' : 'bellOff') }), S.alert ? T.alertOn : T.alertOff))]));
+  }
+  function editTime() {
+    const inp = h('input.in', { type: 'number', inputmode: 'numeric', min: 1, max: 240, value: Math.round(planned() / 60), 'aria-label': T.durMin, style: 'font-size:28px;text-align:center;min-height:64px' });
+    const c = sheet(h('h2', T.editTime), h('label.f', T.durMin, inp), h('div.row', h('button.btn.pri', { style: 'flex:1', onclick: () => { const v = Math.round(Number(inp.value)); if (!(v >= 1 && v <= 240)) return inp.focus(); c(); const d = Math.max(-60, Math.min(120, v - Math.round(planned() / 60))); if (d) act('add', d); } }, T.saveDur), h('button.btn', { style: 'flex:1', onclick: () => c() }, T.no)));
+    setTimeout(() => { inp.focus(); inp.select(); }, 50);
   }
   function askFinish() { const c = sheet(h('h2', T.finishQ), h('p.dim', { style: 'margin:0' }, T.finishQ2), h('div.row', h('button.btn.bad', { style: 'flex:1', onclick: async () => { c(); await act('finish'); setTimeout(close, 900); } }, T.yes), h('button.btn', { style: 'flex:1', onclick: () => c() }, T.no))); }
   function tick() {
@@ -145,10 +157,12 @@ async function openSession(id) {
     const e = elapsed(), left = p - e; const over = left < 0;
     if (st.mode === 'down') { big.textContent = over ? '+' + mmss(-left) : mmss(left); lbl.textContent = over ? T.over : T.remaining; } else { big.textContent = mmss(e); lbl.textContent = T.elapsed; }
     big.className = 'big num' + (over ? ' over' : '');
-    if (over && !st.alerted) { st.alerted = true; if (S.alert) notify(T.timeUp.replace('{n}', st.patient), '', 'end'); }
+    if (over && !st.alerted) { st.alerted = true; if (S.alert) { alarmStart(); notify(T.timeUp.replace('{n}', st.patient), '', 'alarm'); draw(); tick(); } }
+    if (!over && alarmOn()) { alarmStop(); draw(); }
   }
   draw(); tick(); sessTick = setInterval(tick, 250);
-  sessSync = setInterval(async () => { try { const r = await api('thSession', { id }); if (r.status !== st.status || r.timerStart !== st.timerStart || r.timerMin !== st.timerMin) { Object.assign(st, r); draw(); tick(); } } catch { /* offline: keep counting locally */ } }, 20000);
+  if (autoStart && !running() && st.status !== 'attended') act('start'); // the big Start button on the next-patient card starts the timer straight away; the other entries open the screen first
+  sessSync = setInterval(async () => { try { const r = await api('thSession', { id }); if (r.status !== st.status || r.timerStart !== st.timerStart || r.timerMin !== st.timerMin) { Object.assign(st, r); if (!running()) alarmStop(); draw(); tick(); } } catch { /* offline: keep counting locally */ } }, 20000);
 }
 // ---- boot ----
 async function boot() {

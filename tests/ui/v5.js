@@ -27,7 +27,7 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   const n0 = await pg.locator('.blk').count(); await pg.keyboard.press('Control+d'); await pg.waitForTimeout(100); ok((await pg.locator('.blk').count()) === n0 + 1, 'duplicate (Ctrl+D)');
   await pg.locator('button.btn.sm[aria-label="محاذاة لليسار"]').click(); await pg.waitForTimeout(100);
   const pgBox = await pg.locator('.rcpt-grid').boundingBox(); const sb = await pg.locator('.blk.sel').boundingBox(); ok(Math.abs(sb.x - pgBox.x) < 2 || Math.abs((sb.x + sb.width) - (pgBox.x + pgBox.width)) < 2, 'align to page edge (RTL-aware)');
-  await pg.locator('button.btn.sm', { hasText: 'للأمام' }).click(); await pg.locator('input[type=range]').fill('5'); await pg.waitForTimeout(150);
+  await pg.locator('button[title="للأمام"], button[aria-label="للأمام"]').first().click(); await pg.locator('input[type=range]').fill('5'); await pg.waitForTimeout(150);
   const w5 = (await pg.locator('.rcpt-grid').boundingBox()).width; ok(w5 > pgBox.width, 'zoom enlarges the page');
   // drag a block with snap 1mm (2 cells): moved distance must be a multiple of the snap step
   const tgt = pg.locator('.blk', { hasText: 'phone' }).first(); await tgt.scrollIntoViewIfNeeded(); const pgBox2 = await pg.locator('.rcpt-grid').boundingBox(); const d0 = await tgt.boundingBox(); await pg.mouse.move(d0.x + d0.width / 2, d0.y + d0.height / 2); await pg.mouse.down(); await pg.mouse.move(d0.x + d0.width / 2 + (d0.x + d0.width / 2 < pgBox2.x + pgBox2.width / 2 ? 23 : -23), d0.y + d0.height / 2 + 17, { steps: 6 }); await pg.mouse.up(); await pg.waitForTimeout(150);

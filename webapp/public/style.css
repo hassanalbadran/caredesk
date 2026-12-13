@@ -61,7 +61,7 @@ h2{margin:0;font-size:18px}.row{display:flex;align-items:center;gap:10px}.col{di
 .clock .big{font-size:clamp(84px,26vw,200px);font-weight:800;line-height:1;direction:ltr;font-variant-numeric:tabular-nums;letter-spacing:-.02em;transition:color .2s}
 .clock .big.over{color:var(--bad)}.clock .big.idle{color:var(--dim)}.clock .lbl{font-size:16px;color:var(--dim)}
 .ctl{display:grid;gap:12px;width:min(520px,100%);justify-self:center}
-.ctl .r2{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.ctl .r2{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.ctl .r2.two{grid-template-columns:repeat(2,1fr)}.btn.warn{background:var(--warn);color:#1b1500}
 .ctl .go{min-height:68px;font-size:22px}
 .sq{min-height:64px;padding:8px 4px;display:grid;place-items:center;align-content:center;gap:2px;border-radius:var(--rs);background:var(--surf2);font-weight:700;font-size:14px}.sq svg{width:24px;height:24px}.sq:active{transform:scale(.97)}.sq.on{background:var(--acc);color:var(--acc-tx)}.sq[disabled]{opacity:.4;pointer-events:none}
 .toast{position:fixed;inset-inline:16px;bottom:calc(84px + var(--sab));margin:auto;width:fit-content;max-width:90%;background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:700;z-index:50;animation:rise .2s var(--ease)}

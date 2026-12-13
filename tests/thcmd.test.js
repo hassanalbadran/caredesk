@@ -35,10 +35,11 @@ test('start, add minutes, reset and finish act on the shared clinic timer; someo
   assert.ok(db.get("SELECT 1 x FROM audit_log WHERE actor LIKE 'Therapist:%'"));
 });
 
-test('unassigned sessions on a device the therapist works with are theirs; the week view spans seven days', () => {
+test('only sessions assigned to the therapist are theirs (a shared device or an unassigned session is never leaked); the week view spans seven days', () => {
   const { svc, db, th1, th2, bk, pat, today } = boot(); const c = create(svc); const dev = Number(db.run("INSERT INTO devices(name,avg_min,active) VALUES('جهاز',30,1)").lastInsertRowid); db.run('INSERT INTO therapist_devices(therapist_id,device_id) VALUES(?,?)', th1, dev);
   const id = bk(pat('y'), null, '10:00', 'booked'); db.run('UPDATE bookings SET device_id=? WHERE id=?', dev, id);
-  assert.strictEqual(c.thToday({ therapistId: th1 }).sessions.length, 1); assert.strictEqual(c.thToday({ therapistId: th2 }).sessions.length, 0);
+  assert.strictEqual(c.thToday({ therapistId: th1 }).sessions.length, 0, 'unassigned on their device is not theirs'); assert.strictEqual(c.thToday({ therapistId: th2 }).sessions.length, 0);
+  db.run('UPDATE bookings SET therapist_id=? WHERE id=?', th1, id); assert.strictEqual(c.thToday({ therapistId: th1 }).sessions.length, 1, 'assigning it makes it appear at once'); assert.strictEqual(c.thToday({ therapistId: th2 }).sessions.length, 0); assert.throws(() => c.thSession({ therapistId: th2, id }), (e) => e.code === 'NOT_YOURS');
   const { addDays } = require('../src/core/util'); bk(pat('z'), th1, '09:00', 'booked', { date: addDays(today, 6) }); bk(pat('w'), th1, '09:00', 'booked', { date: addDays(today, 7) });
   const w = c.thWeek({ therapistId: th1 }); assert.strictEqual(w.sessions.length, 2); assert.strictEqual(w.to, addDays(today, 6));
 });
