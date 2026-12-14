@@ -197,3 +197,36 @@ test('holidays close a whole day and blocked time removes a range from booking',
   o.svc.removeHoliday({ date: '2026-11-24' }, o.A); assert.strictEqual(o.svc.listClosures().holidays.length, 0);
   assert.throws(() => o.svc.addBlock({ date: '2026-11-23', from: '10:00', to: '09:00' }, o.A));
 });
+
+test('custom duration: slotCheck, daySlots and planning use it', () => {
+  const o = setup();
+  const p = o.svc.savePatient({ patient: { name: 'Solo Patient', phone: '07700000001', gender: 'M' } }, o.A);
+  o.svc.addBooking({ patientId: p.id, typeId: o.type, date: '2026-11-23', hour: 9, deviceId: o.devA }, o.A);
+  // a 30m default fits right after the 09:00 session, an 80m one starting 09:30 is fine only if nothing overlaps; 09:00 + 80m overlaps the booked one
+  assert.strictEqual(o.svc.slotCheck({ date: '2026-11-23', time: '09:30', typeId: o.type, deviceId: o.devA }).ok, true);
+  const long = o.svc.slotCheck({ date: '2026-11-23', time: '08:30', typeId: o.type, deviceId: o.devA, duration: 80 });
+  assert.ok(long.issues.some((i) => i.kind === 'device_overlap'), 'an 80 minute session starting 08:30 runs into the 09:00 booking');
+  const ds = o.svc.daySlots({ date: '2026-11-23', typeId: o.type, deviceId: o.devA, duration: 80 });
+  assert.strictEqual(ds.open, true); assert.strictEqual(ds.duration, 80);
+  assert.ok(ds.slots.length > 3); assert.strictEqual(ds.slots.find((s) => s.time === '09:00').busy, true); assert.strictEqual(ds.slots.find((s) => s.time === '12:00').busy, false);
+  const pl = o.svc.previewPlan({ plans: [{ typeId: o.type, deviceId: o.devB, count: 2, startDate: '2026-11-23', duration: 80, startTime: '10:00' }] });
+  assert.ok(pl.bookings.every((b) => toM(b.end_time) - toM(b.time) === 80), 'planned sessions keep the custom length');
+});
+const toM = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+
+test('call-centre booking: alert, note, phone auto-bind, name fallback, acknowledge', () => {
+  const o = setup();
+  const a = o.svc.savePatient({ patient: { name: 'Ahmed Ali Hussein', phone: '07701234567', gender: 'M' } }, o.A);
+  const nm = o.svc.savePatient({ patient: { name: 'احمد علي حسين', phone: '07805555555', gender: 'M' } }, o.A);
+  const r = o.svc.addDoctorAppt({ patientName: 'Someone', phone: '+9647701234567', kind: 'therapy', date: '2026-11-23', note: 'wants evenings', ccAlert: true, clientId: 'cc-test-0001' }, o.A);
+  const row = o.svc.getDoctorAppt({ id: r.id });
+  assert.strictEqual(row.patient_id, a.id, 'one patient owns the number -> auto-bound'); assert.strictEqual(row.note, 'wants evenings'); assert.strictEqual(row.cc_alert, 1);
+  assert.strictEqual(o.svc.listCcAlerts().length, 1);
+  assert.strictEqual(o.svc.matchPatient({ name: 'احمد علي', phone: '07999999999' }).matches[0].id, nm.id); // 2-part name finds the 3-part patient
+  assert.strictEqual(o.svc.matchPatient({ name: 'Nobody Here', phone: '' }).mode, 'none');
+  const dup = o.svc.savePatient({ patient: { name: 'Sibling', phone: '07701234567', gender: 'F' } }, o.A);
+  const two = o.svc.matchPatient({ name: 'Sibling', phone: '07701234567' }); assert.strictEqual(two.mode, 'phone'); assert.strictEqual(two.auto, null); assert.strictEqual(two.matches[0].id, dup.id, 'best name first');
+  o.svc.setCcAlert({ id: r.id, state: 'assigned' }, o.A); assert.strictEqual(o.svc.listCcAlerts()[0].cc_state, 'assigned');
+  o.svc.setCcAlert({ id: r.id, ack: true }, o.A); assert.strictEqual(o.svc.listCcAlerts().length, 0);
+  assert.throws(() => o.svc.setCcAlert({ id: r.id, state: 'bogus' }, o.A));
+});

@@ -3,17 +3,17 @@
 (() => {
 const { h, t, ic } = CD;
 CD.addDict({
-  'pl.title': 'تحديد أيام الجلسات', 'pl.hint': 'اسحب الجلسة من الأعلى وضعها على أول يوم أو يومين في التقويم (مثلاً: نيرو + سحب + سحب، ثم يوم فارغ، ثم نفس الشيء). النظام يفهم النمط ويكمل باقي الجلسات تلقائياً. اضغط زر الحذف أو اسحب الجلسة لسلة الحذف لإزالتها.',
+  'plr.title': 'ترتيب يدوي على الكالندر', 'pl.hint': 'اسحب الجلسة من الأعلى وضعها على أول يوم أو يومين في التقويم (مثلاً: نيرو + سحب + سحب، ثم يوم فارغ، ثم نفس الشيء). النظام يفهم النمط ويكمل باقي الجلسات تلقائياً. اضغط زر الحذف أو اسحب الجلسة لسلة الحذف لإزالتها.',
   'pl.clear': 'مسح الكل', 'pl.apply': 'اعتماد الجدول', 'pl.trash': 'اسحب هنا للحذف', 'pl.pattern': 'النمط', 'pl.total': 'عدد الجلسات', 'pl.ends': 'آخر جلسة', 'pl.unplaced': 'تعذّر وضع {n} جلسة (ازدحام أو أيام مغلقة)', 'pl.none': 'ابدأ بسحب جلسة إلى يوم',
   'pl.past': 'يوم ماضٍ', 'pl.closed': 'يوم مغلق (خارج أوقات الدوام)', 'pl.prevPatterns': 'أنماط سابقة…', 'pl.noPkg': 'أضف نوع جلسة وعدداً أولاً', 'pl.today': 'اليوم', 'pl.usePattern': 'تطبيق نمط سابق', 'pl.applied': 'تم توزيع الجلسات'
 }, {
-  'pl.title': 'Set session days', 'pl.hint': 'Drag a session from the top onto the first one or two days (e.g. Neuro + Pull + Pull, then an empty day, then the same again). The system learns the pattern and fills the remaining sessions. Press the remove button or drag a session to the bin to remove it.',
+  'plr.title': 'Arrange manually on the calendar', 'pl.hint': 'Drag a session from the top onto the first one or two days (e.g. Neuro + Pull + Pull, then an empty day, then the same again). The system learns the pattern and fills the remaining sessions. Press the remove button or drag a session to the bin to remove it.',
   'pl.clear': 'Clear all', 'pl.apply': 'Use this schedule', 'pl.trash': 'Drop here to delete', 'pl.pattern': 'Pattern', 'pl.total': 'Sessions', 'pl.ends': 'Last session', 'pl.unplaced': '{n} sessions could not be placed (busy or closed days)', 'pl.none': 'Start by dragging a session onto a day',
   'pl.past': 'Past day', 'pl.closed': 'Closed day (outside working hours)', 'pl.prevPatterns': 'Previous patterns…', 'pl.noPkg': 'Add a session type and count first', 'pl.today': 'Today', 'pl.usePattern': 'Apply a previous pattern', 'pl.applied': 'Sessions distributed'
 });
 const hue = (i) => `hsl(${(i * 67 + 150) % 360} 48% 36%)`;
 
-CD.packagesOf = (pkgs) => { const m = new Map(); pkgs.forEach((s) => { const k = Number(s.type.value); const c = Number(s.count.value) || 1; const dev = s.dev.value ? Number(s.dev.value) : null, th = s.th.value ? Number(s.th.value) : null; const st = s.time && s.time.value ? s.time.value : undefined; if (m.has(k)) m.get(k).count += c; else m.set(k, { typeId: k, count: c, deviceId: dev, therapistId: th, startTime: st }); }); return [...m.values()]; };
+CD.packagesOf = (pkgs) => { const m = new Map(); pkgs.forEach((s) => { const k = Number(s.type.value); const c = Number(s.count.value) || 1; const dev = s.dev.value ? Number(s.dev.value) : null, th = s.th.value ? Number(s.th.value) : null; const st = s.time && s.time.value ? s.time.value : undefined; if (m.has(k)) m.get(k).count += c; else m.set(k, { typeId: k, count: c, deviceId: dev, therapistId: th, startTime: st, duration: s.dur && Number(s.dur.value) > 0 ? Number(s.dur.value) : undefined }); }); return [...m.values()]; };
 
 CD.sessionPlanner = async ({ packages, startDate, tags = [], patientId = null, onApply }) => {
   if (!packages.length) return CD.toast(t('pl.noPkg'), 'bad');
@@ -29,12 +29,19 @@ CD.sessionPlanner = async ({ packages, startDate, tags = [], patientId = null, o
   const add = (date, typeId) => { if (date < today || !isOpen(date)) return; const l = ex.get(date) || []; l.push(typeId); ex.set(date, l); changed(); };
   const drop = (date) => (e) => { e.preventDefault(); e.currentTarget.classList.remove('over'); let d; try { d = JSON.parse(e.dataTransfer.getData('text/plain')); } catch { return; }
     if (d.kind === 'new') add(date, d.typeId); else if (d.kind === 'move') { const l = ex.get(d.date) || []; const [tid] = l.splice(d.idx, 1); if (!l.length) ex.delete(d.date); if (tid != null) add(date, tid); changed(); } };
+  let selDay = ''; const durIn = h('input.in', { type: 'number', min: 5, max: 480, step: 5, style: { width: '110px' } });
+  const target = () => (pick != null ? packages.filter((p) => p.typeId === pick) : packages);
+  const stdOf = () => { const p = target()[0]; return p ? ((cat.types.find((x) => x.id === p.typeId) || {}).duration_min || 30) : 30; };
+  const picker = CD.availPicker({ calendar: false, get: () => { const p = target()[0] || packages[0]; return { typeId: p.typeId, deviceId: p.deviceId, therapistId: p.therapistId, patientId, duration: Number(durIn.value) > 0 ? Number(durIn.value) : undefined }; },
+    onPick: ({ time }) => { if (!time) return; target().forEach((p) => { p.startTime = time; if (Number(durIn.value) > 0) p.duration = Number(durIn.value); }); picked.textContent = `${t('startTime')}: ${CD.fmtT(time)}`; changed(); } });
+  const picked = h('small.dim'); durIn.addEventListener('input', () => { target().forEach((p) => { p.duration = Number(durIn.value) > 0 ? Number(durIn.value) : undefined; }); durIn.placeholder = String(stdOf()); picker.refresh(); changed(); });
+  const availBox = h('.av-panel', h('.row', h('b', t('av.title')), h('.sp'), h('label.row', { style: { gap: '6px' } }, h('small.dim', t('av.dur')), durIn), picked), picker);
   const palette = h('.pl-pal'), grid = h('.pl-grid'), title = h('b'), info = h('div.pl-info');
   const trash = h('.pl-trash', ic('trash', 's'), t('pl.trash')); trash.addEventListener('dragover', (e) => { e.preventDefault(); trash.classList.add('over'); }); trash.addEventListener('dragleave', () => trash.classList.remove('over'));
   trash.addEventListener('drop', (e) => { e.preventDefault(); trash.classList.remove('over'); try { const d = JSON.parse(e.dataTransfer.getData('text/plain')); if (d.kind === 'move') remove(d.date, d.idx); } catch { /* ignore */ } });
   const loads = new Map(); const loadMonth = () => { const y = cur.getFullYear(), m = cur.getMonth(), n = new Date(y, m + 1, 0).getDate(); const ds = []; for (let d = 1; d <= n; d++) { const iso = CD.iso(new Date(y, m, d, 12)); if (iso >= today && !loads.has(iso)) ds.push(iso); } if (ds.length) { ds.forEach((d) => loads.set(d, 'green')); CD.call('dayLoads', { dates: ds }).then((r) => { ds.forEach((d) => loads.set(d, (r[d] || {}).level || 'green')); draw(); }).catch(() => {}); } };
   const draw = () => {
-    loadMonth(); title.textContent = cur.toLocaleDateString(CD.lang === 'ar' ? 'ar-IQ-u-nu-latn' : 'en-GB', { month: 'long', year: 'numeric' });
+    loadMonth(); durIn.placeholder = String(stdOf()); title.textContent = cur.toLocaleDateString(CD.lang === 'ar' ? 'ar-IQ-u-nu-latn' : 'en-GB', { month: 'long', year: 'numeric' });
     CD.mount(palette, packages.map((p) => { const el = chip(p.typeId); el.append(h('small', '×' + p.count)); el.addEventListener('click', () => { pick = pick === p.typeId ? null : p.typeId; draw(); }); if (pick === p.typeId) el.classList.add('pick'); return el; }));
     const y = cur.getFullYear(), m = cur.getMonth(), lead = new Date(y, m, 1).getDay(), n = new Date(y, m + 1, 0).getDate(); const cells = [];
     for (let i = 0; i < 7; i++) cells.push(h('.pl-dn', new Date(2023, 0, 1 + i).toLocaleDateString(CD.lang === 'ar' ? 'ar-IQ' : 'en-GB', { weekday: 'short' })));
@@ -43,9 +50,11 @@ CD.sessionPlanner = async ({ packages, startDate, tags = [], patientId = null, o
     for (let d = 1; d <= n; d++) {
       const date = CD.iso(new Date(y, m, d, 12)); const past = date < today, closed = !isOpen(date), off = past || closed;
       const cell = h('.pl-day', { class: (off ? 'off ' : '') + (date === today ? 'today ' : '') + (!off && ['red', 'yellow'].includes(loads.get(date)) ? 'lv-' + loads.get(date) : ''), title: past ? t('pl.past') : closed ? t('pl.closed') : (['red', 'yellow'].includes(loads.get(date)) ? CD.lvText(loads.get(date)) : '') }, h('small.pl-n', String(d), ['red', 'yellow'].includes(loads.get(date)) && !off ? ' ' + CD.LV[loads.get(date)].dot : ''));
+      if (!off) cell.append(h('i.av-dot.pl-dot', { class: 'lv-' + (loads.get(date) || 'green') }));
+      if (date === selDay) cell.classList.add('sel');
       (ex.get(date) || []).forEach((tid, idx) => cell.append(chip(tid, { from: { date, idx } })));
       if (!ex.has(date)) (gh.get(date) || []).forEach((b) => cell.append(chip(b.type_id, { ghost: true, time: CD.fmtT(b.time) })));
-      if (!off) { cell.addEventListener('dragover', (e) => { e.preventDefault(); cell.classList.add('over'); }); cell.addEventListener('dragleave', () => cell.classList.remove('over')); cell.addEventListener('drop', drop(date)); cell.addEventListener('click', () => { if (pick != null) add(date, pick); }); }
+      if (!off) { cell.addEventListener('dragover', (e) => { e.preventDefault(); cell.classList.add('over'); }); cell.addEventListener('dragleave', () => cell.classList.remove('over')); cell.addEventListener('drop', drop(date)); cell.addEventListener('click', () => { selDay = date; picker.setDate(date); if (pick != null) add(date, pick); else draw(); }); }
       cells.push(cell);
     }
     CD.mount(grid, cells);
@@ -60,9 +69,9 @@ CD.sessionPlanner = async ({ packages, startDate, tags = [], patientId = null, o
     draw(); }, 120); };
   const nav = (n) => { cur = new Date(cur.getFullYear(), cur.getMonth() + n, 1, 12); draw(); };
   const apply = h('button.btn.pri', { disabled: true, onclick: () => CD.try(async () => { await CD.call('rememberPattern', { pattern: result.pattern }); onApply(result); win.close_ ? win.close_() : document.querySelector('dialog[open]').close(); CD.toast(t('pl.applied')); }) }, ic('check', 's'), t('pl.apply'));
-  const win = CD.dialog({ title: t('pl.title'), cls: 'wide', body: h('div', { style: { display: 'grid', gap: '12px' } }, CD.help(t('pl.hint')), palette,
-    h('.row', h('button.btn.ico', { onclick: () => nav(CD.lang === 'ar' ? 1 : -1), html: ic(CD.lang === 'ar' ? 'right' : 'left') }), title, h('button.btn.ico', { onclick: () => nav(CD.lang === 'ar' ? -1 : 1), html: ic(CD.lang === 'ar' ? 'left' : 'right') }), h('.sp'), trash), grid, info),
+  const win = CD.dialog({ title: t('plr.title'), cls: 'wide', body: h('div', { style: { display: 'grid', gap: '12px' } }, CD.help(t('pl.hint')), palette,
+    h('.row', h('button.btn.ico', { onclick: () => nav(CD.lang === 'ar' ? 1 : -1), html: ic(CD.lang === 'ar' ? 'right' : 'left') }), title, h('button.btn.ico', { onclick: () => nav(CD.lang === 'ar' ? -1 : 1), html: ic(CD.lang === 'ar' ? 'left' : 'right') }), h('.sp'), trash), grid, availBox, info),
     foot: (close) => [h('button.btn', { onclick: () => { ex.clear(); result = null; ghost = []; draw(); } }, t('pl.clear')), h('button.btn', { onclick: () => close() }, t('cancel')), apply] });
-  draw();
+  durIn.placeholder = String(stdOf()); draw();
 };
 })();

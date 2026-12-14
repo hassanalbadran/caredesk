@@ -171,7 +171,7 @@ CD.views.device = async (root, arg) => {
   const addVisit = (hour, patientId) => { const go = (pid) => act(() => CD.call('addBooking', { patientId: pid, typeId, date, hour, deviceId }), t('ok'))(); if (patientId) go(patientId); else CD.pickPatient((r) => go(r.id)); };
   const paste = (hour) => { const c = CD.clip; if (!c) return; if (c.mode === 'cut') act(() => CD.call('moveBooking', { id: c.id, date, hour, deviceId }), t('fl.pasted'))().then(() => { CD.clip = null; }); else act(() => CD.call('addBooking', { copyOf: c.id, date, hour, deviceId }), t('fl.pasted'))(); };
   const circle = (b) => {
-    const el = h('button.pc', { class: `${b.ui} ${b.rank === 0 ? 'vip' : ''} ${b.rank >= 2 ? 'low' : ''}`, 'data-id': b.id, draggable: b.ui !== 'done' && b.ui !== 'in' ? 'true' : 'false', 'data-tip': `${b.patient_name}\n${b.type_name} · ${CD.fmtT(b.time)}\n${t('fl.' + b.ui)}` }, h('span.num', b.turn), h('span.pcd', ''));
+    const el = h('button.pc', { class: `${b.ui} ${b.rank === 0 ? 'vip' : ''} ${b.rank >= 2 ? 'low' : ''}`, 'data-id': b.id, draggable: b.ui !== 'done' && b.ui !== 'in' ? 'true' : 'false', 'data-tip': `${b.patient_name}\n${b.type_name} · ${CD.fmtT(b.time)}\n${t('fl.' + b.ui)}` }, h('span.num', b.turn), h('span.pcd', ''), CD.longMark(b));
     el.onclick = () => click(b, el); CD.onCtx(el, () => ctxItems(b));
     el.addEventListener('dragstart', (e) => { closePop(); e.dataTransfer.setData('text/plain', JSON.stringify({ id: b.id })); e.dataTransfer.effectAllowed = 'move'; });
     el.dataset.b = ''; el._b = b; return el;

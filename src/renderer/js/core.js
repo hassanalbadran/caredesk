@@ -17,7 +17,7 @@ const IC = {
   refresh: '<path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/>', lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>', clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>', max: '<rect x="4" y="4" width="16" height="16" rx="2"/>',
   stats: '<path d="M3 3v18h18M7 14l4-4 4 4 5-6"/>', link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>', list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>', info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>', swap: '<path d="m16 3 4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16"/>', save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/>'
 };
-Object.assign(IC, { cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>', plug: '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>', tag: '<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>', shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>', life: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><path d="m4.93 4.93 4.24 4.24M14.83 9.17l4.24-4.24M14.83 14.83l4.24 4.24M9.17 14.83l-4.24 4.24"/>', building: '<rect width="16" height="20" x="4" y="2" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01"/>', activity: '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>', layers: '<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>', monitor: '<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4"/>' });
+Object.assign(IC, {copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>', send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',  cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>', plug: '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>', tag: '<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>', shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>', life: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><path d="m4.93 4.93 4.24 4.24M14.83 9.17l4.24-4.24M14.83 14.83l4.24 4.24M9.17 14.83l-4.24 4.24"/>', building: '<rect width="16" height="20" x="4" y="2" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01"/>', activity: '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>', layers: '<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>', monitor: '<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4"/>' });
 const ic = CD.ic = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ''}</svg>`;
 
 const DICT = { ar: {}, en: {} };
@@ -59,10 +59,10 @@ CD.try = async (fn) => { try { return await fn(); } catch (e) { CD.toast(t('err.
 // ---- top layer: dialogs, tooltips, popovers, toasts -----------------------------------------
 CD.dialog = ({ title, body, foot, cls = '', onClose }) => {
   const d = h('dialog.dlg', { class: cls });
-  const close = (v) => { d.close(); d.remove(); onClose && onClose(v); };
+  const close = (v) => { d.close(); if (CD._ns && d.contains(CD._ns)) document.body.append(CD._ns); d.remove(); CD.stackPlace(); onClose && onClose(v); };
   d.append(h('.dh', h('h3', title), h('button.btn.ico.flat', { onclick: () => close(), 'aria-label': 'close', html: ic('x') })), h('.db', body), ...(foot ? [h('.df', typeof foot === 'function' ? foot(close) : foot)] : []));
   d.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
-  document.body.append(d); d.showModal(); d.close_ = close; return d;
+  document.body.append(d); d.showModal(); d.close_ = close; CD.stackPlace(); return d;
 };
 CD.confirm = (msg, { ok = t('ok'), danger = false, title = t('confirm') } = {}) => new Promise((res) => {
   const d = CD.dialog({ title, cls: 'sm', body: h('p', { style: { margin: 0, whiteSpace: 'pre-line' } }, msg), foot: (close) => [h('button.btn', { onclick: () => { res(false); close(); } }, t('cancel')), h('button.btn' + (danger ? '.bad' : '.pri'), { onclick: () => { res(true); close(); } }, ok)], onClose: () => res(false) });
@@ -72,10 +72,18 @@ CD.copy = async (text, msg) => { // copy + feedback; never claims success when t
   let ok = false; try { await CD.sys('copyText', { text }); ok = true; } catch { try { await navigator.clipboard.writeText(text); ok = true; } catch { /* below */ } }
   CD.toast(ok ? (msg || (CD.lang === 'en' ? 'Copied' : 'تم النسخ')) : (CD.lang === 'en' ? 'Copy failed — select the text and press Ctrl+C' : 'تعذّر النسخ — حدّد النص واضغط Ctrl+C'), ok ? '' : 'bad'); return ok;
 };
+// One notification stack (top layer): persistent cards on top (newest at the bottom, they never leave until acknowledged), short toasts underneath (3 s, one under the other, never overlapping).
+CD.stack = () => CD._ns || (CD._ns = h('div#nstack', { popover: 'manual' }, h('.ns-p'), h('.ns-t')));
+CD.stackPlace = () => { // keep it above the newest modal dialog (and clickable: a modal makes everything outside it inert)
+  const box = CD.stack(); const dlg = [...document.querySelectorAll('dialog[open]')].pop(); const host = dlg || document.body;
+  const used = box.firstChild.children.length || box.lastChild.children.length;
+  try { box.hidePopover(); } catch { /* not shown */ }
+  if (box.parentNode !== host) host.append(box);
+  if (used) try { box.showPopover(); } catch { /* ok */ }
+};
 CD.toast = (msg, kind = '') => {
-  let box = $('#toasts'); if (!box) { box = h('div#toasts', { popover: 'manual' }); document.body.append(box); }
-  if (!box.matches(':popover-open')) box.showPopover(); else { box.hidePopover(); box.showPopover(); } // re-promote above freshly opened dialogs
-  const el = h('.toast', { class: kind }, msg); box.append(el); setTimeout(() => { el.remove(); if (!box.children.length) try { box.hidePopover(); } catch { /* ok */ } }, 3600);
+  const lane = CD.stack().lastChild; const el = h('.toast', { class: kind }, msg); lane.append(el); while (lane.children.length > 4) lane.firstChild.remove(); CD.stackPlace();
+  setTimeout(() => { el.remove(); CD.stackPlace(); }, 3000);
 };
 // Tooltips & "?" help render in the top layer so nothing can ever cover them.
 let tipEl, tipFor; const tipShow = (el) => {

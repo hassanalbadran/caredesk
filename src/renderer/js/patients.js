@@ -80,17 +80,23 @@ CD.editPatient = (id, done) => CD.try(async () => {
   const preview = CD.schedCal({ get: () => rows, types: cat.types, patientId: id || null, fixRest }); const drawPreview = () => preview.redraw();
   const newPkg = () => {
     const s = { type: h('select.in', act(cat.types).map((x) => h('option', { value: x.id }, x.name))), count: h('input.in', { type: 'number', min: 1, value: 12 }), start: h('input.in', { type: 'date', value: CD.iso() }),
-      dev: h('select.in', h('option', { value: '' }, '—'), act(cat.devices).map((x) => h('option', { value: x.id }, x.name))), th: h('select.in', h('option', { value: '' }, '—'), act(cat.therapists).map((x) => h('option', { value: x.id }, x.name))), time: h('input.in', { type: 'time', value: f.pref.value || '' }) };
-    const paint = () => { if (s.start.value && CD.lvPaint) CD.lvPaint(s.start.value, { type: s.type, dev: s.dev }); }; s.start.addEventListener('change', paint); paint();
+      dev: h('select.in', h('option', { value: '' }, '—'), act(cat.devices).map((x) => h('option', { value: x.id }, x.name))), th: h('select.in', h('option', { value: '' }, '—'), act(cat.therapists).map((x) => h('option', { value: x.id }, x.name))), time: h('input.in', { type: 'time', value: f.pref.value || '' }), dur: h('input.in', { type: 'number', min: 5, max: 480, step: 5 }), note: h('div') };
+    const stdDur = () => (cat.types.find((x) => x.id === Number(s.type.value)) || {}).duration_min || 30; const curDur = () => Number(s.dur.value) > 0 ? Number(s.dur.value) : stdDur();
+    const syncDur = () => { s.dur.placeholder = String(stdDur()); }; syncDur();
+    const check = async () => CD.mount(s.note, await CD.overlapNote({ date: s.start.value, time: s.time.value, typeId: Number(s.type.value), deviceId: s.dev.value ? Number(s.dev.value) : null, therapistId: s.th.value ? Number(s.th.value) : null, patientId: id || null, duration: curDur() }));
+    s.picker = CD.availPicker({ date: s.start.value, time: s.time.value, get: () => ({ typeId: Number(s.type.value), deviceId: s.dev.value ? Number(s.dev.value) : null, therapistId: s.th.value ? Number(s.th.value) : null, patientId: id || null, duration: curDur() }), onPick: ({ date, time }) => { s.start.value = date; if (time) s.time.value = time; if (CD.lvPaint) paintLv(); check(); } });
+    const again = () => { s.picker.setDate(s.start.value); s.picker.setTime(s.time.value); check(); };
+    s.type.addEventListener('change', () => { syncDur(); again(); }); s.dev.addEventListener('change', again); s.th.addEventListener('change', again); s.dur.addEventListener('input', again); s.start.addEventListener('change', again); s.time.addEventListener('change', again);
+    const paint = () => { if (s.start.value && CD.lvPaint) CD.lvPaint(s.start.value, { type: s.type, dev: s.dev }); }; const paintLv = paint; s.start.addEventListener('change', paint); paint();
     pkgs.push(s); return s;
   };
-  const pkgItem = (s, n) => ({ id: 'p' + n, icon: 'list', title: t('pkg') + ' ' + n, open: true, body: () => h('.grid.g3', fld(t('type'), s.type), fld(t('count'), s.count), fld(t('startDate'), s.start), fld(t('device'), s.dev), fld(t('therapist'), s.th), fld(t('startTime'), s.time)) });
+  const pkgItem = (s, n) => ({ id: 'p' + n, icon: 'list', title: t('pkg') + ' ' + n, open: true, body: () => [h('.grid.g3', fld(t('type'), s.type), fld(t('count'), s.count), fld(t('startDate'), s.start), fld(t('device'), s.dev), fld(t('therapist'), s.th), fld(t('startTime'), s.time), fld(t('av.dur'), s.dur)), s.note, h('details.av-box', h('summary', ic('calendar', 's'), t('av.check')), s.picker)] });
   const pkgHost = h('div'); const drawPkgs = () => CD.mount(pkgHost, CD.accordion(pkgs.map((s, i) => pkgItem(s, i + 1))));
   if (!id && act(cat.types).length) { newPkg(); }
   const plan = () => CD.try(async () => {
     if (!pkgs.length) { newPkg(); drawPkgs(); }
     const tagIds = tagBox.map((l) => l.querySelector('input')).filter((c) => c.checked).map((c) => Number(c.dataset.id)); const effects = cat.tags.filter((g) => tagIds.includes(g.id)).map((g) => g.effect);
-    const r = await CD.call('previewPlan', { patientId: id || null, groupId: f.group.value ? Number(f.group.value) : null, tags: effects, plans: pkgs.map((s) => ({ typeId: Number(s.type.value), count: Number(s.count.value) || 1, startDate: s.start.value, deviceId: s.dev.value ? Number(s.dev.value) : null, therapistId: s.th.value ? Number(s.th.value) : null, startTime: s.time.value || undefined })) });
+    const r = await CD.call('previewPlan', { patientId: id || null, groupId: f.group.value ? Number(f.group.value) : null, tags: effects, plans: pkgs.map((s) => ({ typeId: Number(s.type.value), count: Number(s.count.value) || 1, startDate: s.start.value, deviceId: s.dev.value ? Number(s.dev.value) : null, therapistId: s.th.value ? Number(s.th.value) : null, startTime: s.time.value || undefined, duration: Number(s.dur.value) > 0 ? Number(s.dur.value) : undefined })) });
     rows = r.bookings; drawPreview(); CD.mount(warn, r.unplaced ? h('span.pill.warn', ic('warn', 's'), t('unplaced', { n: r.unplaced })) : null);
   });
   f.pref.addEventListener('change', () => pkgs.forEach((s) => { s.time.value = f.pref.value; }));
@@ -118,7 +124,7 @@ CD.editPatient = (id, done) => CD.try(async () => {
     { id: 'basic', icon: 'users', title: t('pat.basic'), open: true, body: () => h('div', { style: { display: 'grid', gap: '10px' } }, h('.row', h('button.btn.sm', { onclick: imp }, ic('download', 's'), t('pat.import'))),
       h('.grid.g2', fld(t('name'), f.name), fld(t('phoneL'), f.phone), fld(t('age'), f.age), fld(t('gender'), f.gender), fld(t('phone2'), f.phone2), fld(t('address'), f.address), fld(t('group'), f.group), fld(t('prefTime'), f.pref)), h('small.dim', t('prefHelp')), id ? retimeRow : null, fld(t('notes'), f.notes)) },
     { id: 'tags', icon: 'star', title: t('tags'), body: () => h('.perm', tagBox) },
-    { id: 'sess', icon: 'calendar', title: t('pat.sessions'), open: !id, body: () => h('div', { style: { display: 'grid', gap: '10px' } }, pkgHost, h('.row', h('button.btn.sm', { onclick: () => { newPkg(); drawPkgs(); } }, ic('plus', 's'), t('addPkg')), h('button.btn.pri.sm', { onclick: openPlanner }, ic('calendar', 's'), t('pl.title')), patSel, id ? h('label.chk.row', replace, t('replaceHint')) : null), warn, preview) }
+    { id: 'sess', icon: 'calendar', title: t('pat.sessions'), open: !id, body: () => h('div', { style: { display: 'grid', gap: '10px' } }, pkgHost, h('.row', h('button.btn.sm', { onclick: () => { newPkg(); drawPkgs(); } }, ic('plus', 's'), t('addPkg')), h('button.btn.pri.sm', { onclick: openPlanner }, ic('calendar', 's'), t('plr.title')), patSel, id ? h('label.chk.row', replace, t('replaceHint')) : null), warn, preview) }
   ];
   drawPkgs();
   CD.dialog({ title: id ? P.name : t('pat.add'), cls: 'wide flat', body: CD.accordion(items), foot: (close) => [h('button.btn', { onclick: () => close() }, t('cancel')), id ? h('button.btn', { onclick: () => CD.printMenu(id) }, ic('printer', 's'), t('print')) : null, h('button.btn.pri', { onclick: () => save(close) }, ic('save', 's'), t('save'))] });

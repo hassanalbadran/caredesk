@@ -125,7 +125,7 @@ function distributePattern(ctx, o) {
     let date = tg.date, prevEnd = 0, tries = 0;
     for (const typeId of tg.types) {
       const r = remain.get(typeId); if (!r || r.left <= 0) continue;
-      const type = ctx.types.get(typeId); const dur = type.duration_min;
+      const type = ctx.types.get(typeId); const dur = Number(r.duration) > 0 ? Number(r.duration) : type.duration_min;
       let slot = null; const fixed = r.startTime || o.startTime; const gap = type.min_gap_min || 0;
       while (!slot && tries++ < 60) {
         const win = dayWindow(ctx.settings, date);

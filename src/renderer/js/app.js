@@ -73,7 +73,7 @@ window.addEventListener('DOMContentLoaded', () => {
   window.cd.on('sync:state', (s) => { const el = $('#sync-state'); if (!el) return; el.hidden = false; el.classList.toggle('busy', s.state === 'syncing'); el.classList.toggle('offline', s.state === 'offline'); el.textContent = s.state === 'syncing' ? t('syncBusy') : s.state === 'offline' ? t('syncOffline') : t('syncDone'); });
   window.cd.on('call:incoming', (r) => { if (CD.incomingCall) CD.incomingCall(r); });
   window.cd.on('cfg:applied', () => { CD.toast('تم تحديث إعدادات المركز من جهاز آخر'); CD.refresh(); });
-  window.cd.on('dq:changed', (e) => { if (e && e.kind === 'add') CD.toast(t('dq.api', { name: e.name, by: e.by || '' })); if (CD.route.name === 'doctors') CD.refresh(); });
+  window.cd.on('dq:changed', (e) => { if (e && e.kind === 'add' && CD.user) CD.alerts.arrived(e); if (CD.route.name === 'doctors') CD.refresh(); });
   window.cd.on('license:changed', (st) => { CD.lic = st; if (!st.canUse) CD.onLocked(); else CD.renderMeta(); });
   window.cd.on('notify', () => CD.badge());
   setInterval(() => { if (CD.user && CD.lic) CD.badge(); }, 60000);

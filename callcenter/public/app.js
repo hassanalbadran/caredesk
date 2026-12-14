@@ -16,7 +16,7 @@ const L = {
     emptyDay: 'لا توجد حجوزات في هذا اليوم', emptyAdd: 'إضافة حجز', st_booked: 'محجوز', st_arrived: 'حضر', st_finished: 'خرج', st_pending: 'بانتظار المركز', centreOffChip: 'المركز مطفأ — الحجز متاح', centreOff: 'المركز غير متصل الآن', sessionEnded: 'انتهت الجلسة', noConn: 'تعذر الاتصال',
     newBy: (n, by) => `حجز جديد: ${n}${by ? ' — ' + by : ''}`, queuedToast: (n) => n ? `المركز مطفأ — رقم المراجع ${n}، وسيُثبَّت تلقائياً عند اتصال المركز` : 'المركز مطفأ الآن — حُفظ الحجز وسيصل تلقائياً عند اتصاله', doneToast: (s) => `تم الحجز — رقم ${s}`, therapyToast: 'تم إرسال طلب الجلسة العلاجية',
     bookTitle: 'حجز جديد', kindDoctor: 'موعد طبيب', kindTherapy: 'جلسة علاجية', doctor: 'الطبيب', day: 'اليوم', time: 'الوقت', timeNone: 'حسب الدور', pickDoctor: 'اختر الطبيب أولاً', noSlots: 'لا توجد أوقات متاحة في هذا اليوم', preferredDay: 'اليوم المفضّل',
-    name: 'الاسم', phone: 'رقم الهاتف', age: 'العمر (اختياري)', address: 'السكن (اختياري)', save: 'حفظ الحجز', saving: 'جارٍ الحفظ…', nameReq: 'الاسم مطلوب', phoneBad: 'رقم الهاتف غير صحيح', docReq: 'اختر الطبيب', noDocs: 'لم يتصل هذا المركز بالنظام بعد، لذا لا تتوفر قائمة الأطباء. يمكنك حجز «جلسة علاجية» الآن، أو حاول لاحقاً.',
+    name: 'الاسم', phone: 'رقم الهاتف', age: 'العمر (اختياري)', address: 'السكن (اختياري)', note: 'ملاحظات (اختياري)', save: 'حفظ الحجز', saving: 'جارٍ الحفظ…', nameReq: 'الاسم مطلوب', phoneBad: 'رقم الهاتف غير صحيح', docReq: 'اختر الطبيب', noDocs: 'لم يتصل هذا المركز بالنظام بعد، لذا لا تتوفر قائمة الأطباء. يمكنك حجز «جلسة علاجية» الآن، أو حاول لاحقاً.',
     call: 'اتصال', whatsapp: 'واتساب', age_l: 'العمر', address_l: 'السكن', time_l: 'الوقت', by: 'أضافه', number: 'التسلسل', date_l: 'التاريخ', moveUp: 'تقديم بمكان', moveDown: 'تأخير بمكان', pendingNote: 'الحجز محفوظ وسيصل للمركز تلقائياً عند اتصاله.', missing: 'معلومات ناقصة', mDoctor: 'الطبيب', mAge: 'العمر', mAddress: 'السكن', mPhone: 'الهاتف',
     sLang: 'اللغة', sHome: 'مركزي الأساسي', sHomeAuto: 'آخر مركز استخدمته', sView: 'عرض الأسماء', sList: 'قائمة', sTiles: 'مربعات', sDnd: 'تغيير التسلسل بالسحب والإفلات', sOn: 'مفعّل', sOff: 'متوقف', sDndHint: 'اسحب المقبض ⋮⋮ لتغيير ترتيب المراجعين. عند التعطيل لا يمكنك تغيير التسلسل.', logout: 'تسجيل الخروج', logoutAsk: 'تسجيل الخروج؟', youAre: 'مسجّل باسم',
     moveFail: 'تعذر تغيير الترتيب', moved: 'تم تغيير الترتيب', nextMonth: 'الشهر التالي', prevMonth: 'الشهر السابق', pickDay: 'اختر اليوم' },
@@ -25,7 +25,7 @@ const L = {
     emptyDay: 'No bookings on this day', emptyAdd: 'Add a booking', st_booked: 'Booked', st_arrived: 'Arrived', st_finished: 'Done', st_pending: 'Waiting for clinic', centreOffChip: 'Clinic is offline — booking works', centreOff: 'The clinic is offline right now', sessionEnded: 'Session expired', noConn: 'Connection failed',
     newBy: (n, by) => `New booking: ${n}${by ? ' — ' + by : ''}`, queuedToast: (n) => n ? `Clinic is offline — patient number ${n}, confirmed automatically when the clinic connects` : 'Clinic is offline — saved, it will arrive automatically when it connects', doneToast: (s) => `Booked — number ${s}`, therapyToast: 'Therapy request sent',
     bookTitle: 'New booking', kindDoctor: 'Doctor visit', kindTherapy: 'Therapy session', doctor: 'Doctor', day: 'Day', time: 'Time', timeNone: 'In turn', pickDoctor: 'Choose a doctor first', noSlots: 'No times left on this day', preferredDay: 'Preferred day',
-    name: 'Name', phone: 'Phone', age: 'Age (optional)', address: 'Address (optional)', save: 'Save booking', saving: 'Saving…', nameReq: 'Name is required', phoneBad: 'Invalid phone number', docReq: 'Choose a doctor', noDocs: 'This clinic has not connected yet, so the doctor list is not available. You can still book a therapy session, or try later.',
+    name: 'Name', phone: 'Phone', age: 'Age (optional)', address: 'Address (optional)', note: 'Notes (optional)', save: 'Save booking', saving: 'Saving…', nameReq: 'Name is required', phoneBad: 'Invalid phone number', docReq: 'Choose a doctor', noDocs: 'This clinic has not connected yet, so the doctor list is not available. You can still book a therapy session, or try later.',
     call: 'Call', whatsapp: 'WhatsApp', age_l: 'Age', address_l: 'Address', time_l: 'Time', by: 'Added by', number: 'Queue no.', date_l: 'Date', moveUp: 'Move up one', moveDown: 'Move down one', pendingNote: 'Saved. It will reach the clinic automatically when it connects.', missing: 'Missing info', mDoctor: 'doctor', mAge: 'age', mAddress: 'address', mPhone: 'phone',
     sLang: 'Language', sHome: 'My main clinic', sHomeAuto: 'Last one I used', sView: 'Show names as', sList: 'List', sTiles: 'Tiles', sDnd: 'Re-order by drag & drop', sOn: 'On', sOff: 'Off', sDndHint: 'Drag the ⋮⋮ handle to change the order of patients. When off, you cannot change the order.', logout: 'Sign out', logoutAsk: 'Sign out?', youAre: 'Signed in as',
     moveFail: 'Could not change the order', moved: 'Order updated', nextMonth: 'Next month', prevMonth: 'Previous month', pickDay: 'Pick a day' }
@@ -211,7 +211,7 @@ function openBook(pre = {}) {
   const docs = doctors(), clientId = 'cc' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36), st = { kind: pre.kind || 'doctor', doc: null, day: null, time: '' };
   const pf = Number(S.filter); st.doc = docs.find((x) => x.id === pf) || (docs.length === 1 ? docs[0] : null); const ph = /^\d+$/.test(S.filter) ? null : null; void ph;
   const kindBox = h('div', { class: 'opts big' }), docBox = h('div'), dayBox = h('div'), timeBox = h('div');
-  const inp = (p) => h('input', { autocomplete: 'off', ...p }), name = inp({ maxlength: 120, 'aria-label': T('name') }), phone = inp({ type: 'tel', dir: 'ltr', inputmode: 'tel', maxlength: 20, placeholder: '07xxxxxxxxx' }), age = inp({ type: 'number', min: 0, max: 120, inputmode: 'numeric' }), addr = inp({ maxlength: 200 });
+  const inp = (p) => h('input', { autocomplete: 'off', ...p }), name = inp({ maxlength: 120, 'aria-label': T('name') }), phone = inp({ type: 'tel', dir: 'ltr', inputmode: 'tel', maxlength: 20, placeholder: '07xxxxxxxxx' }), age = inp({ type: 'number', min: 0, max: 120, inputmode: 'numeric' }), addr = inp({ maxlength: 200 }), note = inp({ maxlength: 300 });
   const err = h('p', { class: 'err', role: 'alert' }), go = h('button', { class: 'btn pri', type: 'button' }, T('save'));
   const dayList = () => (st.kind === 'therapy' ? anyDays(21) : st.doc ? workDays(st.doc) : []);
   const paint = () => {
@@ -231,7 +231,7 @@ function openBook(pre = {}) {
   go.addEventListener('click', async () => {
     err.textContent = ''; const ph = digits(phone.value).replace(/[\s()-]/g, ''), nm = name.value.trim();
     if (!nm) return void (err.textContent = T('nameReq')); if (!/^\+?\d{7,15}$/.test(ph)) return void (err.textContent = T('phoneBad'));
-    const body = { patientName: nm, phone: ph, age: age.value === '' ? null : Number(age.value), address: addr.value.trim() || null, date: st.day || S.day, clientId };
+    const body = { patientName: nm, phone: ph, age: age.value === '' ? null : Number(age.value), address: addr.value.trim() || null, note: note.value.trim() || undefined, date: st.day || S.day, clientId };
     if (st.kind === 'doctor') { if (!st.doc) return void (err.textContent = T('docReq')); body.doctorId = st.doc.id; if (st.time) body.time = st.time; } else body.type = 'therapy';
     go.disabled = true; go.textContent = T('saving');
     try {
@@ -242,7 +242,7 @@ function openBook(pre = {}) {
       S.filter = 'all'; pickDay(body.date); S.worker.postMessage({ cmd: 'refresh' });
     } catch (x) { err.textContent = x.message; go.disabled = false; go.textContent = T('save'); } // same clientId on retry: if the first try did land, the clinic returns the same booking instead of a second one
   });
-  openSheet({ title: T('bookTitle'), body: [kindBox, docBox, dayBox, timeBox, lbl(T('name'), name, 1), lbl(T('phone'), phone, 1), h('div', { class: 'g2' }, lbl(T('age'), age), lbl(T('address'), addr)), err], footer: [go], repaint: () => {} });
+  openSheet({ title: T('bookTitle'), body: [kindBox, docBox, dayBox, timeBox, lbl(T('name'), name, 1), lbl(T('phone'), phone, 1), h('div', { class: 'g2' }, lbl(T('age'), age), lbl(T('address'), addr)), lbl(T('note'), note), err], footer: [go], repaint: () => {} });
   setTimeout(() => { if (st.kind === 'therapy' || st.doc) name.focus({ preventScroll: true }); }, 60);
 }
 
