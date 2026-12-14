@@ -183,3 +183,17 @@ test('slotCheck knows the unsaved preview sessions of the same patient', () => {
   assert.strictEqual(c.ok, false); assert.ok(c.issues.some((i) => i.kind === 'patient_overlap'));
   assert.strictEqual(c.suggestion.date, '2026-11-23');
 });
+test('holidays close a whole day and blocked time removes a range from booking', () => {
+  const o = setup();
+  assert.strictEqual(o.svc.slotCheck({ date: '2026-11-23', time: '09:00', typeId: o.type, deviceId: o.devA }).ok, true);
+  o.svc.addBlock({ date: '2026-11-23', from: '09:00', to: '10:00', reason: 'meeting' }, o.A);
+  const c = o.svc.slotCheck({ date: '2026-11-23', time: '09:30', typeId: o.type, deviceId: o.devA });
+  assert.strictEqual(c.ok, false); assert.ok(c.issues.some((i) => i.kind === 'block_overlap'));
+  assert.strictEqual(o.svc.slotCheck({ date: '2026-11-23', time: '10:00', typeId: o.type, deviceId: o.devA }).ok, true); // right after the block is free
+  const id = o.svc.listClosures().blocks[0].id; o.svc.removeBlock({ id }, o.A); assert.strictEqual(o.svc.listClosures().blocks.length, 0);
+  o.svc.addHoliday({ date: '2026-11-24', reason: 'eid' }, o.A);
+  const h = o.svc.slotCheck({ date: '2026-11-24', time: '09:00', typeId: o.type, deviceId: o.devA }); assert.ok(h.issues.some((i) => i.kind === 'off_day'));
+  const plan = o.svc.previewPlan({ plans: [{ typeId: o.type, deviceId: o.devA, count: 3, startDate: '2026-11-23' }] }); assert.ok(!plan.bookings.some((b) => b.date === '2026-11-24'), 'the planner skips the holiday');
+  o.svc.removeHoliday({ date: '2026-11-24' }, o.A); assert.strictEqual(o.svc.listClosures().holidays.length, 0);
+  assert.throws(() => o.svc.addBlock({ date: '2026-11-23', from: '10:00', to: '09:00' }, o.A));
+});

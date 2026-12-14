@@ -3,8 +3,8 @@
 (() => {
 const { h, t, ic } = CD;
 CD.addDict({
-  'qm.title': 'إعدادات سريعة', 'qm.theme': 'الثيم', 'qm.lang': 'اللغة', 'qm.font': 'حجم الخط', 'qm.tour': 'جولة تعريفية', 'qm.settings': 'كل الإعدادات', 'qm.license': 'الاشتراك والحساب', 'qm.switch': 'تبديل المستخدم', 'qm.plan': 'الباقة',
-  'tour.next': 'التالي', 'tour.prev': 'السابق', 'tour.skip': 'تخطي', 'tour.done': 'ابدأ العمل', 'tour.of': '{a} من {b}', 'tour.replay': 'إعادة الجولة التعريفية', 'tour.replaySub': 'شرح خطوة بخطوة لكل أقسام البرنامج',
+  'qm.theme': 'الثيم', 'qm.lang': 'اللغة', 'qm.font': 'حجم الخط', 'qm.tour': 'جولة تعريفية', 'qm.settings': 'كل الإعدادات', 'qm.license': 'الاشتراك والحساب', 'qm.switch': 'تبديل المستخدم', 'qm.plan': 'الباقة',
+  'tour.next': 'التالي', 'tour.prev': 'السابق', 'tour.skip': 'تخطي', 'tour.done': 'ابدأ العمل', 'tour.of': '{a} من {b}', 'tour.replay': 'إعادة الجولة التعريفية', 
   'tr.0': 'أهلاً بك في CareDesk جولة قصيرة تعرّفك على كل شيء. تقدر تتخطاها وتعيدها من الإعدادات.',
   'tr.1': 'هذي الشاشة الرئيسية: تقويم الشهر. كل يوم فيه زر لكل نوع جلسة وعليه عدد المراجعين. الأيام المغلقة تظهر باهتة.',
   'tr.2': 'اضغط زر نوع الجلسة ليفتح صفحة النوع وفيها بطاقة لكل جهاز (وقوائم المتأخرين والمنقطعين والإدامة)، واضغط الجهاز لتدخل جدول الساعات.',
@@ -22,8 +22,8 @@ CD.addDict({
   'pd.view_today': 'رؤية جلسات اليوم والمرضى.', 'pd.mark_attendance': 'تسجيل حضور المريض والتراجع عنه.', 'pd.add_patient': 'إضافة مرضى جدد وتوزيع جلساتهم.', 'pd.edit_patient': 'تعديل بيانات المريض وجدول جلساته.', 'pd.delete_patient': 'حذف مريض أو نقله للأرشيف نهائياً.', 'pd.view_calendar': 'فتح التقويم وإحصائياته.', 'pd.view_stats': 'رؤية الإحصائيات ولوحة المدير.', 'pd.view_income': 'رؤية المبالغ المالية (الأسعار والدخل والخسارة).', 'pd.reschedule': 'سحب الجلسات بين الساعات والأيام.', 'pd.cancel_session': 'حذف جلسة من الجدول.', 'pd.settings_look': 'تغيير المظهر واللغة والتحديث فقط، دون باقي الإعدادات.', 'pd.import_export': 'استيراد وتصدير أسماء المرضى.', 'pd.diagnostics': 'زر التشخيص والإصلاح التلقائي.', 'pd.use_tools': 'استخدام الأدوات: واتساب، الباركود، روابط التقييم.', 'pd.print': 'طباعة الوصولات.', 'pd.manage_settings': 'تغيير إعدادات البرنامج والعيادة والجلسات.', 'pd.manage_staff': 'إضافة السكرتارية وتعديل صلاحياتهم.', 'pd.backup': 'تصدير واستيراد النسخ الاحتياطية.', 'pd.view_audit': 'رؤية سجل النشاطات (من فعل ماذا ومتى).',
   'ra.title': 'ربط منصة التقييم (API)', 'ra.base': 'رابط المنصة (https)', 'ra.token': 'رمز الربط', 'ra.on': 'تفعيل الربط', 'ra.help': 'يتطلب باقة Pro أو أعلى. أدخل رابط المنصة والرمز الذي تعطيك إياه، وعند إنشاء روابط التقييم يُرسل الطلب للمنصة وتعود الروابط جاهزة.', 'ra.pro': 'هذه الميزة لباقة Pro وأعلى'
 }, {
-  'qm.title': 'Quick settings', 'qm.theme': 'Theme', 'qm.lang': 'Language', 'qm.font': 'Font size', 'qm.tour': 'Guided tour', 'qm.settings': 'All settings', 'qm.license': 'Subscription & account', 'qm.switch': 'Switch user', 'qm.plan': 'Plan',
-  'tour.next': 'Next', 'tour.prev': 'Back', 'tour.skip': 'Skip', 'tour.done': 'Start working', 'tour.of': '{a} of {b}', 'tour.replay': 'Replay guided tour', 'tour.replaySub': 'Step-by-step walkthrough of every section',
+  'qm.theme': 'Theme', 'qm.lang': 'Language', 'qm.font': 'Font size', 'qm.tour': 'Guided tour', 'qm.settings': 'All settings', 'qm.license': 'Subscription & account', 'qm.switch': 'Switch user', 'qm.plan': 'Plan',
+  'tour.next': 'Next', 'tour.prev': 'Back', 'tour.skip': 'Skip', 'tour.done': 'Start working', 'tour.of': '{a} of {b}', 'tour.replay': 'Replay guided tour', 
   'tr.0': 'Welcome to CareDesk A short tour. You can skip it and replay it from Settings.',
   'tr.1': 'Main screen: the month calendar. Each day has a button per session type with the number of patients. Closed days look faded.',
   'tr.2': 'Click a session type to open its page with a card per device (plus laggard, dropped-out and maintenance lists); click a device to open the hour grid.',

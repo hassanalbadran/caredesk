@@ -26,8 +26,8 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   await pg.keyboard.press('Escape'); await pg.waitForTimeout(200);
   await pg.click('#nav-calendar'); await pg.waitForTimeout(500); await shot('calendar');
   await pg.click('#nav-tools'); await pg.waitForTimeout(400); await pg.click('.acc-item:nth-child(5) .acc-h'); await pg.waitForTimeout(500); await shot('tools');
-  await pg.click('#nav-settings'); await pg.waitForTimeout(300); for (const i of [4, 8]) { await pg.click(`#main .acc > .acc-item:nth-child(${i}) > .acc-h`); await pg.waitForTimeout(500); await shot('set' + i); }
-  await pg.locator('#main .acc > .acc-item > .acc-h', { hasText: 'الطباعة والوصل' }).click(); await pg.waitForTimeout(500); await pg.click('#main .acc-item.open .acc-item .acc-h'); await pg.waitForTimeout(600); await shot('designer');
+  await pg.click('#nav-settings'); await pg.waitForTimeout(300); for (const p of ['staff', 'integ']) { await pg.evaluate((x) => CD.go('settings', x), p); await pg.waitForTimeout(500); await shot('set-' + p); }
+  await pg.evaluate(() => CD.go('settings', 'print')); await pg.waitForSelector('.rcpt-grid'); await shot('designer');
   await pg.locator('select[aria-label="إضافة كتلة"]').selectOption('text'); await pg.waitForTimeout(200);
   const tb = pg.locator('.blk.sel'); await tb.dblclick(); await pg.keyboard.type('Hello typed'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(200);
   if (!(await pg.locator('.blk', { hasText: 'Hello typed' }).count())) throw new Error('text block not typable');

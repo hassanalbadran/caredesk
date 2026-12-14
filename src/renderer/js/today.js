@@ -5,12 +5,12 @@ CD.addDict({
   'today.title': 'مواعيد اليوم', 'today.total': 'الحجوزات', 'today.att': 'حضروا', 'today.abs': 'غابوا / لم يحضروا', 'today.income': 'الدخل التقريبي', 'today.loss': 'الخسارة التقريبية', 'today.expected': 'المتوقع',
   seq: '#', name: 'الاسم', phoneL: 'الهاتف', time: 'الوقت', type: 'نوع الجلسة', device: 'الجهاز', therapist: 'المعالج', attended: 'الحضور', actions: 'إجراءات', showAll: 'عرض الكل', search: 'بحث…', filters: 'التصفية والترتيب', none: 'لا توجد مواعيد.',
   'st.all': 'الكل', 'st.attended': 'حضر', 'st.notAttended': 'لم يحضر', 'st.missed': 'غاب', 'st.upcoming': 'قادمة', sortBy: 'ترتيب حسب', asc: 'تصاعدي', desc: 'تنازلي', clear: 'مسح', undoAtt: 'إلغاء تسجيل الحضور لهذه الجلسة؟', profile: 'الملف', editAll: 'تعديل', wa: 'واتساب', print: 'طباعة وصل',
-  conflicts: 'تعارضات', conflictHint: 'اقتراح', today: 'اليوم', gapTitle: 'ساعات شاغرة اليوم', gapSub: 'حضر مريض مبكراً أو انقطع مريض. هل تريد إعادة تنظيم الجلسات القادمة (مع احترام الفواصل)؟', gapNone: 'لا توجد جلسات يمكن تقديمها.', apply: 'تطبيق', preview: 'معاينة', free: 'شاغر', pickPhone: 'اختر الرقم', conflict_device_overlap: 'تعارض على الجهاز', conflict_therapist_overlap: 'تعارض على المعالج', conflict_patient_overlap: 'تعارض لدى المريض', conflict_outside_hours: 'خارج ساعات العمل', conflict_off_day: 'يوم عطلة', conflict_device_inactive: 'جهاز غير فعّال'
+  conflicts: 'تعارضات', conflictHint: 'اقتراح', today: 'اليوم', gapTitle: 'ساعات شاغرة اليوم', gapSub: 'حضر مريض مبكراً أو انقطع مريض. هل تريد إعادة تنظيم الجلسات القادمة (مع احترام الفواصل)؟', gapNone: 'لا توجد جلسات يمكن تقديمها.', apply: 'تطبيق', preview: 'معاينة', pickPhone: 'اختر الرقم', conflict_device_overlap: 'تعارض على الجهاز', block_overlap: 'وقت محجوب', conflict_therapist_overlap: 'تعارض على المعالج', conflict_patient_overlap: 'تعارض لدى المريض', conflict_outside_hours: 'خارج ساعات العمل', conflict_off_day: 'يوم عطلة', conflict_device_inactive: 'جهاز غير فعّال'
 }, {
   'today.title': "Today's appointments", 'today.total': 'Bookings', 'today.att': 'Attended', 'today.abs': 'Absent / not yet', 'today.income': 'Approx. income', 'today.loss': 'Approx. loss', 'today.expected': 'Expected',
   seq: '#', name: 'Name', phoneL: 'Phone', time: 'Time', type: 'Session type', device: 'Device', therapist: 'Therapist', attended: 'Attended', actions: 'Actions', showAll: 'Show all', search: 'Search…', filters: 'Filter & sort', none: 'No appointments.',
   'st.all': 'All', 'st.attended': 'Attended', 'st.notAttended': 'Not attended', 'st.missed': 'Missed', 'st.upcoming': 'Upcoming', sortBy: 'Sort by', asc: 'Ascending', desc: 'Descending', clear: 'Clear', undoAtt: 'Undo attendance for this session?', profile: 'Profile', editAll: 'Edit', wa: 'WhatsApp', print: 'Print receipt',
-  conflicts: 'Conflicts', conflictHint: 'Suggestion', today: 'Today', gapTitle: 'Free time today', gapSub: 'A patient came early or dropped out. Re-organise upcoming sessions (respecting gaps)?', gapNone: 'No sessions can be moved earlier.', apply: 'Apply', preview: 'Preview', free: 'Free', pickPhone: 'Choose number', conflict_device_overlap: 'Device clash', conflict_therapist_overlap: 'Therapist clash', conflict_patient_overlap: 'Patient clash', conflict_outside_hours: 'Outside working hours', conflict_off_day: 'Closed day', conflict_device_inactive: 'Inactive device'
+  conflicts: 'Conflicts', conflictHint: 'Suggestion', today: 'Today', gapTitle: 'Free time today', gapSub: 'A patient came early or dropped out. Re-organise upcoming sessions (respecting gaps)?', gapNone: 'No sessions can be moved earlier.', apply: 'Apply', preview: 'Preview', pickPhone: 'Choose number', conflict_device_overlap: 'Device clash', block_overlap: 'Blocked time', conflict_therapist_overlap: 'Therapist clash', conflict_patient_overlap: 'Patient clash', conflict_outside_hours: 'Outside working hours', conflict_off_day: 'Closed day', conflict_device_inactive: 'Inactive device'
 });
 const PAGE = 60;
 CD.waPatient = async (patientId) => CD.try(async () => {
@@ -29,7 +29,7 @@ CD.showGap = async (notice) => {
 };
 
 CD.views.today = (root, arg) => {
-  const st = { date: (arg && arg.date) || CD.iso(), showAll: false, status: 'all', typeId: '', therapistId: '', deviceId: '', sort: 'time', dir: 'asc', q: '', offset: 0, total: 0, loading: false, done: false };
+  const st = { date: (arg && arg.date) || CD.iso(), showAll: false, status: 'all', typeId: '', therapistId: (arg && arg.therapistId) || '', deviceId: '', sort: 'time', dir: 'asc', q: '', offset: 0, total: 0, loading: false, done: false };
   const stats = h('.grid.g4'), tbody = h('tbody'), sentinel = h('div', { style: { height: '1px' } }), cat = { types: [], devices: [], therapists: [] };
   const head = h('.hd');
   const q = h('input.in', { placeholder: t('search'), style: { width: '0', padding: '0', opacity: 0, border: 0, transition: 'all 220ms var(--ease)' } });
@@ -55,7 +55,8 @@ CD.views.today = (root, arg) => {
       row(t('device'), 'deviceId', [['', t('all')], ...cat.devices.map((x) => [x.id, x.name])], 'device'), row(t('time'), 'time_', [['', '—']], 'time'),
       h('button.btn.sm', { onclick: () => { Object.assign(st, { status: 'all', typeId: '', therapistId: '', deviceId: '', sort: 'time', dir: 'asc' }); reload(); } }, t('clear')));
   }
-  const rowEl = (b) => {
+  const rowEl = (b) => CD.onCtx(rowEl0(b), () => CD.sessionMenu(b, { onDone: () => reload() }));
+  const rowEl0 = (b) => {
     const on = b.eff === 'attended'; const att = h('button.att', { class: on ? 'on' : '', html: ic('check', 's'), onclick: () => CD.try(async () => {
       if (on && !(await CD.confirm(t('undoAtt')))) return; const r = await CD.call('setAttendance', { id: b.id, attended: !on }); reload(); CD.badge(); if (r.notice) CD.showGap(r.notice);
     }) });

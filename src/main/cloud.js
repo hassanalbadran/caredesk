@@ -18,7 +18,7 @@ async function once(url, body, timeoutMs) {
     return { ok: false, offline: true, code: 'OFFLINE', detail: String((e && e.cause && e.cause.code) || (e && e.message) || '') };
   } finally { clearTimeout(t); }
 }
-const SAFE_TO_RETRY = new Set(['login', 'check', 'notices', 'latest', 'ping', 'report']);
+const SAFE_TO_RETRY = new Set(['login', 'check', 'notices', 'ping', 'report']);
 async function post(url, body, timeoutMs = 15000) {
   if (forcedOffline) return { ok: false, offline: true, code: 'OFFLINE' };
   if (!url) return { ok: false, offline: true, code: 'NO_SERVER' };

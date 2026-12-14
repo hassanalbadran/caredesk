@@ -18,7 +18,7 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   }
   // open settings sections + accordion expand
   await pg.click('#nav-settings'); await pg.waitForTimeout(300);
-  const heads = await pg.$$('#main .acc-h'); for (const hd of heads.slice(0, 12)) { await hd.click(); await pg.waitForTimeout(120); }
+  for (const hd of await pg.$$('.sx-nav .sx-it')) { await hd.click(); await pg.waitForTimeout(120); }
   await pg.screenshot({ path: '/tmp/ui-settings-open.png' });
   // today: toggle attendance, open profile, editor
   await pg.click('#nav-today'); await pg.waitForTimeout(400);

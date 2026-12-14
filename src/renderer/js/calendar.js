@@ -2,10 +2,10 @@
 (() => {
 const { h, t, ic, $ } = CD;
 CD.addDict({
-  'cal.title': 'التقويم', 'cal.month': 'إحصاءات الشهر', 'cal.rate': 'نسبة الحضور', 'cal.pending': 'قادمة', 'cal.byType': 'حسب النوع', 'cal.byDev': 'حسب الجهاز', 'cal.byTh': 'حسب المعالج', 'cal.byHour': 'التوزيع بالساعات', 'cal.top': 'أكثر الغائبين', 'cal.open': 'فتح اليوم', 'cal.pick': 'اختر يوماً لعرض تفاصيله', 'cal.sel': 'تفاصيل اليوم', missedN: 'غياب',
+  'cal.title': 'التقويم', 'cal.month': 'إحصاءات الشهر', 'cal.rate': 'نسبة الحضور', 'cal.pending': 'قادمة', 'cal.byType': 'حسب النوع', 'cal.byDev': 'حسب الجهاز', 'cal.byTh': 'حسب المعالج', 'cal.top': 'أكثر الغائبين', 'cal.open': 'فتح اليوم', 'cal.pick': 'اختر يوماً لعرض تفاصيله', 'cal.sel': 'تفاصيل اليوم', missedN: 'غياب',
   days0: 'الأحد', days1: 'الاثنين', days2: 'الثلاثاء', days3: 'الأربعاء', days4: 'الخميس', days5: 'الجمعة', days6: 'السبت', 'cal.conf': 'تعارض'
 }, {
-  'cal.title': 'Calendar', 'cal.month': 'Month statistics', 'cal.rate': 'Attendance rate', 'cal.pending': 'Upcoming', 'cal.byType': 'By type', 'cal.byDev': 'By device', 'cal.byTh': 'By therapist', 'cal.byHour': 'By hour', 'cal.top': 'Top absentees', 'cal.open': 'Open day', 'cal.pick': 'Pick a day to see details', 'cal.sel': 'Day details', missedN: 'missed',
+  'cal.title': 'Calendar', 'cal.month': 'Month statistics', 'cal.rate': 'Attendance rate', 'cal.pending': 'Upcoming', 'cal.byType': 'By type', 'cal.byDev': 'By device', 'cal.byTh': 'By therapist', 'cal.top': 'Top absentees', 'cal.open': 'Open day', 'cal.pick': 'Pick a day to see details', 'cal.sel': 'Day details', missedN: 'missed',
   days0: 'Sun', days1: 'Mon', days2: 'Tue', days3: 'Wed', days4: 'Thu', days5: 'Fri', days6: 'Sat', 'cal.conf': 'conflict'
 });
 CD.views.calendar = (root) => {

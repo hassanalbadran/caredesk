@@ -11,7 +11,7 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   await pg.evaluate(() => CD.go('settings', 'support')); await pg.locator('button.btn.pri', { hasText: /HopToDesk/ }).click(); await pg.waitForTimeout(300); ok(H.called === 1, 'support button calls remoteAssist');
   ok((await pg.textContent('body')).includes('افتح هذه الأداة للسماح للدعم الفني'), 'support description shown');
   // designer
-  await pg.evaluate(() => CD.go('settings', 'data')); await pg.waitForTimeout(300); await pg.locator('#main .acc > .acc-item > .acc-h', { hasText: 'الطباعة والوصل' }).click(); await pg.waitForTimeout(500); await pg.locator('#main .acc-item.open .acc-item .acc-h', { hasText: 'مصمم الوصل' }).click(); await pg.waitForTimeout(500); if (errs.length) console.log(errs.join('\n')); await pg.waitForSelector('.rcpt-grid');
+  await pg.evaluate(() => CD.go('settings', 'print')); await pg.waitForSelector('.rcpt-grid');
   const L = () => pg.evaluate(() => CD.S && 0).then(() => pg.evaluate(() => window.__L && 0));
   await pg.locator('button.btn.sm', { hasText: 'لوحة حرة' }).click(); await pg.waitForTimeout(200);
   ok(await pg.locator('button.btn.sm', { hasText: 'العودة للشبكة' }).count() === 1, 'canvas mode on');

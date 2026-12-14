@@ -221,7 +221,7 @@ ipcMain.handle('cd:call', wrap((method, args) => {
 
 // ---- cloud (accounts, licence) -----------------------------------------------------------
 const CLOUD_SLOW = new Set(['oauthLogin', 'register', 'verifyEmail', 'resendCode', 'forgot', 'resetPassword', 'login']);
-const CLOUD_PLAIN = new Set(['register', 'verifyEmail', 'resendCode', 'forgot', 'resetPassword', 'latest', 'ping']);
+const CLOUD_PLAIN = new Set(['register', 'verifyEmail', 'resendCode', 'forgot', 'resetPassword', 'ping']);
 ipcMain.handle('cd:cloud', wrap(async (action, args = {}) => {
   const body = { action, ...args, lang: db.settings().lang };
   if (!CLOUD_PLAIN.has(action)) { Object.assign(body, await devInfo()); if (cache.account && cache.account.session && !body.session) body.session = cache.account.session; }
@@ -273,7 +273,6 @@ const SYS = {
   planeSnapshots: ({ date }) => planeInst().snapshots(date || svc.today()),
   planeSnapshot: ({ id }) => planeInst().snapshotGet(id),
   planeSend: async ({ therapistId, kind, date }) => { needAdmin(); const d = date || svc.today(); if (therapistId) return { sent: (await planeInst().sendList(Number(therapistId), kind === 'week' ? 'week' : 'day', d)) ? 1 : 0 }; return planeInst().sendAll(kind === 'week' ? 'week' : 'day', d); },
-  planeSummary: ({ date }) => planeInst().summary(date || svc.today()),
   pasteText: () => clipboard.readText().slice(0, 20000),
   copyText: ({ text }) => { clipboard.writeText(String(text == null ? '' : text).slice(0, 200000)); return true; }, // the system clipboard from the main process always works (navigator.clipboard needs focus/permission)
   linkStatus: () => { if (!actor) return { available: false, state: 'not_logged_in' }; needAdmin(); return { available: !!cfg.hubUrl, enabled: linkCfg().enabled, signedIn: !!(cache.account && cache.account.session), center: linkInfo.center, error: linkInfo.error, role: db.getSetting('sync.role', 'primary'), sync: link().syncStatus(), ...link().status(), cfg: (() => { try { return cfgsync().status(); } catch { return null; } })() }; },
@@ -319,8 +318,6 @@ const SYS = {
   phoneStatus: () => phone().status(),
   phoneSet: async ({ enabled, port }) => { const pl = phone(); db.setSetting('s.phoneLink', { enabled: !!enabled, port: Number(port) || 8765 }); if (enabled) await pl.start(Number(port) || 8765); else await pl.stop(); return pl.status(); },
   phonePin: () => phone().newPin(),
-  serverInfo: () => ({ url: GAS(), fixed: !!cfg.gasUrl }),
-  setServer: ({ url }) => { if (cfg.gasUrl) throw Object.assign(new Error('FIXED'), { code: 'FIXED' }); const u = String(url || '').trim(); if (u && !/^https:\/\/script\.google(usercontent)?\.com\/[\w\/.-]+$/.test(u)) throw Object.assign(new Error('BAD_URL'), { code: 'BAD_URL' }); db.setSetting('s.gasUrl', u); return { url: u }; },
   devUnlock: ({ code }) => {
     if (Date.now() < devLockUntil) return { ok: false, locked: true };
     const ok = crypto.createHash('sha256').update('cd-dev-v1:' + String(code || '')).digest('hex') === DEV_HASH;
@@ -328,8 +325,6 @@ const SYS = {
     if (++devFails >= 5) { devFails = 0; devLockUntil = Date.now() + 10 * 60000; report('E802', 'Repeated wrong developer code'); } return { ok: false };
   },
   diagnose: ({ fix }) => { const res = diag.run(db, svc, { fix: !!fix, snapshotDir: path.join(dataDir(), 'safety') }); for (const f of res.findings) report(f.code, `${diag.byCode(f.code).en} (x${f.count})`, f.fixed); return { ...res, catalog: res.findings.map((f) => diag.byCode(f.code)) }; },
-  health: () => ({ ...dog().summary(), log: path.join(dataDir(), 'health.log') }),
-  errorCatalog: () => diag.CATALOG,
   reportError: ({ code, desc, solved }) => { report(String(code || 'E901').slice(0, 6), String(desc || '').slice(0, 300), !!solved); return true; },
   license: () => licStatus(),
   autostart: ({ on }) => { if (on !== undefined) app.setLoginItemSettings({ openAtLogin: !!on, args: ['--hidden'] }); return { on: app.getLoginItemSettings().openAtLogin }; },
@@ -382,7 +377,6 @@ const SYS = {
   pickImage: async () => { const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Image', extensions: ['png', 'jpg', 'jpeg', 'svg', 'webp'] }] }); if (r.canceled) return null; const f = r.filePaths[0]; const buf = fs.readFileSync(f); if (buf.length > 2e6) throw new Error('IMAGE_TOO_LARGE'); const ext = path.extname(f).slice(1).toLowerCase().replace('jpg', 'jpeg').replace('svg', 'svg+xml'); return `data:image/${ext};base64,${buf.toString('base64')}`; },
   eclinicProbe: ({ path: p }) => eclinic.probe(p), eclinicAutoMap: ({ columns }) => eclinic.autoMap(columns),
   eclinicQuery: ({ q, limit }) => { const s = db.settings().eclinic; if (!s.enabled || !s.path) return []; return eclinic.query(s, { q, limit }); },
-  latest: async () => { const r = await cloud.post(GAS(), { action: 'latest' }); return { ...r, current: pkg.version }; },
   win: ({ op }) => { if (op === 'min') win.minimize(); else if (op === 'max') win.isMaximized() ? win.unmaximize() : win.maximize(); else if (op === 'close') win.close(); return win.isMaximized(); }
 };
 const NEED_LICENSE = new Set(['whatsapp', 'print', 'exportBackup', 'importBackup', 'eclinicQuery', 'eclinicProbe', 'pickImage']);
@@ -445,7 +439,7 @@ app.whenReady().then(() => {
   setTimeout(() => { try { const pl = db.settings().phoneLink; if (pl && pl.enabled) phone().start(pl.port).catch(() => {}); } catch { /* ignore */ } }, 3000);
   Menu.setApplicationMenu(null);
   session.defaultSession.webRequest.onHeadersReceived((d, cb) => cb({ responseHeaders: { ...d.responseHeaders, 'Content-Security-Policy': ["default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"] } }));
-  session.defaultSession.setPermissionRequestHandler((_w, _p, cb) => cb(false));
+  session.defaultSession.setPermissionRequestHandler((_w, p, cb) => cb(p === 'clipboard-read' || p === 'clipboard-sanitized-write'));
   boot(); createWindow(); try { powerSaveBlocker.start('prevent-app-suspension'); dog().start(); } catch { /* ignore */ }
   setTimeout(() => { if (!verifyIntegrity()) return; }, 2500); // file-integrity scan after the window is up (it reads every source file: slow on a cold disk with antivirus)
   setTimeout(() => { ensureFp().catch(() => {}); }, 1500); // device fingerprint in the background (cached after the first run)

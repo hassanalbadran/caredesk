@@ -3,11 +3,11 @@
 const { h, t, ic, $ } = CD;
 CD.addDict({
   'nav.today': 'اليوم', 'nav.patients': 'المرضى', 'nav.calendar': 'الرئيسية', 'nav.tools': 'الأدوات', 'nav.alerts': 'التنبيهات', 'nav.settings': 'الإعدادات',
-  welcomeUser: 'أهلاً {name}', logout: 'تسجيل الخروج', daysLeft: 'متبقٍ {n} يوم', lifetime: 'شكراً لك — ترخيص مدى الحياة', trial: 'تجربة مجانية', trialLeft: 'تجربة: متبقٍ {n} يوم', expSoon: 'ينتهي اشتراكك قريباً ({n} يوم) — جدّد لتجنب التوقف.', update: 'تحديث متوفر', noUpdate: 'أنت على أحدث إصدار', checkUpdate: 'التحقق من التحديثات', confirmEmailHint: 'بريدك غير مؤكَّد — أكّده لحماية حسابك.', scanNone: 'لم يُعثر على مريض بهذا الباركود',
+  welcomeUser: 'أهلاً {name}', logout: 'تسجيل الخروج', daysLeft: 'متبقٍ {n} يوم', lifetime: 'شكراً لك — ترخيص مدى الحياة', trial: 'تجربة مجانية', trialLeft: 'تجربة: متبقٍ {n} يوم', expSoon: 'ينتهي اشتراكك قريباً ({n} يوم) — جدّد لتجنب التوقف.', noUpdate: 'أنت على أحدث إصدار', checkUpdate: 'التحقق من التحديثات', confirmEmailHint: 'بريدك غير مؤكَّد — أكّده لحماية حسابك.', scanNone: 'لم يُعثر على مريض بهذا الباركود',
   minimize: 'تصغير', maximize: 'تكبير', closeApp: 'إغلاق', syncBusy: 'جارٍ المزامنة…', syncDone: 'متزامن', syncOffline: 'المزامنة متوقفة مؤقتاً'
 }, {
   'nav.today': 'Today', 'nav.patients': 'Patients', 'nav.calendar': 'Home', 'nav.tools': 'Tools', 'nav.alerts': 'Alerts', 'nav.settings': 'Settings',
-  welcomeUser: 'Welcome {name}', logout: 'Sign out', daysLeft: '{n} days left', lifetime: 'Thank you — lifetime licence', trial: 'Free trial', trialLeft: 'Trial: {n} days left', expSoon: 'Your subscription ends soon ({n} days) — renew to avoid interruption.', update: 'Update available', noUpdate: 'You are up to date', checkUpdate: 'Check for updates', confirmEmailHint: 'Your email is not confirmed — confirm it to secure your account.', scanNone: 'No patient found for this barcode',
+  welcomeUser: 'Welcome {name}', logout: 'Sign out', daysLeft: '{n} days left', lifetime: 'Thank you — lifetime licence', trial: 'Free trial', trialLeft: 'Trial: {n} days left', expSoon: 'Your subscription ends soon ({n} days) — renew to avoid interruption.', noUpdate: 'You are up to date', checkUpdate: 'Check for updates', confirmEmailHint: 'Your email is not confirmed — confirm it to secure your account.', scanNone: 'No patient found for this barcode',
   minimize: 'Minimize', maximize: 'Maximize', closeApp: 'Close', syncBusy: 'Syncing…', syncDone: 'Up to date', syncOffline: 'Sync paused offline'
 });
 CD.views = {}; CD.perms = []; CD.route = { name: 'today', arg: null };

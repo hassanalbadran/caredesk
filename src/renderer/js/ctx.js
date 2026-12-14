@@ -2,8 +2,8 @@
 /* Right-click menus everywhere, special drag cursors, small synthesized sounds. */
 (() => {
 const { h, t, ic } = CD;
-CD.addDict({ 'ctx.cut': 'قص', 'ctx.copy': 'نسخ', 'ctx.paste': 'لصق', 'ctx.selAll': 'تحديد الكل', 'ctx.refresh': 'تحديث الصفحة', 'ctx.delete': 'حذف', 'ctx.pasteHere': 'لصق هنا', 'ctx.clipCut': 'مقصوص', 'ctx.clipCopy': 'منسوخ', 'ctx.sound': 'الصوت' },
-  { 'ctx.cut': 'Cut', 'ctx.copy': 'Copy', 'ctx.paste': 'Paste', 'ctx.selAll': 'Select all', 'ctx.refresh': 'Refresh', 'ctx.delete': 'Delete', 'ctx.pasteHere': 'Paste here', 'ctx.clipCut': 'cut', 'ctx.clipCopy': 'copied', 'ctx.sound': 'Sound' });
+CD.addDict({ 'ctx.cut': 'قص', 'ctx.copy': 'نسخ', 'ctx.paste': 'لصق', 'ctx.selAll': 'تحديد الكل', 'ctx.refresh': 'تحديث الصفحة', 'ctx.pasteHere': 'لصق هنا', 'ctx.clipCut': 'مقصوص', 'ctx.clipCopy': 'منسوخ', },
+  { 'ctx.cut': 'Cut', 'ctx.copy': 'Copy', 'ctx.paste': 'Paste', 'ctx.selAll': 'Select all', 'ctx.refresh': 'Refresh', 'ctx.pasteHere': 'Paste here', 'ctx.clipCut': 'cut', 'ctx.clipCopy': 'copied', });
 
 // ---- special cursors: open grab (hover), closed grab (dragging), drop target
 const baseCur = CD.applyCursor;
@@ -58,6 +58,8 @@ document.addEventListener('pointerdown', away, true); window.addEventListener('b
 // (execCommand needs focus; navigator.clipboard.readText is denied by the app's permission handler — both made cut/copy/paste silently do nothing).
 const FIELD = 'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=button]):not([type=submit]),textarea';
 // email / number inputs have no selection API (selectionStart is null and setRangeText throws), so they are handled as "the whole value" instead of silently doing nothing.
+// the Windows clipboard, read by the main process; if that IPC call ever fails the renderer asks the browser for it directly
+CD.readClip = async () => { try { const x = await CD.sys('pasteText'); if (typeof x === 'string') return x; } catch { /* fall through */ } try { return await navigator.clipboard.readText(); } catch { return ''; } };
 const rangeOf = (el) => (el.selectionStart == null ? null : [el.selectionStart, el.selectionEnd]);
 const textOf = (el) => { const r = rangeOf(el); return r ? String(el.value || '').slice(r[0], r[1]) : String(el.value || ''); };
 const putIn = (el, v, r) => {
@@ -72,7 +74,7 @@ const fieldMenu = (el) => {
   return [
     !ro && { icon: 'x', label: t('ctx.cut'), disabled: !sel, onclick: async () => { await copy(); putIn(el, '', r || null); if (!r) el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); } },
     { icon: 'save', label: t('ctx.copy'), disabled: !sel, onclick: () => { copy(); el.focus(); if (r) el.setSelectionRange(r[0], r[1]); } },
-    !ro && { icon: 'download', label: t('ctx.paste'), onclick: async () => { let tx = ''; try { tx = await CD.sys('pasteText'); } catch { /* ignore */ } if (tx) putIn(el, clean(el, tx), r); else el.focus(); } },
+    !ro && { icon: 'download', label: t('ctx.paste'), onclick: async () => { let tx = ''; try { tx = await CD.readClip(); } catch { /* ignore */ } if (tx) putIn(el, clean(el, tx), r); else el.focus(); } },
     { sep: 1 }, { icon: 'check', label: t('ctx.selAll'), onclick: () => { el.focus(); try { el.select(); } catch { /* no selection api */ } } }];
 };
 // Keyboard: the browser handles Ctrl+C/X/V itself; when it does nothing (a field kind it cannot handle, or a window that lost its edit commands) the system clipboard of the main process does it.
@@ -84,7 +86,7 @@ document.addEventListener('keydown', (e) => {
   setTimeout(async () => {
     if (el.value !== before) { if (k === 'x' && txt) CD.sys('copyText', { text: txt }).catch(() => {}); return; }
     if (k === 'x') { if (txt) { await CD.sys('copyText', { text: txt }).catch(() => {}); if (!r) el.value = ''; else putIn(el, '', r); el.dispatchEvent(new Event('input', { bubbles: true })); } return; }
-    let tx = ''; try { tx = await CD.sys('pasteText'); } catch { /* ignore */ } if (tx) putIn(el, clean(el, tx), r);
+    let tx = ''; try { tx = await CD.readClip(); } catch { /* ignore */ } if (tx) putIn(el, clean(el, tx), r);
   }, 80);
 }, true);
 document.addEventListener('contextmenu', (e) => {

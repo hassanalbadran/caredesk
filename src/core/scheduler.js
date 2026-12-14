@@ -23,6 +23,7 @@ class Occupancy {
 // ---- context ---------------------------------------------------------------
 // ctx = { settings, types:Map, devices:[{id,active,typeIds:[]}], therapists:[{id,days,start,end,deviceIds}], groups:Map, occ:Occupancy }
 function dayWindow(settings, date) {
+  if ((settings.holidays || []).some((x) => x.date === date)) return null; // a holiday closes the whole day
   const h = settings.hours[dow(date)];
   if (!h || !h.on) return null;
   return { open: toMin(h.open), close: toMin(h.close) };
@@ -41,6 +42,7 @@ function conflictsFor(ctx, { date, s, e, deviceId, therapistId, patientId, patie
     if (hit && therapistId && b.therapist_id === therapistId) out.push({ kind: 'therapist', booking: b });
     if (patientId && b.patient_id === patientId && (hit || (patientPad && overlap(s - patientPad, e + patientPad, b.s, b.e)))) out.push({ kind: 'patient', booking: b });
   }
+  for (const k of (ctx.settings && ctx.settings.blocks) || []) if (k.date === date && overlap(s, e, toMin(k.from), toMin(k.to))) out.push({ kind: 'block', booking: { id: -1 } }); // blocked time range (all devices)
   return out;
 }
 function eligibleDay(ctx, date, group, anchor) {
@@ -174,7 +176,7 @@ function detectConflicts(ctx, from, to) {
       for (const c of conflictsFor(ctx, { date, s: b.s, e: b.e, deviceId: b.device_id, therapistId: b.therapist_id, patientId: b.patient_id }, [b.id])) {
         const key = [c.kind, Math.min(b.id, c.booking.id), Math.max(b.id, c.booking.id)].join(':');
         if (seen.has(key)) continue; seen.add(key);
-        issues.push({ date, kind: c.kind + '_overlap', bookingIds: [b.id, c.booking.id].sort((x, y) => x - y) });
+        issues.push({ date, kind: c.kind + '_overlap', bookingIds: [b.id, c.booking.id].filter((x) => x > 0).sort((x, y) => x - y) });
       }
     }
   }

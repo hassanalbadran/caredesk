@@ -14,6 +14,8 @@ const DEFAULTS = {
   slotStep: 15,
   // Working hours per weekday (0=Sunday .. 6=Saturday). Friday differs by default (closed).
   hours: { 0: day(true), 1: day(true), 2: day(true), 3: day(true), 4: day(true), 5: day(false, '09:00', '13:00'), 6: day(true) },
+  holidays: [],               // [{date, reason}] whole days the centre is closed
+  blocks: [],                 // [{id, date, from, to, reason}] time ranges nobody can be booked into
   // Absence handling
   absenceWarnAfter: 3,        // consecutive missed sessions => flagged as "dropped-out risk" (منقطع)
   absenceRemoveAfter: 5,      // consecutive missed sessions => remove future bookings

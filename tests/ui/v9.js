@@ -28,7 +28,7 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   await pg.locator('dialog[open] input').nth(1).fill('50000').catch(() => {}); await pg.keyboard.press('Escape');
   const emoji = /[\u{1F000}-\u{1FFFF}☀-➿]/u; ok(!emoji.test(await pg.locator('.pay').innerText()), 'no emoji on the payroll page');
 
-  await pg.evaluate(() => CD.go('settings')); await pg.waitForSelector('.acc-item'); await pg.locator('.acc-h', { hasText: 'البصمة والحضور' }).click(); await pg.waitForSelector('.bio');
+  await pg.evaluate(() => CD.go('settings', 'staff')); await pg.waitForSelector('.bio');
   await pg.locator('.bio button', { hasText: 'بحث عن أجهزة' }).click(); await pg.waitForSelector('.bio-found');
   await pg.locator('.bio-found button', { hasText: 'إضافة' }).click(); await pg.waitForSelector('.bio-dev:not(.bio-found .bio-dev)');
   ok(devices.length === 1 && devices[0].ip === '192.168.1.50', 'a found device is added with one click');
