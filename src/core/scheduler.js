@@ -149,7 +149,7 @@ function distributePattern(ctx, o) {
 
 // ---- conflicts + suggestions ------------------------------------------------
 function suggest(ctx, b, ignoreIds = []) {
-  const type = ctx.types.get(b.type_id); const duration = type ? type.duration_min : (toMin(b.end_time) - toMin(b.time));
+  const type = ctx.types.get(b.type_id); const own = b.end_time && b.time ? toMin(b.end_time) - toMin(b.time) : 0; const duration = own > 0 ? own : (type ? type.duration_min : 30); // keep the session's own length (a patient may have a custom duration)
   const devs = ctx.devices.filter((d) => d.active !== 0 && (!type || !d.typeIds.length || d.typeIds.includes(b.type_id)));
   const order = [b.device_id, ...devs.map((d) => d.id).filter((id) => id !== b.device_id)].filter((x, i, a) => x != null && a.indexOf(x) === i);
   for (let off = 0; off < 15; off++) {

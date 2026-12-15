@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS therapist_devices(therapist_id INTEGER NOT NULL, devi
 CREATE TABLE IF NOT EXISTS patient_groups(id INTEGER PRIMARY KEY, name TEXT NOT NULL, days TEXT NOT NULL DEFAULT '[]', gap_days INTEGER NOT NULL DEFAULT 1, per_day INTEGER, repeat_weeks INTEGER NOT NULL DEFAULT 1, color TEXT, active INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS tags(id INTEGER PRIMARY KEY, name TEXT NOT NULL, name_en TEXT, tone TEXT NOT NULL DEFAULT 'neg', effect TEXT NOT NULL DEFAULT '', system INTEGER NOT NULL DEFAULT 0, color TEXT);
 CREATE TABLE IF NOT EXISTS patients(id INTEGER PRIMARY KEY, sync_id TEXT UNIQUE, name TEXT NOT NULL, age INTEGER, gender TEXT, phone TEXT, phone2 TEXT, address TEXT, notes TEXT, barcode TEXT UNIQUE, ext_ref TEXT, group_id INTEGER, status TEXT NOT NULL DEFAULT 'active', status_at INTEGER, status_reason TEXT, created_at INTEGER, updated_at INTEGER);
+CREATE TABLE IF NOT EXISTS tag_rules(id INTEGER PRIMARY KEY, tag_id INTEGER NOT NULL, logic TEXT NOT NULL DEFAULT 'or', conds TEXT NOT NULL DEFAULT '[]', enabled INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS dup_ignored(a INTEGER NOT NULL, b INTEGER NOT NULL, PRIMARY KEY(a,b));
 CREATE TABLE IF NOT EXISTS patient_tags(patient_id INTEGER NOT NULL, tag_id INTEGER NOT NULL, PRIMARY KEY(patient_id,tag_id));
 CREATE TABLE IF NOT EXISTS bookings(id INTEGER PRIMARY KEY, sync_id TEXT UNIQUE, patient_id INTEGER NOT NULL, patient_sync_id TEXT, series_id INTEGER, type_id INTEGER, device_id INTEGER, therapist_id INTEGER, date TEXT NOT NULL, time TEXT NOT NULL, end_time TEXT NOT NULL, seq INTEGER, total INTEGER, status TEXT NOT NULL DEFAULT 'booked', price REAL, wa_status TEXT NOT NULL DEFAULT 'none', note TEXT, attended_at INTEGER, created_by INTEGER, created_at INTEGER, updated_at INTEGER);
 CREATE INDEX IF NOT EXISTS idx_b_date ON bookings(date);
@@ -65,12 +67,12 @@ class DB {
     // v2 (floor view): arrival + session timers survive restarts; auto tags are distinguishable from manual ones
     add('patients', 'pref_time', 'TEXT'); add('bookings', 'arrived_at', 'INTEGER'); add('bookings', 'timer_start', 'INTEGER'); add('bookings', 'timer_min', 'INTEGER'); add('patient_tags', 'auto', 'INTEGER NOT NULL DEFAULT 0');
     add('therapists', 'schedule', 'TEXT'); add('doctors', 'schedule', 'TEXT'); add('doctor_appointments', 'entered_at', 'INTEGER'); add('doctor_appointments', 'in_started', 'INTEGER'); add('doctor_appointments', 'consult_seconds', 'INTEGER NOT NULL DEFAULT 0'); add('doctor_appointments', 'away_count', 'INTEGER NOT NULL DEFAULT 0'); add('doctor_appointments', 'away_at', 'INTEGER');
-    add('doctor_appointments', 'missing', 'TEXT'); add('doctor_appointments', 'kind', "TEXT NOT NULL DEFAULT 'doctor'"); add('doctor_appointments', 'time', 'TEXT'); add('doctor_appointments', 'client_id', 'TEXT'); add('doctor_appointments', 'note', 'TEXT'); add('patients', 'pref_hint', 'TEXT'); add('tags', 'mode', "TEXT NOT NULL DEFAULT 'both'"); add('doctor_appointments', 'cc_alert', 'INTEGER NOT NULL DEFAULT 0'); add('doctor_appointments', 'cc_state', 'TEXT'); this.h.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_da_client ON doctor_appointments(client_id) WHERE client_id IS NOT NULL');
+    add('doctor_appointments', 'missing', 'TEXT'); add('doctor_appointments', 'kind', "TEXT NOT NULL DEFAULT 'doctor'"); add('doctor_appointments', 'time', 'TEXT'); add('doctor_appointments', 'client_id', 'TEXT'); add('doctor_appointments', 'note', 'TEXT'); add('patients', 'pref_hint', 'TEXT'); add('tags', 'mode', "TEXT NOT NULL DEFAULT 'both'"); add('patient_groups', 'system', 'INTEGER NOT NULL DEFAULT 0'); add('patients', 'session_min', 'INTEGER'); add('doctor_appointments', 'cc_alert', 'INTEGER NOT NULL DEFAULT 0'); add('doctor_appointments', 'cc_state', 'TEXT'); this.h.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_da_client ON doctor_appointments(client_id) WHERE client_id IS NOT NULL');
     if (!cols('sync_outbox').has('centre')) {
       this.h.exec('ALTER TABLE sync_outbox RENAME TO sync_outbox_legacy; CREATE TABLE sync_outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, centre TEXT NOT NULL DEFAULT \'\', entity TEXT NOT NULL, record_id TEXT NOT NULL, op TEXT NOT NULL, updated_at INTEGER NOT NULL, payload TEXT NOT NULL, UNIQUE(centre,entity,record_id)); INSERT OR IGNORE INTO sync_outbox(centre,entity,record_id,op,updated_at,payload) SELECT \'\',entity,record_id,op,updated_at,payload FROM sync_outbox_legacy; DROP TABLE sync_outbox_legacy;');
     }
     this.h.exec("UPDATE tags SET effect='vip' WHERE name='VIP' AND system=0 AND effect=''; UPDATE tags SET effect='committed',system=1 WHERE name='ملتزم' AND effect=''");
-    for (const t of DEFAULT_TAGS) if (!this.get('SELECT 1 x FROM tags WHERE effect=? AND effect!=\'\'', t.effect) && t.effect) this.run('INSERT INTO tags(name,name_en,tone,effect,system,color) VALUES(?,?,?,?,?,?)', t.name, t.name_en, t.tone, t.effect, t.system, t.color);
+    for (const t of DEFAULT_TAGS) if (!this.get('SELECT 1 x FROM tags WHERE effect=? AND effect!=\'\'', t.effect) && t.effect) this.run('INSERT INTO tags(name,name_en,tone,effect,system,color,mode) VALUES(?,?,?,?,?,?,?)', t.name, t.name_en, t.tone, t.effect, t.system, t.color, t.mode || 'both');
     this.h.prepare("UPDATE settings SET value='2' WHERE key='schema_version'").run();
     if (!this.get("SELECT 1 x FROM settings WHERE key='mig_manual_tags'")) { for (const r of this.all("SELECT id,perms FROM secretaries")) { try { const pp = JSON.parse(r.perms || '[]'); if (pp.includes('edit_patient') && !pp.includes('manual_tags')) this.run('UPDATE secretaries SET perms=? WHERE id=?', JSON.stringify([...pp, 'manual_tags']), r.id); } catch { /* keep */ } } this.run("INSERT OR REPLACE INTO settings(key,value) VALUES('mig_manual_tags','1')"); }
     this.h.exec("UPDATE secretaries SET role='admin' WHERE role IN ('manager','god')"); // only secretary + admin exist now
@@ -78,9 +80,24 @@ class DB {
     this._seedSyncOutbox();
   }
   _seed() {
+    if (!this.getSetting('seed.rulesV1', false)) { // default automatic-tag rules (editable in Settings > Tags)
+      const tg = (e) => (this.get('SELECT id FROM tags WHERE effect=?', e) || {}).id; const lm = Number(this.getSetting('laggardMisses', 2)) || 2;
+      for (const [eff, logic, conds] of [['late_slots', 'or', [{ type: 'missed', n: lm }]], ['absent', 'or', [{ type: 'absent_days', n: 7 }, { type: 'no_reply', n: 2 }]], ['dropout', 'or', [{ type: 'absent_days', n: 30 }, { type: 'no_reply', n: 4 }]]]) {
+        const id = tg(eff); if (id && !this.get('SELECT 1 x FROM tag_rules WHERE tag_id=?', id)) this.run('INSERT INTO tag_rules(tag_id,logic,conds,enabled) VALUES(?,?,?,1)', id, logic, JSON.stringify(conds));
+      }
+      this.setSetting('seed.rulesV1', true);
+    }
+    if (!this.getSetting('seed.groupsV1', false)) { // built-in groups: فردي = Sun/Tue/Thu, زوجي = Mon/Wed/Sat (days drive the automatic schedule)
+      for (const g of [{ name: 'فردي', days: [0, 2, 4], color: '#4a7fb5' }, { name: 'زوجي', days: [1, 3, 6], color: '#c58a3c' }]) {
+        const ex = this.get('SELECT id FROM patient_groups WHERE name=?', g.name);
+        if (ex) this.run('UPDATE patient_groups SET days=?,gap_days=1,repeat_weeks=1,system=1,active=1 WHERE id=?', JSON.stringify(g.days), ex.id);
+        else this.run('INSERT INTO patient_groups(name,days,gap_days,per_day,repeat_weeks,color,active,system) VALUES(?,?,1,NULL,1,?,1,1)', g.name, JSON.stringify(g.days), g.color);
+      }
+      this.setSetting('seed.groupsV1', true);
+    }
     if (this.h.prepare('SELECT COUNT(*) c FROM tags').get().c === 0) {
-      const ins = this.h.prepare('INSERT INTO tags(name,name_en,tone,effect,system,color) VALUES(?,?,?,?,?,?)');
-      for (const t of DEFAULT_TAGS) ins.run(t.name, t.name_en, t.tone, t.effect, t.system, t.color);
+      const ins = this.h.prepare('INSERT INTO tags(name,name_en,tone,effect,system,color,mode) VALUES(?,?,?,?,?,?,?)');
+      for (const t of DEFAULT_TAGS) ins.run(t.name, t.name_en, t.tone, t.effect, t.system, t.color, t.mode || 'both');
     }
   }
   _seedSyncOutbox() {

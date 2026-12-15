@@ -1,6 +1,7 @@
 'use strict';
 (() => {
 const { h, t, ic, $ } = CD;
+CD.addDict({ 'pd.sessMin': 'مدة جلسة المراجع (دقيقة، تتجاوز مدة النوع)', 'pd.stdPh': 'مدة النوع', 'pd.effective': 'المدة الفعلية', 'pd.min': 'د', 'pd.fromPkg': 'من الحزمة', 'pd.fromPat': 'من المراجع', 'pd.fromType': 'من نوع الجلسة' }, { 'pd.sessMin': 'Patient session length (min, overrides the type)', 'pd.stdPh': 'Type length', 'pd.effective': 'Effective length', 'pd.min': 'min', 'pd.fromPkg': 'from the package', 'pd.fromPat': 'from the patient', 'pd.fromType': 'from the session type' });
 CD.addDict({ 'tg.auto': 'تلقائي فقط', 'tg.manual': 'يدوي فقط' }, { 'tg.auto': 'Automatic only', 'tg.manual': 'Manual only' });
 CD.addDict({ 'prefHint': 'ساعة مفضّلة مقترحة (من آخر حجز بنقرة): {t}', 'prefHintUse': 'استخدم الاقتراح' }, { 'prefHint': 'Suggested preferred time (from last slot click): {t}', 'prefHintUse': 'Use suggestion' });
 CD.addDict({
@@ -63,12 +64,37 @@ CD.openProfile = (id) => CD.try(async () => {
   CD.dialog({ title: p.name, cls: 'wide flat', body: CD.accordion(items), foot: (close) => [h('button.btn', { onclick: () => CD.printMenu(id) }, ic('printer', 's'), t('print')), h('button.btn', { onclick: () => CD.waPatient(id) }, ic('chat', 's'), t('wa')), h('button.btn', { onclick: () => { close(); CD.editPatient(id); } }, ic('pencil', 's'), t('editAll')), h('button.btn.pri', { onclick: () => close() }, t('close'))] });
 });
 
+// ---- existing sessions: edit device / therapist / type in place (one by one or in bulk) — nothing is redistributed ----
+function sessEditor(P, cat) {
+  const act = (a) => a.filter((x) => x.active); const today = CD.iso(); let past = false; const sel = new Set(); const box = h('div', { style: { display: 'grid', gap: '8px' } });
+  const all = (P.bookings || []).filter((b) => b.status !== 'cancelled');
+  const opts = (list, cur, keep) => [keep ? h('option', { value: '' }, keep) : h('option', { value: '' }, '—'), ...act(list).map((x) => h('option', { value: x.id, selected: cur === x.id }, x.name))];
+  const apply = (ids, patch) => CD.try(async () => { const r = await CD.call('updateBookings', { ids, ...patch }); CD.toast(r.conflicts ? t('se.savedConf', { n: r.conflicts }) : t('se.saved', { n: r.updated })); for (const b of all) if (ids.includes(b.id)) { if ('deviceId' in patch) b.device_id = patch.deviceId; if ('therapistId' in patch) b.therapist_id = patch.therapistId; if ('typeId' in patch) b.type_id = patch.typeId; } draw(); });
+  const draw = () => {
+    const rows = all.filter((b) => past || b.date >= today); const bd = h('select.in', opts(cat.devices, null, t('se.keep'))), bt = h('select.in', opts(cat.therapists, null, t('se.keep')));
+    const ids = () => (sel.size ? [...sel] : rows.map((b) => b.id)); const pick = (sl) => (sl.value === '' ? undefined : Number(sl.value));
+    const bulk = h('.card.ins', { style: { padding: '10px', display: 'grid', gap: '8px' } }, h('small.dim', t('se.bulkHelp')), h('.row.wrap', { style: { gap: '8px', alignItems: 'end' } }, h('label', { style: { display: 'grid', gap: '4px' } }, h('small.dim', t('device')), bd), h('label', { style: { display: 'grid', gap: '4px' } }, h('small.dim', t('therapist')), bt),
+      h('button.btn.sm', { type: 'button', onclick: () => { const patch = {}; if (pick(bd) !== undefined) patch.deviceId = pick(bd); if (pick(bt) !== undefined) patch.therapistId = pick(bt); if (!Object.keys(patch).length) return CD.toast(t('se.pickOne'), 'bad'); apply(ids(), patch); } }, ic('check', 's'), sel.size ? t('se.applySel', { n: sel.size }) : t('se.applyAll', { n: rows.length }))));
+    const head = h('.row.wrap', { style: { gap: '8px', alignItems: 'center' } }, h('b', t('se.title')), h('small.dim', t('se.count', { n: rows.length })), h('.sp'), h('label.chk.row', h('input', { type: 'checkbox', checked: past, onchange: (e) => { past = e.target.checked; sel.clear(); draw(); } }), t('se.showPast')));
+    const list = rows.length ? h('div', { style: { display: 'grid', gap: '4px', maxHeight: '38vh', overflow: 'auto' } }, rows.map((b) => h('.row', { style: { gap: '8px', alignItems: 'center', padding: '4px 6px', borderBottom: '1px solid var(--line)' } },
+      h('input', { type: 'checkbox', checked: sel.has(b.id), 'aria-label': t('se.select'), onchange: (e) => { e.target.checked ? sel.add(b.id) : sel.delete(b.id); draw(); } }),
+      h('span', { style: { minWidth: '92px' } }, CD.fmtD(b.date)), h('span', { style: { minWidth: '54px' }, dir: 'ltr' }, b.time ? CD.fmtT(b.time) : '—'), h('small.dim', { style: { minWidth: '70px' } }, b.type_name || ''),
+      h('select.in', { style: { flex: 1, minWidth: '110px' }, 'aria-label': t('device'), onchange: (e) => apply([b.id], { deviceId: e.target.value ? Number(e.target.value) : null }) }, opts(cat.devices, b.device_id)),
+      h('select.in', { style: { flex: 1, minWidth: '110px' }, 'aria-label': t('therapist'), onchange: (e) => apply([b.id], { therapistId: e.target.value ? Number(e.target.value) : null }) }, opts(cat.therapists, b.therapist_id))))) : h('small.dim', t('se.none'));
+    CD.mount(box, [head, bulk, list]);
+  };
+  draw(); return box;
+}
+CD.addDict({ 'se.title': 'الجلسات الحالية', 'se.count': '{n} جلسة', 'se.showPast': 'إظهار الماضية', 'se.none': 'لا توجد جلسات قادمة', 'se.keep': '— بلا تغيير —', 'se.bulkHelp': 'غيّر الجهاز أو المعالج لعدة جلسات دفعة واحدة دون إعادة توزيع. حدّد صفوفًا أو اتركها فتُطبَّق على كل المعروض.', 'se.applySel': 'تطبيق على المحدد ({n})', 'se.applyAll': 'تطبيق على الكل ({n})', 'se.pickOne': 'اختر جهازًا أو معالجًا أولًا', 'se.saved': 'تم تعديل {n} جلسة', 'se.savedConf': 'تم التعديل، لكن يوجد {n} تعارض في الجدول', 'se.select': 'تحديد الجلسة', 'se.addNew': 'إضافة جلسات جديدة', 'pd.details': 'تفاصيل', 'pd.lessDetails': 'إخفاء التفاصيل' },
+  { 'se.title': 'Existing sessions', 'se.count': '{n} sessions', 'se.showPast': 'Show past', 'se.none': 'No upcoming sessions', 'se.keep': '— no change —', 'se.bulkHelp': 'Change the device or therapist of many sessions at once without redistributing. Tick rows, or leave none ticked to apply to everything shown.', 'se.applySel': 'Apply to selected ({n})', 'se.applyAll': 'Apply to all ({n})', 'se.pickOne': 'Pick a device or therapist first', 'se.saved': '{n} sessions updated', 'se.savedConf': 'Updated, but {n} conflicts in the schedule', 'se.select': 'Select session', 'se.addNew': 'Add new sessions', 'pd.details': 'Details', 'pd.lessDetails': 'Hide details' });
+
 // ---- editor (add / edit everything) ---------------------------------------------------------
-CD.editPatient = (id, done) => CD.try(async () => {
-  const cat = await CD.call('getCatalog'); const P = id ? await CD.call('getPatient', { id }) : { name: '', gender: 'M', phone: '', tagIds: [] };
+CD.editPatient = (id, done, opts = {}) => CD.try(async () => {
+  const PRE = opts.slot || {}; const SL = PRE.date ? PRE : null; // opened from a clicked time slot: type, date, time and device are already known
+  const cat = await CD.call('getCatalog'); const P = id ? await CD.call('getPatient', { id }) : { name: PRE.name || '', gender: 'M', phone: PRE.phone || '', tagIds: [] };
   const act = (a) => a.filter((x) => x.active); const f = {};
   for (const k of ['name', 'age', 'phone', 'phone2', 'address']) f[k] = h('input.in', { value: P[k] ?? '', type: k === 'age' ? 'number' : 'text' });
-  f.pref = h('input.in', { type: 'time', value: P.pref_time || '' }); f.notes = h('textarea.in', { rows: 2 }, P.notes || ''); f.gender = h('select.in', h('option', { value: 'M', selected: P.gender !== 'F' }, t('male')), h('option', { value: 'F', selected: P.gender === 'F' }, t('female')));
+  f.pref = h('input.in', { type: 'time', value: P.pref_time || '' }); f.sm = h('input.in', { type: 'number', min: 5, max: 480, step: 5, value: P.session_min || '', placeholder: t('pd.stdPh') }); f.notes = h('textarea.in', { rows: 2 }, P.notes || ''); f.gender = h('select.in', h('option', { value: 'M', selected: P.gender !== 'F' }, t('male')), h('option', { value: 'F', selected: P.gender === 'F' }, t('female')));
   f.group = h('select.in', h('option', { value: '' }, '—'), act(cat.groups).map((g) => h('option', { value: g.id, selected: P.group_id === g.id }, g.name)));
   const tagBox = cat.tags.map((g) => { const locked = g.mode === 'auto' || !CD.perms.includes('manual_tags'); const c = h('input', { type: 'checkbox', checked: (P.tagIds || []).includes(g.id), disabled: locked, style: locked ? { display: 'none' } : {} }); c.dataset.id = g.id; return h('label.chk.row', c, CD.tagChips([g]), g.mode === 'auto' ? h('small.dim', t('tg.auto')) : (g.mode === 'manual' ? h('small.dim', t('tg.manual')) : null)); });
   let rows = []; const pkgs = []; const warn = h('div');
@@ -80,21 +106,22 @@ CD.editPatient = (id, done) => CD.try(async () => {
     rows.splice(0, rows.length, ...keep, ...res.bookings); rows.sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time)); rows.forEach((r, n) => { r.seq = n + 1; r.total = rows.length; }); CD.mount(warn, res.unplaced ? h('span.pill.warn', ic('warn', 's'), t('unplaced', { n: res.unplaced })) : null);
   };
   const preview = CD.schedCal({ get: () => rows, types: cat.types, patientId: id || null, fixRest }); const drawPreview = () => preview.redraw();
-  const newPkg = () => {
+  const newPkg = (init) => {
     const s = { type: h('select.in', act(cat.types).map((x) => h('option', { value: x.id }, x.name))), count: h('input.in', { type: 'number', min: 1, value: 12 }), start: h('input.in', { type: 'date', value: CD.iso() }),
-      dev: h('select.in', h('option', { value: '' }, '—'), act(cat.devices).map((x) => h('option', { value: x.id }, x.name))), th: h('select.in', h('option', { value: '' }, '—'), act(cat.therapists).map((x) => h('option', { value: x.id }, x.name))), time: h('input.in', { type: 'time', value: f.pref.value || '' }), dur: h('input.in', { type: 'number', min: 5, max: 480, step: 5 }), note: h('div') };
-    const stdDur = () => (cat.types.find((x) => x.id === Number(s.type.value)) || {}).duration_min || 30; const curDur = () => Number(s.dur.value) > 0 ? Number(s.dur.value) : stdDur();
-    const syncDur = () => { s.dur.placeholder = String(stdDur()); }; syncDur();
+      dev: h('select.in', h('option', { value: '' }, '—'), act(cat.devices).map((x) => h('option', { value: x.id }, x.name))), th: h('select.in', h('option', { value: '' }, '—'), act(cat.therapists).map((x) => h('option', { value: x.id }, x.name))), time: h('input.in', { type: 'time', value: f.pref.value || '' }), dur: h('input.in', { type: 'number', min: 5, max: 480, step: 5 }), note: h('div'), eff: h('small.dim') };
+    if (init) { if (init.typeId) s.type.value = String(init.typeId); if (init.count) s.count.value = init.count; if (init.date) s.start.value = init.date; if (init.deviceId) s.dev.value = String(init.deviceId); if (init.time) s.time.value = init.time; }
+    const stdDur = () => Number(f.sm.value) > 0 ? Number(f.sm.value) : ((cat.types.find((x) => x.id === Number(s.type.value)) || {}).duration_min || 30); const curDur = () => Number(s.dur.value) > 0 ? Number(s.dur.value) : stdDur();
+    const syncDur = () => { s.dur.placeholder = String(stdDur()); s.eff.textContent = `${t('pd.effective')}: ${curDur()} ${t('pd.min')} — ${Number(s.dur.value) > 0 ? t('pd.fromPkg') : Number(f.sm.value) > 0 ? t('pd.fromPat') : t('pd.fromType')}`; }; f.sm.addEventListener('input', () => syncDur()); s.dur.addEventListener('input', () => syncDur()); syncDur();
     const check = async () => CD.mount(s.note, await CD.overlapNote({ date: s.start.value, time: s.time.value, typeId: Number(s.type.value), deviceId: s.dev.value ? Number(s.dev.value) : null, therapistId: s.th.value ? Number(s.th.value) : null, patientId: id || null, duration: curDur() }));
     s.picker = CD.availPicker({ date: s.start.value, time: s.time.value, get: () => ({ typeId: Number(s.type.value), deviceId: s.dev.value ? Number(s.dev.value) : null, therapistId: s.th.value ? Number(s.th.value) : null, patientId: id || null, duration: curDur() }), onPick: ({ date, time }) => { s.start.value = date; if (time) s.time.value = time; if (CD.lvPaint) paintLv(); check(); } });
     const again = () => { s.picker.setDate(s.start.value); s.picker.setTime(s.time.value); check(); };
     s.type.addEventListener('change', () => { syncDur(); again(); }); s.dev.addEventListener('change', again); s.th.addEventListener('change', again); s.dur.addEventListener('input', again); s.start.addEventListener('change', again); s.time.addEventListener('change', again);
     const paint = () => { if (s.start.value && CD.lvPaint) CD.lvPaint(s.start.value, { type: s.type, dev: s.dev }); }; const paintLv = paint; s.start.addEventListener('change', paint); paint();
-    pkgs.push(s); return s;
+    ['count', 'start', 'type', 'dev', 'th', 'time'].forEach((k) => s[k].addEventListener('change', () => { if (typeof autoPlan === 'function') autoPlan(); })); pkgs.push(s); return s;
   };
-  const pkgItem = (s, n) => ({ id: 'p' + n, icon: 'list', title: t('pkg') + ' ' + n, open: true, body: () => [h('.grid.g3', fld(t('type'), s.type), fld(t('count'), s.count), fld(t('startDate'), s.start), fld(t('device'), s.dev), fld(t('therapist'), s.th), fld(t('startTime'), s.time), fld(t('av.dur'), s.dur)), s.note, h('details.av-box', h('summary', ic('calendar', 's'), t('av.check')), s.picker)] });
+  const pkgItem = (s, n) => ({ id: 'p' + n, icon: 'list', title: t('pkg') + ' ' + n, open: true, body: () => [h('.grid.g3', fld(t('type'), s.type), SL ? null : fld(t('count'), s.count), fld(t('startDate'), s.start), fld(t('device'), s.dev), fld(t('therapist'), s.th), fld(t('startTime'), s.time), fld(t('av.dur'), s.dur)), s.eff, s.note, h('details.av-box', h('summary', ic('calendar', 's'), t('av.check')), s.picker)] });
   const pkgHost = h('div'); const drawPkgs = () => CD.mount(pkgHost, CD.accordion(pkgs.map((s, i) => pkgItem(s, i + 1))));
-  if (!id && act(cat.types).length) { newPkg(); }
+  if (!id && act(cat.types).length) { newPkg(SL ? { typeId: SL.typeId, count: 1, date: SL.date, deviceId: SL.deviceId, time: SL.time || (SL.hour != null ? String(SL.hour).padStart(2, '0') + ':00' : '') } : undefined); }
   const plan = () => CD.try(async () => {
     if (!pkgs.length) { newPkg(); drawPkgs(); }
     const tagIds = tagBox.map((l) => l.querySelector('input')).filter((c) => c.checked).map((c) => Number(c.dataset.id)); const effects = cat.tags.filter((g) => tagIds.includes(g.id)).map((g) => g.effect);
@@ -102,6 +129,9 @@ CD.editPatient = (id, done) => CD.try(async () => {
     rows = r.bookings; drawPreview(); CD.mount(warn, r.unplaced ? h('span.pill.warn', ic('warn', 's'), t('unplaced', { n: r.unplaced })) : null);
   });
   f.pref.addEventListener('change', () => pkgs.forEach((s) => { s.time.value = f.pref.value; }));
+  // choosing a group (فردي / زوجي) lays out the whole package on that group's days right away and shows the table below
+  let apT = null; const autoPlan = () => { if (id || SL || !f.group.value) return; clearTimeout(apT); apT = setTimeout(() => plan(), 250); };
+  f.group.addEventListener('change', autoPlan); f.pref.addEventListener('change', autoPlan); f.sm.addEventListener('change', autoPlan);
   const effectsNow = () => { const ids = tagBox.map((l) => l.querySelector('input')).filter((c) => c.checked).map((c) => Number(c.dataset.id)); return cat.tags.filter((g) => ids.includes(g.id)).map((g) => g.effect); };
   const startNow = () => { const d = pkgs[0] && pkgs[0].start.value; return d && d >= CD.iso() ? d : CD.iso(); };
   const applyPlanned = (r) => { rows = r.bookings; drawPreview(); CD.mount(warn, r.unplaced ? h('span.pill.warn', ic('warn', 's'), t('unplaced', { n: r.unplaced })) : null); };
@@ -120,15 +150,17 @@ CD.editPatient = (id, done) => CD.try(async () => {
     if (!f.name.value.trim() || !f.phone.value.trim()) throw new Error(t('req'));
     if (guard) { await guard.check(); if (!guard.ok()) throw new Error(t('ng.blocked')); }
     const tagIds = tagBox.map((l) => l.querySelector('input')).filter((c) => c.checked).map((c) => Number(c.dataset.id));
-    const r = await CD.call('savePatient', { patient: { id: id || undefined, name: f.name.value.trim(), age: f.age.value ? Number(f.age.value) : null, gender: f.gender.value, phone: CD.nd(f.phone.value.trim()), phone2: CD.nd(f.phone2.value.trim()), address: f.address.value, notes: f.notes.value, ext_ref: P.ext_ref, group_id: f.group.value ? Number(f.group.value) : null, pref_time: f.pref.value || null, tagIds }, bookings: rows.length ? rows : null, replaceFuture: replace.checked && rows.length > 0 });
-    CD.toast(t('saved')); close(); done && done(); CD.refresh(); return r;
+    const r = await CD.call('savePatient', { patient: { id: id || undefined, name: f.name.value.trim(), age: f.age.value ? Number(f.age.value) : null, gender: f.gender.value, phone: CD.nd(f.phone.value.trim()), phone2: CD.nd(f.phone2.value.trim()), address: f.address.value, notes: f.notes.value, ext_ref: P.ext_ref, group_id: f.group.value ? Number(f.group.value) : null, pref_time: f.pref.value || null, session_min: f.sm.value ? Number(f.sm.value) : null, tagIds }, bookings: rows.length ? rows : null, replaceFuture: replace.checked && rows.length > 0 });
+    if (SL && pkgs[0]) { const q = pkgs[0]; await CD.call('addBooking', { patientId: r.id, typeId: Number(q.type.value), date: q.start.value, hour: Number((q.time.value || '09:00').slice(0, 2)), time: q.time.value || undefined, deviceId: q.dev.value ? Number(q.dev.value) : null, therapistId: q.th.value ? Number(q.th.value) : null, fromSlot: true }); }
+    CD.toast(t('saved')); close(); done && done(r && r.id); CD.refresh(); return r;
   });
   const retimeRow = h('.row', h('button.btn.sm', { onclick: () => CD.try(async () => { if (!f.pref.value) return CD.toast(t('prefTime'), 'bad'); if (!(await CD.confirm(t('retimeConfirm', { t: CD.fmtT(f.pref.value) })))) return; const r = await CD.call('retimePatient', { id, time: f.pref.value }); CD.toast(t('retimeDone', { n: r.moved }) + (r.failed ? t('retimeFailed', { f: r.failed }) : ''), r.failed ? 'bad' : ''); CD.refresh(); }) }, ic('clock', 's'), t('retimeAll')));
   const items = [
-    { id: 'basic', icon: 'users', title: t('pat.basic'), open: true, body: () => h('div', { style: { display: 'grid', gap: '10px' } }, h('.row', h('button.btn.sm', { onclick: imp }, ic('download', 's'), t('pat.import'))),
-      h('.grid.g2', fld(t('name'), f.name), fld(t('phoneL'), f.phone), fld(t('age'), f.age), fld(t('gender'), f.gender), fld(t('phone2'), f.phone2), fld(t('address'), f.address), fld(t('group'), f.group), fld(t('prefTime'), f.pref)), guard ? guard.el : null, h('small.dim', t('prefHelp')), (P.pref_hint && !P.pref_time) ? h('.row', { style: { gap: '8px', alignItems: 'center' } }, h('small.dim', t('prefHint', { t: CD.fmtT(P.pref_hint) })), h('button.btn.sm', { onclick: () => { f.pref.value = P.pref_hint; f.pref.dispatchEvent(new Event('change')); } }, t('prefHintUse'))) : null, id ? retimeRow : null, fld(t('notes'), f.notes)) },
+    { id: 'basic', icon: 'users', title: t('pat.basic'), open: true, body: () => { const more = h('div', { style: { display: 'none', gap: '10px' } }, h('.row', h('button.btn.sm', { type: 'button', onclick: imp }, ic('download', 's'), t('pat.import'))), h('.grid.g2', fld(t('age'), f.age), fld(t('gender'), f.gender), fld(t('phone2'), f.phone2), fld(t('address'), f.address), fld(t('pd.sessMin'), f.sm)), fld(t('notes'), f.notes));
+      const lnk = h('button.btn.flat.sm', { type: 'button', style: { justifySelf: 'start' }, onclick: () => { const on = more.style.display === 'none'; more.style.display = on ? 'grid' : 'none'; lnk.textContent = on ? t('pd.lessDetails') : t('pd.details'); } }, t('pd.details'));
+      return h('div', { style: { display: 'grid', gap: '10px' } }, SL ? h('small.dim', t('fl.captured')) : null, h('.grid.g2', fld(t('name'), f.name), fld(t('phoneL'), f.phone), fld(t('group'), f.group), fld(t('prefTime'), f.pref)), guard ? guard.el : null, h('small.dim', t('prefHelp')), (P.pref_hint && !P.pref_time) ? h('.row', { style: { gap: '8px', alignItems: 'center' } }, h('small.dim', t('prefHint', { t: CD.fmtT(P.pref_hint) })), h('button.btn.sm', { onclick: () => { f.pref.value = P.pref_hint; f.pref.dispatchEvent(new Event('change')); } }, t('prefHintUse'))) : null, id ? retimeRow : null, lnk, more); } },
     { id: 'tags', icon: 'star', title: t('tags'), body: () => h('.perm', tagBox) },
-    { id: 'sess', icon: 'calendar', title: t('pat.sessions'), open: !id, body: () => h('div', { style: { display: 'grid', gap: '10px' } }, pkgHost, h('.row', h('button.btn.sm', { onclick: () => { newPkg(); drawPkgs(); } }, ic('plus', 's'), t('addPkg')), h('button.btn.pri.sm', { onclick: openPlanner }, ic('calendar', 's'), t('plr.title')), patSel, id ? h('label.chk.row', replace, t('replaceHint')) : null), warn, preview) }
+    { id: 'sess', icon: 'calendar', title: t('pat.sessions'), open: true, body: () => h('div', { style: { display: 'grid', gap: '10px' } }, id ? sessEditor(P, cat) : null, id ? h('b', t('se.addNew')) : null, pkgHost, SL ? null : h('.row', h('button.btn.sm', { onclick: () => { newPkg(); drawPkgs(); } }, ic('plus', 's'), t('addPkg')), h('button.btn.pri.sm', { onclick: openPlanner }, ic('calendar', 's'), t('plr.title')), patSel, id ? h('label.chk.row', replace, t('replaceHint')) : null), SL ? null : warn, SL ? null : preview) }
   ];
   drawPkgs();
   CD.dialog({ title: id ? P.name : t('pat.add'), cls: 'wide flat', body: CD.accordion(items), foot: (close) => { closeEd = close; saveBtn = h('button.btn.pri', { onclick: () => save(close) }, ic('save', 's'), t('save')); return [h('button.btn', { onclick: () => close() }, t('cancel')), id ? h('button.btn', { onclick: () => CD.printMenu(id) }, ic('printer', 's'), t('print')) : null, saveBtn]; } });

@@ -277,3 +277,41 @@ test('S1: tag modes — auto-only tags cannot be changed by hand; manual_tags pe
   const sec = o.svc.saveSecretary({ name: 'Sec', role: 'secretary', perms: ['edit_patient'] }, o.A); const S = { id: sec, name: 'Sec' };
   assert.throws(() => o.svc.setPatientTags({ id: p.id, tagIds: [man, auto, o.svc.saveCatalog({ kind: 'tag', item: { name: 'Both', tone: 'pos' } }, o.A)] }, S), (e) => e.code === 'TAG_NO_PERM');
 });
+
+test('S2: built-in groups schedule on their own days; per-patient duration; bulk session edit', () => {
+  const o = setup(); const odd = o.db.get("SELECT * FROM patient_groups WHERE name='فردي'"), even = o.db.get("SELECT * FROM patient_groups WHERE name='زوجي'");
+  assert.deepStrictEqual(JSON.parse(odd.days), [0, 2, 4]); assert.deepStrictEqual(JSON.parse(even.days), [1, 3, 6]); assert.ok(odd.system && even.system);
+  assert.throws(() => o.svc.deleteCatalog({ kind: 'group', id: odd.id }, o.A));
+  const p = o.svc.savePatient({ patient: { name: 'مريض مجموعة', phone: '07705550000', gender: 'M', group_id: even.id, session_min: 45 } }, o.A);
+  const r = o.svc.previewPlan({ patientId: p.id, groupId: even.id, plans: [{ typeId: o.type, count: 6, startDate: o.svc.today(), startTime: '10:00' }] });
+  assert.strictEqual(r.bookings.length, 6); for (const b of r.bookings) assert.ok([1, 3, 6].includes(new Date(b.date + 'T12:00:00').getDay()), 'on a زوجي day ' + b.date);
+  assert.strictEqual(r.bookings[0].end_time, '10:45', 'patient duration overrides the type');
+  const d = require('../src/core/util').addDays(o.svc.today(), 1); const a = o.svc.addBooking({ patientId: p.id, typeId: o.type, date: d, hour: 12, deviceId: o.devA }, o.A);
+  const res = o.svc.updateBookings({ ids: [a.id], deviceId: o.devB, therapistId: null }, o.A); assert.strictEqual(res.updated, 1); assert.strictEqual(o.db.get('SELECT device_id FROM bookings WHERE id=?', a.id).device_id, o.devB);
+});
+
+test('S2: late alerts, no-show, duplicates (ignore/merge), tag rules and resets', () => {
+  const o = setup(); const today = o.svc.today();
+  const p = o.svc.savePatient({ patient: { name: 'متأخر اختبار', phone: '07706660000', gender: 'M' } }, o.A);
+  const b = o.svc.addBooking({ patientId: p.id, typeId: o.type, date: today, hour: 9, time: '09:00', deviceId: o.devA }, o.A);
+  const lim = o.svc.getSettings().lateAlertMin; assert.strictEqual(lim, 30);
+  const late = o.svc.lateAlerts(); const nowM = o.svc._nowMin(); if (nowM >= 9 * 60 + 30) assert.ok(late.some((x) => x.id === b.id && x.late >= 30)); else assert.strictEqual(late.length, 0);
+  o.svc.noShow({ id: b.id }, o.A); assert.strictEqual(o.db.get('SELECT status FROM bookings WHERE id=?', b.id).status, 'noshow'); assert.strictEqual(o.svc.lateAlerts().some((x) => x.id === b.id), false);
+  // duplicates
+  const a1 = o.svc.savePatient({ patient: { name: 'كريم حسين علي', phone: '07707770001', gender: 'M' } }, o.A), a2 = o.svc.savePatient({ patient: { name: 'كريم حسين علي', phone: '07707770002', gender: 'M', age: 33 } }, o.A);
+  o.svc.addBooking({ patientId: a2.id, typeId: o.type, date: require('../src/core/util').addDays(today, 3), hour: 11, deviceId: o.devA }, o.A);
+  let g = o.svc.duplicateGroups(); assert.strictEqual(g.length, 1); assert.strictEqual(g[0].keepId, a2.id, 'the record with sessions is kept');
+  o.svc.ignoreDuplicates({ ids: [a1.id, a2.id] }, o.A); assert.strictEqual(o.svc.duplicateGroups().length, 0);
+  o.db.run('DELETE FROM dup_ignored'); o.svc._dupCache = null; assert.strictEqual(o.svc.duplicateGroups().length, 1);
+  o.svc.mergeDuplicates({ keepId: a2.id, ids: [a1.id, a2.id] }, o.A); assert.strictEqual(o.db.get('SELECT COUNT(*) c FROM patients WHERE id=?', a1.id).c, 0); assert.strictEqual(o.svc.getPatient({ id: a2.id }).age, 33);
+  // tag rules: 2 missed sessions in the past -> متلكئ (late_slots); reset removes everything and ignores older history
+  const q = o.svc.savePatient({ patient: { name: 'غياب اختبار', phone: '07708880000', gender: 'M' } }, o.A); const past = (n) => require('../src/core/util').addDays(today, -n);
+  for (const n of [5, 4]) o.db.run("INSERT INTO bookings(patient_id,type_id,device_id,date,time,end_time,status,seq,total) VALUES(?,?,?,?,?,?,?,?,?)", q.id, o.type, o.devA, past(n), '10:00', '10:30', 'booked', 1, 1);
+  o.svc._autoTags(); const names = () => o.db.all('SELECT t.effect FROM patient_tags pt JOIN tags t ON t.id=pt.tag_id WHERE pt.patient_id=?', q.id).map((r) => r.effect);
+  assert.ok(names().includes('late_slots'), 'rule applied: ' + names());
+  const r = o.svc.resetTags({}, o.A); assert.ok(r.removed >= 1); o.svc._autoTags(); assert.deepStrictEqual(names(), [], 'old absences are not counted after the reset');
+  const rule = o.svc.listTagRules().find((x) => x.tag.name === 'متلكئ'); assert.ok(rule);
+  o.svc.saveTagRule({ id: rule.id, tagId: rule.tag_id, logic: 'or', conds: [{ type: 'missed', n: 3 }], enabled: 1 }, o.A); assert.strictEqual(o.svc.listTagRules().find((x) => x.id === rule.id).conds[0].n, 3);
+  o.svc.resetAutomation({}, o.A); assert.strictEqual(o.svc.listTagRules().find((x) => x.tag.name === 'متلكئ').conds[0].n, 2);
+  o.db.run("UPDATE bookings SET wa_status='sent' WHERE id=?", b.id); assert.strictEqual(o.svc.resetNotifications({}, o.A).reminders >= 1, true);
+});

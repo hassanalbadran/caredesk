@@ -79,6 +79,7 @@ CD.stackPlace = () => { // keep it above the newest modal dialog (and clickable:
   const used = box.firstChild.children.length || box.lastChild.children.length;
   try { box.hidePopover(); } catch { /* not shown */ }
   if (box.parentNode !== host) host.append(box);
+  box.classList.toggle('in-dlg', !!dlg); // over a modal the stack moves to the top so it never covers the dialog's action buttons
   if (used) try { box.showPopover(); } catch { /* ok */ }
 };
 CD.toast = (msg, kind = '') => {

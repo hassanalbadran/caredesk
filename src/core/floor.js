@@ -124,7 +124,7 @@ module.exports = {
     const src = copyOf ? this._bk(copyOf) : null; const type = this.db.get('SELECT * FROM session_types WHERE id=?', typeId ?? (src && src.type_id)); if (!type) throw new Error('type required');
     const exact = /^\d{2}:\d{2}$/.test(String(time || '')); if (exact) hour = Number(time.slice(0, 2));
     const t = exact ? toMin(time) : this._placeInHour(date, hour, deviceId); const pid = patientId ?? src.patient_id; const th = therapistId ?? (src ? src.therapist_id : null);
-    const id = Number(this.db.run("INSERT INTO bookings(patient_id,series_id,type_id,device_id,therapist_id,date,time,end_time,seq,total,status,price,wa_status,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,'booked',?,'none',?,?)", pid, src ? src.series_id : null, type.id, deviceId, th, date, fromMin(t), fromMin(t + type.duration_min), null, null, type.price, actor ? actor.id : null, this.now()).lastInsertRowid);
+    const id = Number(this.db.run("INSERT INTO bookings(patient_id,series_id,type_id,device_id,therapist_id,date,time,end_time,seq,total,status,price,wa_status,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,'booked',?,'none',?,?)", pid, src ? src.series_id : null, type.id, deviceId, th, date, fromMin(t), fromMin(t + (this._patDur(pid) || type.duration_min)), null, null, type.price, actor ? actor.id : null, this.now()).lastInsertRowid);
     this.db.run("UPDATE patients SET status='active' WHERE id=? AND status='completed'", pid); if (fromSlot) this.db.run('UPDATE patients SET pref_hint=? WHERE id=?', fromMin(t), pid); // remember the hour the secretary keeps choosing for this patient (shown as a suggestion in the profile)
     this._log(actor, 'booking.add', 'booking', id, { date, hour }); return { id, time: fromMin(t) };
   },
@@ -165,17 +165,37 @@ module.exports = {
   },
 
   // ---- automatic tags: laggard / committed. Manual tags are never touched.
+  // automatic tags: ملتزم (streak) + the editable rules table (missed sessions / days away / reminder sent without a reply / no reminder at all)
   _autoTags() {
-    const s = this.getSettings(); if (!s.autoTags) return; const today = this.today();
-    const lag = this._sysTag('late_slots'), com = this._sysTag('committed'); if (!lag && !com) return;
-    const manualOnly = new Set(this.db.all("SELECT id FROM tags WHERE mode='manual'").map((r) => r.id)); const set = (pid, tag, on) => { if (!tag || manualOnly.has(tag)) return; if (on) this.db.run('INSERT OR IGNORE INTO patient_tags(patient_id,tag_id,auto) VALUES(?,?,1)', pid, tag); else this.db.run('DELETE FROM patient_tags WHERE patient_id=? AND tag_id=? AND auto=1', pid, tag); };
+    const s = this.getSettings(); if (!s.autoTags) return 0; const today = this.today(); const { addDays } = require('./util');
+    const com = this._sysTag('committed'); const rules = this.db.all("SELECT r.*,t.mode,t.tone FROM tag_rules r JOIN tags t ON t.id=r.tag_id WHERE r.enabled=1 AND t.mode!='manual'").map((r) => ({ ...r, conds: JSON.parse(r.conds || '[]') }));
+    const manualOnly = new Set(this.db.all("SELECT id FROM tags WHERE mode='manual'").map((r) => r.id)); let changes = 0;
+    const set = (pid, tag, on) => { if (!tag || manualOnly.has(tag)) return; if (on) { changes += this.db.run('INSERT OR IGNORE INTO patient_tags(patient_id,tag_id,auto) VALUES(?,?,1)', pid, tag).changes; } else changes += this.db.run('DELETE FROM patient_tags WHERE patient_id=? AND tag_id=? AND auto=1', pid, tag).changes; };
+    const days = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5);
     for (const { id } of this.db.all("SELECT id FROM patients WHERE status!='archived'")) {
-      const past = this.db.all(`SELECT status FROM bookings WHERE patient_id=? AND status!='cancelled' AND date<? ORDER BY date DESC,time DESC LIMIT 8`, id, today);
-      const misses = past.filter((b) => b.status !== 'attended').length; let streak = 0; for (const b of past) { if (b.status !== 'attended') break; streak++; }
-      const isCom = streak >= s.committedStreak, isLag = !isCom && misses >= s.laggardMisses;
-      set(id, lag, isLag); set(id, com, isCom);
+      const since = s.tagsResetAt || '0000-00-00'; const past = this.db.all(`SELECT status,date,wa_status FROM bookings WHERE patient_id=? AND status!='cancelled' AND date<? AND date>=? ORDER BY date DESC,time DESC LIMIT 8`, id, today, since);
+      const missedList = past.filter((b) => b.status !== 'attended'); let streak = 0; for (const b of past) { if (b.status !== 'attended') break; streak++; }
+      const isCom = streak >= s.committedStreak; set(id, com, isCom);
+      const lastAtt = (this.db.get("SELECT MAX(date) d FROM bookings WHERE patient_id=? AND status='attended' AND date>=?", id, since) || {}).d;
+      const v = { missed: missedList.length, absent_days: missedList.length && lastAtt ? days(lastAtt, today) : (missedList.length && past.length ? days(past[past.length - 1].date, today) : 0), no_reply: missedList.filter((b) => b.wa_status === 'sent').length, no_notify: missedList.filter((b) => !b.wa_status || b.wa_status === 'none').length };
+      for (const r of rules) {
+        const hits = r.conds.map((c) => (v[c.type] || 0) >= Number(c.n || 1)); const hit = r.conds.length && (r.logic === 'and' ? hits.every(Boolean) : hits.some(Boolean));
+        set(id, r.tag_id, !!hit && !(r.tone === 'neg' && isCom)); // a committed patient is never labelled with a negative automatic tag
+      }
     }
+    return changes;
   },
+  listTagRules() { const tags = new Map(this.db.all('SELECT id,name,name_en,mode FROM tags').map((t) => [t.id, t])); return this.db.all('SELECT * FROM tag_rules ORDER BY id').map((r) => ({ ...r, conds: JSON.parse(r.conds || '[]'), tag: tags.get(r.tag_id) || null })); },
+  saveTagRule({ id = null, tagId, logic = 'or', conds = [], enabled = 1 }, actor) {
+    const okT = new Set(['missed', 'absent_days', 'no_reply', 'no_notify']); const cs = (conds || []).filter((c) => okT.has(c.type) && Number(c.n) >= 1).map((c) => ({ type: c.type, n: Math.min(365, Math.round(Number(c.n))) }));
+    if (!this.db.get('SELECT 1 x FROM tags WHERE id=?', tagId)) throw new Error('tag not found'); if (!cs.length) throw new Error('rule needs at least one condition');
+    const lg = logic === 'and' ? 'and' : 'or';
+    if (id) this.db.run('UPDATE tag_rules SET tag_id=?,logic=?,conds=?,enabled=? WHERE id=?', tagId, lg, JSON.stringify(cs), enabled ? 1 : 0, id);
+    else id = Number(this.db.run('INSERT INTO tag_rules(tag_id,logic,conds,enabled) VALUES(?,?,?,?)', tagId, lg, JSON.stringify(cs), enabled ? 1 : 0).lastInsertRowid);
+    this._log(actor, 'tagrule.save', 'tag_rule', id, { tagId, logic: lg, conds: cs }); return { id };
+  },
+  deleteTagRule({ id }, actor) { this.db.run('DELETE FROM tag_rules WHERE id=?', id); this._log(actor, 'tagrule.delete', 'tag_rule', id, {}); return true; },
+  applyTagRules() { return { changes: this._autoTags() }; },
   // reminders for maintenance ("إدامة") patients: the day before each session
   _maintenanceReminders() { const t = require('./util').addDays(this.today(), 1); for (const r of this.db.all(`SELECT b.id,b.patient_id FROM bookings b JOIN patients p ON p.id=b.patient_id WHERE p.status='maintenance' AND b.date=? AND b.status IN ${ACTIVE}`, t)) if (!this.db.get("SELECT 1 x FROM notifications WHERE kind='maintenance_remind' AND payload LIKE ?", `%"bookingId":${r.id}}%`)) this._notify('maintenance_remind', { patientId: r.patient_id, bookingId: r.id, date: t }); },
   // daily alerts: confirm laggards' attendance (day before / same day) and nag about dropped-out patients (one per patient per day)

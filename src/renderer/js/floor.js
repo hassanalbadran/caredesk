@@ -91,29 +91,8 @@ const lvOf = (list, id) => { const x = (list || []).find((r) => r.id === id); re
 // ---- right-click → "new patient": quick form (name + phone) that also books a session right there; "full form" opens the whole editor
 CD.addDict({ 'fl.newPat': 'مراجع جديد', 'fl.newPatTitle': 'مراجع جديد', 'fl.saveAdd': 'حفظ وإضافة الجلسة هنا', 'fl.saveOnly': 'حفظ المراجع فقط', 'fl.fullForm': 'النموذج الكامل…', 'fl.newPatDone': 'أُضيف المراجع والجلسة', 'fl.newPatSaved': 'أُضيف المراجع', 'fl.when': 'الموعد' },
   { 'fl.newPat': 'New patient', 'fl.newPatTitle': 'New patient', 'fl.saveAdd': 'Save and add the session here', 'fl.saveOnly': 'Save patient only', 'fl.fullForm': 'Full form…', 'fl.newPatDone': 'Patient and session added', 'fl.newPatSaved': 'Patient added', 'fl.when': 'When' });
-CD.quickPatient = async (o = {}) => {
-  const cat = CD.catalogCache || (CD.catalogCache = await CD.call('getCatalog').catch(() => null)); const types = ((cat && cat.types) || []).filter((x) => x.active !== 0); const devs = ((cat && cat.devices) || []).filter((d) => d.active !== 0);
-  const name = h('input.in', { placeholder: t('name'), value: o.name || '' }), phone = h('input.in', { placeholder: t('phoneL'), inputmode: 'tel', value: o.phone || '' }), age = h('input.in', { type: 'number', placeholder: t('age') }), gender = h('select.in', h('option', { value: 'M' }, t('male')), h('option', { value: 'F' }, t('female')));
-  const hour0 = o.hour != null ? o.hour : (() => { const hr = CD.S.hours && CD.S.hours[new Date((o.date || CD.iso()) + 'T12:00:00').getDay()]; return hr && hr.on ? parseInt(hr.open, 10) : 9; })();
-  const when = h('input.in', { type: 'time', value: String(hour0).padStart(2, '0') + ':00' });
-  const typeSel = h('select.in', types.map((x) => h('option', { value: x.id, selected: x.id === o.typeId }, x.name))), devSel = h('select.in');
-  const fillDevs = () => { const tid = Number(typeSel.value); CD.mount(devSel, [h('option', { value: '' }, '—'), ...devs.filter((d) => (d.typeIds || []).includes(tid)).map((d) => h('option', { value: d.id, selected: d.id === o.deviceId }, d.name))]); };
-  typeSel.addEventListener('change', fillDevs); fillDevs();
-  const thSel = h('select.in', h('option', { value: '' }, '—'), ((cat && cat.therapists) || []).filter((x) => x.active !== 0).map((x) => h('option', { value: x.id }, x.name)));
-  const wantSession = !!o.date && types.length > 0;
-  let d = null; const btns = []; const guard = CD.nameGuard(name, { onChange: (v) => btns.forEach((b) => { b.disabled = !v; }), onSame: (pid) => { d && d.close_(); CD.openProfile(pid); } });
-  const save = (book) => CD.try(async () => {
-    if (!name.value.trim() || !phone.value.trim()) throw new Error(t('req'));
-    await guard.check(); if (!guard.ok()) throw new Error(t('ng.blocked'));
-    const r = await CD.call('savePatient', { patient: { name: name.value.trim(), age: age.value ? Number(age.value) : null, gender: gender.value, phone: CD.nd(phone.value.trim()) } });
-    if (book) await CD.call('addBooking', { patientId: r.id, typeId: Number(typeSel.value), date: o.date, hour: Number((when.value || '09:00').slice(0, 2)), time: when.value || undefined, deviceId: devSel.value ? Number(devSel.value) : null, therapistId: thSel.value ? Number(thSel.value) : null, fromSlot: o.hour != null });
-    CD.toast(book ? t('fl.newPatDone') : t('fl.newPatSaved')); d.close_(); o.onDone && o.onDone(r.id); CD.refresh();
-  });
-  const sess = wantSession ? h('div', { style: { display: 'grid', gap: '8px' } }, h('small.dim', `${t('fl.when')}: ${CD.fmtD(o.date)}`), h('.grid.g3', h('label', { style: { display: 'grid', gap: '4px' } }, h('small.dim', t('type')), typeSel), h('label', { style: { display: 'grid', gap: '4px' } }, h('small.dim', t('device')), devSel), h('label', { style: { display: 'grid', gap: '4px' } }, h('small.dim', t('time')), when)), o.hour != null ? h('small.dim', t('fl.captured')) : null, h('label', { style: { display: 'grid', gap: '4px' } }, h('small.dim', t('therapist')), thSel)) : null;
-  d = CD.dialog({ title: t('fl.newPatTitle'), cls: 'sm', body: h('div', { style: { display: 'grid', gap: '10px' } }, name, guard.el, phone, h('.grid.g2', age, gender), sess),
-    foot: (close) => [h('button.btn', { onclick: () => { close(); CD.editPatient(null, o.onDone); } }, t('fl.fullForm')), wantSession ? (btns[0] = h('button.btn', { onclick: () => save(false) }, t('fl.saveOnly'))) : null, (btns[1] = h('button.btn.pri', { onclick: () => save(wantSession) }, ic('plus', 's'), wantSession ? t('fl.saveAdd') : t('save')))] });
-  setTimeout(() => name.focus(), 60); return d;
-};
+// the quick form and the full form are one: the full editor opened with the clicked slot (type, date, time, device) already filled in
+CD.quickPatient = (o = {}) => CD.editPatient(null, o.onDone, { slot: o });
 CD.newPatientItem = (o) => (CD.perms.includes('add_patient') ? { icon: 'users', label: t('fl.newPat'), onclick: () => CD.quickPatient(o) } : null);
 
 // ---- right-click on an hour → add-session window: search patient → profile preview → add / paste

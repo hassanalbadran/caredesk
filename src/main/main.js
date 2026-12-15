@@ -449,7 +449,7 @@ app.whenReady().then(() => {
   setTimeout(() => { try { if (db.getSetting('zk.collector', false)) zk().start(); } catch (e) { report('E0ZK', 'zk start: ' + e.message); } }, 8000); // fingerprint terminals (only on the PC chosen as collector)
   setTimeout(() => heartbeat(false), 3000); setInterval(() => heartbeat(false), 30 * 60000);
   // sweep walks every active patient (synchronously): once at start-up, then when the day changes or after 3 hours, never every few minutes
-  let sweptDay = '', sweptAt = 0; setInterval(() => { try { const d = new Date().toDateString(); if (d === sweptDay && Date.now() - sweptAt < 3 * 3600000) return; if (!PAID || lic.status().canUse) { sweptDay = d; sweptAt = Date.now(); const r = svc.sweep({}, { name: 'system' }); if (r && (r.warned || r.dropped)) emit('notify', r); } } catch { /* ignore */ } }, 15 * 60000);
+  let sweptDay = '', sweptAt = 0; setInterval(() => { try { const d = new Date().toDateString(); if (d === sweptDay && Date.now() - sweptAt < 3600000) return; if (!PAID || lic.status().canUse) { sweptDay = d; sweptAt = Date.now(); const r = svc.sweep({}, { name: 'system' }); if (r && (r.warned || r.dropped)) emit('notify', r); } } catch { /* ignore */ } }, 15 * 60000);
 });
 app.on('quit', () => { try { msInst && msInst.stop(); } catch { /* ignore */ } try { dogInst && dogInst.stop(); } catch { /* ignore */ }
    if (pending && !applying && !sessionEnding) applyUpdate(false); }); // closed by the user -> install the downloaded update silently

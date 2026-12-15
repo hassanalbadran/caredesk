@@ -17,6 +17,7 @@ const DEFAULTS = {
   holidays: [],               // [{date, reason}] whole days the centre is closed
   blocks: [],                 // [{id, date, from, to, reason}] time ranges nobody can be booked into
   // Absence handling
+  lateAlertMin: 30,           // a booked patient who has not arrived this many minutes after the start gets an urgent alert
   absenceWarnAfter: 3,        // consecutive missed sessions => flagged as "dropped-out risk" (منقطع)
   absenceRemoveAfter: 5,      // consecutive missed sessions => remove future bookings
   lateTagPolicy: 'late_slots',// patients with tag effect 'late_slots' get late slots automatically
@@ -60,6 +61,7 @@ const DEFAULTS = {
 };
 const DEFAULT_TAGS = [
   { name: 'منقطع', name_en: 'Dropped-out risk', tone: 'neg', effect: 'dropout', system: 1, color: '#c0504d' },
+  { name: 'غائب', name_en: 'Absent', tone: 'neg', effect: 'absent', system: 1, color: '#8a8a8a', mode: 'auto' },
   { name: 'متلكئ', name_en: 'Often late', tone: 'neg', effect: 'late_slots', system: 1, color: '#d89b3c' },
   { name: 'ملتزم', name_en: 'Committed', tone: 'pos', effect: 'committed', system: 1, color: '#2f9e6b' },
   { name: 'VIP', name_en: 'VIP', tone: 'pos', effect: 'vip', system: 1, color: '#4a7fb5' },
