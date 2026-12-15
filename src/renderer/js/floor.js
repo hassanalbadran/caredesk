@@ -2,6 +2,8 @@
 /* Main floor: month home (type buttons per day) -> type page (devices + people lists) -> device hour timeline with numbered patient circles and persistent timers. */
 (() => {
 const { h, t, ic, $ } = CD;
+CD.addDict({ 'fl.captured': 'التُقط الوقت والجهاز والنوع من نقرتك. يمكنك تعديلها.', 'fl.tFuture': 'لا يمكن تشغيل المؤقت لجلسة مستقبلية. يمكنك إضافة جلسة لهذا اليوم أو سحب الجلسة إلى اليوم.', 'fl.tNotToday': 'لا يمكن تشغيل المؤقت إلا لجلسة اليوم. يمكنك إضافة جلسة لهذا اليوم أو سحب الجلسة إلى اليوم.', 'fl.tBusy': 'هذا المراجع داخل جلسة أخرى على جهاز آخر. أنهِها أولاً.', 'fl.addToday': 'أضف جلسة لليوم', 'fl.pullToday': 'اسحب الجلسة إلى اليوم' },
+  { 'fl.captured': 'Time, device and type were captured from your click. You can edit them.', 'fl.tFuture': 'The timer cannot run for a future session. Add a session for today or pull this one to today.', 'fl.tNotToday': 'The timer only runs for today\'s sessions. Add a session for today or pull this one to today.', 'fl.tBusy': 'This patient is already in a session on another device. Finish it first.', 'fl.addToday': 'Add a session today', 'fl.pullToday': 'Pull the session to today' });
 CD.addDict({
   'fl.home': 'الرئيسية', 'fl.total': 'مجموع', 'fl.back': 'رجوع', 'fl.devices': 'الأجهزة', 'fl.lists': 'القوائم', 'fl.laggards': 'المتلكئون', 'fl.dropped': 'المنقطعون', 'fl.maint': 'الإدامة', 'fl.unassigned': 'بدون جهاز', 'fl.noDev': 'لا توجد أجهزة لهذا النوع — أضفها من الإعدادات ← الكتالوج',
   'fl.upcoming': 'قادم', 'fl.late': 'لم يصل بعد', 'fl.arrived': 'حاضر (بانتظار الدخول)', 'fl.in': 'داخل الجلسة', 'fl.done': 'أنهى الجلسة', 'fl.absent': 'غائب',
@@ -36,6 +38,7 @@ CD.views.calendar = async (root, arg) => {
         const cell = h('.fday', { class: (iso === today ? 'today ' : '') + (iso < today ? 'past ' : '') + (closed ? 'closed' : '') },
           h('.fh', h('span.n', d), x.conflicts ? h('span.warn', { 'data-tip': t('cal.conf'), html: ic('warn', 's') }) : null, h('.sp'), x.total ? h('span.pill', x.total) : null),
           h('.ftb', data.types.map((ty, i) => { const c = (x.types[ty.id] || { n: 0 }).n; return h('button.tbtn', { class: c ? '' : 'zero', style: { '--c': hue(i) }, onclick: () => CD.go('type', { date: iso, typeId: ty.id }) }, h('span', ty.name), h('b', c)); })));
+        cell.querySelectorAll('.tbtn').forEach((b, i) => { const ty = data.types[i]; if (ty && CD.perms.includes('use_tools')) CD.onCtx(b, () => [{ icon: 'send', label: t('rm.item'), onclick: () => CD.dayReminders({ date: iso, typeId: ty.id }) }]); });
         CD.onCtx(cell, () => [{ icon: 'plus', label: t('mn.addHere'), onclick: () => CD.addSessionDialog({ date: iso, hour: Number(String(((CD.S.hours || {})[new Date(y, m - 1, d).getDay()] || {}).open || '09').slice(0, 2)) || 9, onDone: load }) }, CD.newPatientItem({ date: iso, onDone: load }), { sep: 1 }, ...CD.closureItems({ date: iso, onDone: load }), { sep: 1 }, { icon: 'today', label: t('nav.today'), onclick: () => CD.go('today', { date: iso }) }, ...data.types.map((ty) => ({ icon: 'calendar', label: ty.name, onclick: () => CD.go('type', { date: iso, typeId: ty.id }) }))]);
         cells.push(cell);
       }
@@ -96,25 +99,29 @@ CD.quickPatient = async (o = {}) => {
   const typeSel = h('select.in', types.map((x) => h('option', { value: x.id, selected: x.id === o.typeId }, x.name))), devSel = h('select.in');
   const fillDevs = () => { const tid = Number(typeSel.value); CD.mount(devSel, [h('option', { value: '' }, '—'), ...devs.filter((d) => (d.typeIds || []).includes(tid)).map((d) => h('option', { value: d.id, selected: d.id === o.deviceId }, d.name))]); };
   typeSel.addEventListener('change', fillDevs); fillDevs();
+  const thSel = h('select.in', h('option', { value: '' }, '—'), ((cat && cat.therapists) || []).filter((x) => x.active !== 0).map((x) => h('option', { value: x.id }, x.name)));
   const wantSession = !!o.date && types.length > 0;
+  let d = null; const btns = []; const guard = CD.nameGuard(name, { onChange: (v) => btns.forEach((b) => { b.disabled = !v; }), onSame: (pid) => { d && d.close_(); CD.openProfile(pid); } });
   const save = (book) => CD.try(async () => {
     if (!name.value.trim() || !phone.value.trim()) throw new Error(t('req'));
+    await guard.check(); if (!guard.ok()) throw new Error(t('ng.blocked'));
     const r = await CD.call('savePatient', { patient: { name: name.value.trim(), age: age.value ? Number(age.value) : null, gender: gender.value, phone: CD.nd(phone.value.trim()) } });
-    if (book) await CD.call('addBooking', { patientId: r.id, typeId: Number(typeSel.value), date: o.date, hour: Number((when.value || '09:00').slice(0, 2)), deviceId: devSel.value ? Number(devSel.value) : null });
+    if (book) await CD.call('addBooking', { patientId: r.id, typeId: Number(typeSel.value), date: o.date, hour: Number((when.value || '09:00').slice(0, 2)), time: when.value || undefined, deviceId: devSel.value ? Number(devSel.value) : null, therapistId: thSel.value ? Number(thSel.value) : null, fromSlot: o.hour != null });
     CD.toast(book ? t('fl.newPatDone') : t('fl.newPatSaved')); d.close_(); o.onDone && o.onDone(r.id); CD.refresh();
   });
-  const sess = wantSession ? h('div', { style: { display: 'grid', gap: '8px' } }, h('small.dim', `${t('fl.when')}: ${CD.fmtD(o.date)}`), h('.grid.g3', h('label', { style: { display: 'grid', gap: '4px' } }, h('small.dim', t('type')), typeSel), h('label', { style: { display: 'grid', gap: '4px' } }, h('small.dim', t('device')), devSel), h('label', { style: { display: 'grid', gap: '4px' } }, h('small.dim', t('time')), when))) : null;
-  const d = CD.dialog({ title: t('fl.newPatTitle'), cls: 'sm', body: h('div', { style: { display: 'grid', gap: '10px' } }, name, phone, h('.grid.g2', age, gender), sess),
-    foot: (close) => [h('button.btn', { onclick: () => { close(); CD.editPatient(null, o.onDone); } }, t('fl.fullForm')), wantSession ? h('button.btn', { onclick: () => save(false) }, t('fl.saveOnly')) : null, h('button.btn.pri', { onclick: () => save(wantSession) }, ic('plus', 's'), wantSession ? t('fl.saveAdd') : t('save'))] });
+  const sess = wantSession ? h('div', { style: { display: 'grid', gap: '8px' } }, h('small.dim', `${t('fl.when')}: ${CD.fmtD(o.date)}`), h('.grid.g3', h('label', { style: { display: 'grid', gap: '4px' } }, h('small.dim', t('type')), typeSel), h('label', { style: { display: 'grid', gap: '4px' } }, h('small.dim', t('device')), devSel), h('label', { style: { display: 'grid', gap: '4px' } }, h('small.dim', t('time')), when)), o.hour != null ? h('small.dim', t('fl.captured')) : null, h('label', { style: { display: 'grid', gap: '4px' } }, h('small.dim', t('therapist')), thSel)) : null;
+  d = CD.dialog({ title: t('fl.newPatTitle'), cls: 'sm', body: h('div', { style: { display: 'grid', gap: '10px' } }, name, guard.el, phone, h('.grid.g2', age, gender), sess),
+    foot: (close) => [h('button.btn', { onclick: () => { close(); CD.editPatient(null, o.onDone); } }, t('fl.fullForm')), wantSession ? (btns[0] = h('button.btn', { onclick: () => save(false) }, t('fl.saveOnly'))) : null, (btns[1] = h('button.btn.pri', { onclick: () => save(wantSession) }, ic('plus', 's'), wantSession ? t('fl.saveAdd') : t('save')))] });
   setTimeout(() => name.focus(), 60); return d;
 };
 CD.newPatientItem = (o) => (CD.perms.includes('add_patient') ? { icon: 'users', label: t('fl.newPat'), onclick: () => CD.quickPatient(o) } : null);
 
 // ---- right-click on an hour → add-session window: search patient → profile preview → add / paste
-CD.addSessionDialog = ({ date, hour, typeId, deviceId, onDone }) => CD.try(async () => {
+CD.addSessionDialog = ({ date, hour, typeId, deviceId, onDone, auto, time, patientId }) => CD.try(async () => {
   const cat = CD.catalogCache || await CD.call('getCatalog'); const load = await CD.call('dayLoad', { date }).catch(() => ({ devices: [], types: [], all: { level: 'green' } }));
   let pat = null; let tm = 0;
   const q = h('input.in', { placeholder: t('fl.search'), style: { width: '100%' } }), list = h('div', { style: { display: 'grid', gap: '6px', maxHeight: '30vh', overflow: 'auto' } }), prof = h('div', { style: { display: 'grid', gap: '12px' } });
+  const timeIn = h('input.in', { type: 'time', value: time || (String(hour).padStart(2, '0') + ':00') }), thSel = h('select.in', h('option', { value: '' }, '—'), (cat.therapists || []).filter((x) => x.active !== 0).map((x) => h('option', { value: x.id }, x.name)));
   const typeSel = h('select.in'), devSel = h('select.in'), warn = h('small'), hourLbl = `${t('fl.forHour')} ${CD.fmtT(String(hour).padStart(2, '0') + ':00')} · ${CD.fmtD(date)}`;
   const fillTypes = () => { CD.mount(typeSel, cat.types.filter((x) => x.active !== 0).map((x) => CD.lvOption(h('option', { value: x.id, selected: x.id === typeId }, x.name), lvOf(load.types, x.id)))); };
   const fillDevs = () => { const tid = Number(typeSel.value); const ds = cat.devices.filter((d) => d.active !== 0 && (d.typeIds || []).includes(tid)); const keep = devSel.value === '' ? String(deviceId ?? '') : devSel.value;
@@ -130,27 +137,28 @@ CD.addSessionDialog = ({ date, hour, typeId, deviceId, onDone }) => CD.try(async
       CD.sessGroups(p.bookings)]); addBtn.disabled = false; };
   q.addEventListener('input', () => { pat = null; addBtn.disabled = true; list.style.display = 'grid'; prof.replaceChildren(); clearTimeout(tm); tm = setTimeout(search, 160); });
   const done = () => { dlg.close_(); onDone && onDone(); };
-  const addBtn = h('button.btn.pri', { disabled: true, onclick: () => CD.try(async () => { if (!pat) return CD.toast(t('fl.pickFirst'), 'bad'); await CD.call('addBooking', { patientId: pat.id, typeId: Number(typeSel.value), date, hour, deviceId: devSel.value ? Number(devSel.value) : null }); CD.toast(t('ok')); done(); }) }, ic('plus', 's'), t('fl.addHere'));
+  const addBtn = h('button.btn.pri', { disabled: true, onclick: () => CD.try(async () => { if (!pat) return CD.toast(t('fl.pickFirst'), 'bad'); await CD.call('addBooking', { patientId: pat.id, typeId: Number(typeSel.value), date, hour: Number((timeIn.value || '00:00').slice(0, 2)), time: timeIn.value || undefined, therapistId: thSel.value ? Number(thSel.value) : null, fromSlot: true, deviceId: devSel.value ? Number(devSel.value) : null }); CD.toast(t('ok')); done(); }) }, ic('plus', 's'), t('fl.addHere'));
   const clip = CD.clip; const pasteBtn = h('button.btn', { disabled: !clip, onclick: () => CD.try(async () => { const c = CD.clip; if (!c) return; const dv = devSel.value ? Number(devSel.value) : null;
     if (c.mode === 'cut') { await CD.call('moveBooking', { id: c.id, date, hour, deviceId: dv }); CD.clip = null; } else await CD.call('addBooking', { copyOf: c.id, date, hour, deviceId: dv, typeId: Number(typeSel.value) }); CD.toast(t('fl.pasted')); done(); }) }, ic('download', 's'), t('fl.pasteBtn'));
   const pasteBox = h('.card.inset', { style: { display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', flex: '1 1 220px' }, 'data-role': 'pastebox' }, h('div', { style: { display: 'grid', minWidth: 0, flex: 1 } }, h('small.dim', t('fl.pasteBox')), h('b', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, clip ? clip.name : t('fl.pasteEmpty'))), pasteBtn);
   fillTypes(); fillDevs();
   const dlg = CD.dialog({ title: `${t('fl.addSess')} — ${hourLbl}`, cls: 'wide', body: h('div', { style: { display: 'grid', gap: '12px' } }, q, list, prof,
-    h('.row.wrap', { style: { gap: '10px', alignItems: 'end' } }, h('label', { style: { display: 'grid', gap: '4px', flex: '1 1 160px' } }, h('small.dim', t('type')), typeSel), h('label', { style: { display: 'grid', gap: '4px', flex: '1 1 160px' } }, h('small.dim', t('device')), devSel)), h('.row.wrap', warn, h('.sp'), h('small.dim', t('fl.legend'))),
-    h('.row.wrap', { style: { gap: '10px', alignItems: 'stretch' } }, addBtn, pasteBox)) });
-  search(); setTimeout(() => q.focus(), 60); return dlg;
+    h('small.dim', t('fl.captured')), h('.row.wrap', { style: { gap: '10px', alignItems: 'end' } }, h('label', { style: { display: 'grid', gap: '4px', flex: '1 1 160px' } }, h('small.dim', t('type')), typeSel), h('label', { style: { display: 'grid', gap: '4px', flex: '1 1 160px' } }, h('small.dim', t('device')), devSel), h('label', { style: { display: 'grid', gap: '4px', flex: '1 1 120px' } }, h('small.dim', t('time')), timeIn), h('label', { style: { display: 'grid', gap: '4px', flex: '1 1 160px' } }, h('small.dim', t('therapist')), thSel)), h('.row.wrap', warn, h('.sp'), h('small.dim', t('fl.legend'))),
+    h('.row.wrap', { style: { gap: '10px', alignItems: 'stretch' } }, addBtn, CD.perms.includes('add_patient') ? h('button.btn', { onclick: () => { const dv = devSel.value ? Number(devSel.value) : deviceId; dlg.close_(); CD.quickPatient({ date, hour: Number((timeIn.value || '00:00').slice(0, 2)), typeId: Number(typeSel.value), deviceId: dv, onDone }); } }, ic('users', 's'), t('fl.newPat')) : null, pasteBox)) });
+  search(); if (patientId) choose(patientId); setTimeout(() => q.focus(), 60); return dlg;
 });
 
 CD.views.device = async (root, arg) => {
   let { date, deviceId, typeId } = arg; let data = null; let tick = 0, lastLoad = 0; const over = new Set(); const armed = new Map(); let skew = 0; let popEl = null;
   const tl = h('.tl'), head = h('.hd');
   const reload = async (quiet) => { try { data = await CD.call('deviceDay', { date, deviceId }); skew = data.now - Date.now(); lastLoad = Date.now(); draw(); } catch (e) { if (!quiet) CD.toast(e.message, 'bad'); } };
-  const act = (fn, msg) => async () => { closePop(); try { await fn(); if (msg) CD.toast(msg); await reload(); } catch (e) { CD.toast(e.code === 'LOCKED_BOOKING' ? t('fl.locked') : e.message, 'bad'); } };
+  const act = (fn, msg) => async () => { closePop(); try { await fn(); if (msg) CD.toast(msg); await reload(); } catch (e) { CD.toast(e.code === 'LOCKED_BOOKING' ? t('fl.locked') : e.code === 'TIMER_FUTURE' ? t('fl.tFuture') : e.code === 'TIMER_NOT_TODAY' ? t('fl.tNotToday') : e.code === 'PATIENT_BUSY' ? t('fl.tBusy') : e.message, 'bad'); } };
   const remain = (b) => b.timer_start + b.timer_min * 60000 - (Date.now() + skew);
   const closePop = () => { if (popEl) { try { popEl.hidePopover(); } catch { /* ok */ } popEl = null; } };
   const timerPop = (b, anchor) => {
     closePop(); const mins = h('input.in', { type: 'number', min: 1, max: 240, value: b.timer_min || (data.device && data.device.avg_min) || b.duration_min || 30, style: { width: '84px' } }); const live = h('div.big', { style: { fontSize: '30px', textAlign: 'center', fontWeight: 700 } }, '');
     const body = b.ui === 'in' ? [live, h('.row', h('button.btn.sm', { onclick: act(() => CD.call('restartTimer', { id: b.id })) }, ic('refresh', 's'), t('fl.restart')), h('label.row', h('span.dim', t('fl.minutes')), mins, h('button.btn.sm', { onclick: act(() => CD.call('setTimerMinutes', { id: b.id, minutes: mins.value })) }, t('fl.setMin')))), h('button.btn.pri', { onclick: act(() => CD.call('finishSession', { id: b.id }), t('ok')) }, ic('check', 's'), t('fl.finish'))]
+      : b.date && b.date !== CD.iso() ? [h('.note', { style: { maxWidth: '260px' } }, b.date > CD.iso() ? t('fl.tFuture') : t('fl.tNotToday')), h('button.btn.pri', { onclick: act(() => CD.call('addSessionToday', { id: b.id }), t('ok')) }, ic('plus', 's'), t('fl.addToday')), h('button.btn', { onclick: act(() => CD.call('pullToToday', { id: b.id }), t('ok')) }, ic('down', 's'), t('fl.pullToday')), h('button.btn.pri', { disabled: true, title: t('fl.tFuture') }, ic('check', 's'), t('fl.start'))]
       : [h('label.row', h('span.dim', t('fl.minutes')), mins), h('button.btn.pri', { onclick: act(async () => { await CD.call('startTimer', { id: b.id, minutes: mins.value }); CD.beep('ok'); }) }, ic('check', 's'), t('fl.start')), b.status === 'booked' ? h('button.btn.sm', { onclick: act(() => CD.call('markArrived', { id: b.id, arrived: true })) }, t('fl.markArr')) : b.status === 'arrived' ? h('button.btn.sm', { onclick: act(() => CD.call('markArrived', { id: b.id, arrived: false })) }, t('fl.unArr')) : null];
     popEl = CD.popover(anchor, h('div', { style: { display: 'grid', gap: '10px', minWidth: '230px' } }, h('.row', h('b', b.patient_name), h('.sp'), h('span.pill', `${t('fl.turn')} ${b.turn}`)), h('small.dim', `${b.type_name} · ${CD.fmtT(b.time)} · ${t('fl.' + b.ui)}`), ...body));
     popEl.dataset.bid = b.id; popEl._live = live; popEl._b = b; popEl.addEventListener('toggle', (e) => { if (e.newState === 'closed') popEl = null; });
@@ -188,7 +196,7 @@ CD.views.device = async (root, arg) => {
     for (let hr = from; hr <= to; hr++) {
       const x = hmap.get(hr) || { h: hr, label: (hr % 12 || 12) + (hr < 12 ? ' ص' : ' م'), inWork: false, count: 0, red: false, current: false }; const list = (byHour.get(hr) || []).sort((a, b) => a.turn - b.turn);
       const row = h('.hr', { class: (x.inWork ? 'work ' : 'off ') + (x.red ? 'red ' : '') + (x.current ? 'now' : ''), 'data-h': hr }, h('.hl', h('b', x.label), x.count ? h('span.pill', x.count) : null), h('.hc', list.map(circle)), !x.inWork ? h('small.dim.cl', t('fl.closed')) : null);
-      if (x.inWork) { dropOn(row, () => ({ date, hour: hr, deviceId })); CD.onCtx(row, () => [CD.clip && { icon: 'download', label: `${t('ctx.pasteHere')} (${CD.clip.name})`, onclick: () => paste(hr) }, { icon: 'plus', label: t('fl.addSess'), onclick: () => CD.addSessionDialog({ date, hour: hr, typeId, deviceId, onDone: () => reload() }) }, CD.newPatientItem({ date, hour: hr, typeId, deviceId, onDone: () => reload() }), ...(CD.perms.includes('reschedule') ? [{ sep: 1 }, ...CD.closureItems({ date, hour: hr, onDone: () => reload() })] : [])]); }
+      if (x.inWork) { dropOn(row, () => ({ date, hour: hr, deviceId })); if (CD.perms.includes('add_patient')) { row.style.cursor = 'pointer'; row.addEventListener('click', (e) => { if (e.target.closest('.circ, button, a, input')) return; CD.addSessionDialog({ date, hour: hr, typeId, deviceId, auto: true, onDone: () => reload() }); }); } CD.onCtx(row, () => [CD.clip && { icon: 'download', label: `${t('ctx.pasteHere')} (${CD.clip.name})`, onclick: () => paste(hr) }, { icon: 'plus', label: t('fl.addSess'), onclick: () => CD.addSessionDialog({ date, hour: hr, typeId, deviceId, onDone: () => reload() }) }, CD.newPatientItem({ date, hour: hr, typeId, deviceId, onDone: () => reload() }), ...(CD.perms.includes('reschedule') ? [{ sep: 1 }, ...CD.closureItems({ date, hour: hr, onDone: () => reload() })] : [])]); }
       rows.push(row);
     }
     const mainEl = document.querySelector('#main'), keep = mainEl ? mainEl.scrollTop : 0; CD.mount(tl, rows); if (tl._scrolled && mainEl) mainEl.scrollTop = keep; const cur = tl.querySelector('.hr.now') || tl.querySelector('.hr.work'); if (cur && !tl._scrolled) { tl._scrolled = true; cur.scrollIntoView({ block: 'center' }); }

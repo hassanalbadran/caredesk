@@ -54,7 +54,8 @@ window.CD_PLANS = {
    "view_calendar",
    "use_tools",
    "print",
-   "settings_look"
+   "settings_look",
+   "manual_tags"
   ],
   "admin": [
    "view_today",
@@ -77,7 +78,8 @@ window.CD_PLANS = {
    "diagnostics",
    "view_audit",
    "view_payroll",
-   "manage_payroll"
+   "manage_payroll",
+   "manual_tags"
   ],
   "manager": [
    "view_today",
@@ -100,7 +102,8 @@ window.CD_PLANS = {
    "diagnostics",
    "view_audit",
    "view_payroll",
-   "manage_payroll"
+   "manage_payroll",
+   "manual_tags"
   ],
   "god": [
    "view_today",
@@ -123,7 +126,8 @@ window.CD_PLANS = {
    "diagnostics",
    "view_audit",
    "view_payroll",
-   "manage_payroll"
+   "manage_payroll",
+   "manual_tags"
   ]
  },
  "PERMS": [
@@ -147,6 +151,7 @@ window.CD_PLANS = {
   "diagnostics",
   "view_audit",
   "view_payroll",
-  "manage_payroll"
+  "manage_payroll",
+  "manual_tags"
  ]
 };

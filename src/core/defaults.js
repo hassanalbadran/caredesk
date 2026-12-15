@@ -46,11 +46,13 @@ const DEFAULTS = {
     ar: {
       reminder: 'مرحباً {title} {name}،\nهذه رسالة تذكيرية لكم بموعد جلساتكم القادمة والتي ستكون كالآتي:\n{sessions}\n\n{clinic}',
       call: 'هلا والله {title} {name}، شلونك؟ شلون صحتك وشخبارك؟ نتمنى تكون زين وبخير إن شاء الله. بس حبينا نتطمن عليك ونذكرك بموعد جلستك الجاية، يوم {date} الساعة {time}. نتشرف بيك دايماً.',
+      dayReminder: 'مرحبًا {title} {name}، نتواصل معك لتذكيرك بموعد جلستك العلاجية القادمة وهو كالآتي: جلسة {sessionType} بتاريخ {date} عند الساعة {time}. يرجى حضوركم قبل موعدها بنصف ساعة، مع تمنياتنا لكم بالشفاء العاجل.\n{clinic}',
       titleM: 'السيد', titleF: 'السيدة'
     },
     en: {
       reminder: 'Hello {title} {name},\nThis is a reminder of your upcoming sessions:\n{sessions}\n\n{clinic}',
       call: 'Hello {title} {name}, how are you doing? We just wanted to check on you and remind you of your next session on {date} at {time}. We look forward to seeing you.',
+      dayReminder: 'Hello {title} {name}, a reminder of your upcoming session: {sessionType} on {date} at {time}. Please arrive 30 minutes early.\n{clinic}',
       titleM: 'Mr.', titleF: 'Ms.'
     }
   },
@@ -64,9 +66,9 @@ const DEFAULT_TAGS = [
   { name: 'إدامة', name_en: 'Maintenance', tone: 'pos', effect: 'maintenance', system: 1, color: '#7b6bb5' }
 ];
 const ROLES = ['secretary', 'admin']; // legacy 'manager'/'god' are migrated to 'admin'
-const PERMS = ['view_today', 'mark_attendance', 'add_patient', 'edit_patient', 'delete_patient', 'view_calendar', 'view_stats', 'use_tools', 'print', 'view_income', 'reschedule', 'cancel_session', 'settings_look', 'manage_settings', 'manage_staff', 'backup', 'import_export', 'diagnostics', 'view_audit', 'view_payroll', 'manage_payroll'];
+const PERMS = ['view_today', 'mark_attendance', 'add_patient', 'edit_patient', 'delete_patient', 'view_calendar', 'view_stats', 'use_tools', 'print', 'view_income', 'reschedule', 'cancel_session', 'settings_look', 'manage_settings', 'manage_staff', 'backup', 'import_export', 'diagnostics', 'view_audit', 'view_payroll', 'manage_payroll', 'manual_tags'];
 const ROLE_PERMS = {
-  secretary: ['view_today', 'mark_attendance', 'add_patient', 'edit_patient', 'reschedule', 'view_calendar', 'use_tools', 'print', 'settings_look'],
+  secretary: ['view_today', 'mark_attendance', 'add_patient', 'edit_patient', 'reschedule', 'view_calendar', 'use_tools', 'print', 'settings_look', 'manual_tags'],
   admin: PERMS,
   manager: PERMS, god: PERMS // legacy aliases (kept so old data/tokens still resolve)
 };

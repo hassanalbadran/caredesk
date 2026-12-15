@@ -120,11 +120,13 @@ module.exports = {
   },
   _placeInHour(date, hour, dev, ignoreId = 0) { let t = hour * 60; if (dev) for (const o of this.db.all("SELECT time,end_time FROM bookings WHERE date=? AND device_id=? AND id!=? AND status!='cancelled'", date, dev, ignoreId)) { const s0 = toMin(o.time), e0 = toMin(o.end_time); if (s0 >= hour * 60 && s0 < (hour + 1) * 60) t = Math.max(t, e0); } return t; },
   // add a visit for an existing patient at (date, hour, device) — also used by "paste (copy)"
-  addBooking({ patientId, typeId, date, hour, deviceId = null, copyOf = null }, actor) {
+  addBooking({ patientId, typeId, date, hour, time = null, therapistId = null, fromSlot = false, deviceId = null, copyOf = null }, actor) {
     const src = copyOf ? this._bk(copyOf) : null; const type = this.db.get('SELECT * FROM session_types WHERE id=?', typeId ?? (src && src.type_id)); if (!type) throw new Error('type required');
-    const t = this._placeInHour(date, hour, deviceId); const pid = patientId ?? src.patient_id;
-    const id = Number(this.db.run("INSERT INTO bookings(patient_id,series_id,type_id,device_id,therapist_id,date,time,end_time,seq,total,status,price,wa_status,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,'booked',?,'none',?,?)", pid, src ? src.series_id : null, type.id, deviceId, src ? src.therapist_id : null, date, fromMin(t), fromMin(t + type.duration_min), null, null, type.price, actor ? actor.id : null, this.now()).lastInsertRowid);
-    this.db.run("UPDATE patients SET status='active' WHERE id=? AND status='completed'", pid); this._log(actor, 'booking.add', 'booking', id, { date, hour }); return { id, time: fromMin(t) };
+    const exact = /^\d{2}:\d{2}$/.test(String(time || '')); if (exact) hour = Number(time.slice(0, 2));
+    const t = exact ? toMin(time) : this._placeInHour(date, hour, deviceId); const pid = patientId ?? src.patient_id; const th = therapistId ?? (src ? src.therapist_id : null);
+    const id = Number(this.db.run("INSERT INTO bookings(patient_id,series_id,type_id,device_id,therapist_id,date,time,end_time,seq,total,status,price,wa_status,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,'booked',?,'none',?,?)", pid, src ? src.series_id : null, type.id, deviceId, th, date, fromMin(t), fromMin(t + type.duration_min), null, null, type.price, actor ? actor.id : null, this.now()).lastInsertRowid);
+    this.db.run("UPDATE patients SET status='active' WHERE id=? AND status='completed'", pid); if (fromSlot) this.db.run('UPDATE patients SET pref_hint=? WHERE id=?', fromMin(t), pid); // remember the hour the secretary keeps choosing for this patient (shown as a suggestion in the profile)
+    this._log(actor, 'booking.add', 'booking', id, { date, hour }); return { id, time: fromMin(t) };
   },
   setMaintenance({ id, on }, actor) { this.db.run('UPDATE patients SET status=?,status_at=? WHERE id=?', on ? 'maintenance' : 'active', this.now(), id); const t = this._sysTag('maintenance'); if (t) on ? this.db.run('INSERT OR IGNORE INTO patient_tags(patient_id,tag_id) VALUES(?,?)', id, t) : this.db.run('DELETE FROM patient_tags WHERE patient_id=? AND tag_id=?', id, t); this._log(actor, 'patient.maintenance', 'patient', id, { on }); return true; },
 
@@ -132,12 +134,19 @@ module.exports = {
   markArrived({ id, arrived = true }, actor) { const b = this._bk(id); if (b.status === 'attended' || b.status === 'in_session') return true; this.db.run('UPDATE bookings SET status=?,arrived_at=? WHERE id=?', arrived ? 'arrived' : 'booked', arrived ? this.now() : null, id); this._log(actor, arrived ? 'arrive' : 'unarrive', 'booking', id); return true; },
   _bk(id) { const b = this.db.get('SELECT * FROM bookings WHERE id=?', id); if (!b) throw new Error('not found'); return b; },
   startTimer({ id, minutes }, actor) {
-    const b = this._bk(id); const type = this.db.get('SELECT duration_min FROM session_types WHERE id=?', b.type_id); const dev = b.device_id && this.db.get('SELECT avg_min FROM devices WHERE id=?', b.device_id);
+    const b = this._bk(id);
+    if (b.date !== this.today()) { const e = new Error(b.date > this.today() ? 'TIMER_FUTURE' : 'TIMER_NOT_TODAY'); e.code = e.message; throw e; } // timers run only for today's sessions
+    if (b.patient_id && this.db.get("SELECT 1 x FROM bookings WHERE patient_id=? AND status='in_session' AND id!=? AND COALESCE(device_id,0)!=COALESCE(?,0)", b.patient_id, id, b.device_id)) { const e = new Error('PATIENT_BUSY'); e.code = 'PATIENT_BUSY'; throw e; } // already in a session on another device
+    const type = this.db.get('SELECT duration_min FROM session_types WHERE id=?', b.type_id); const dev = b.device_id && this.db.get('SELECT avg_min FROM devices WHERE id=?', b.device_id);
     const min = Math.max(1, Math.round(Number(minutes) || (dev && dev.avg_min) || (type && type.duration_min) || 30)); const finished = [];
     if (b.device_id) for (const o of this.db.all("SELECT id FROM bookings WHERE device_id=? AND status='in_session' AND id!=?", b.device_id, id)) { this.finishSession({ id: o.id }, actor); finished.push(o.id); } // one patient per device: starting another auto-confirms the previous
     this.db.run("UPDATE bookings SET status='in_session',timer_start=?,timer_min=?,arrived_at=COALESCE(arrived_at,?) WHERE id=?", this.now(), min, this.now(), id);
     this._log(actor, 'timer.start', 'booking', id, { min }); return { minutes: min, finished };
   },
+  // the two quick fixes offered when a timer is refused for a session that is not today's
+  _todayHour(date, dev) { const n = new Date(this.now()); const open = (this.getSettings().hours || [])[n.getDay()]; const oh = open && open.on && open.open ? Number(String(open.open).slice(0, 2)) : 0; return Math.max(n.getHours(), oh); },
+  addSessionToday({ id }, actor) { const b = this._bk(id); const today = this.today(); return this.addBooking({ copyOf: id, typeId: b.type_id, patientId: b.patient_id, date: today, hour: this._todayHour(today, b.device_id), deviceId: b.device_id }, actor); },
+  pullToToday({ id }, actor) { const b = this._bk(id); const today = this.today(); return this.moveBooking({ id, date: today, hour: this._todayHour(today, b.device_id), deviceId: b.device_id }, actor); },
   restartTimer({ id }, actor) { this._bk(id); this.db.run('UPDATE bookings SET timer_start=? WHERE id=?', this.now(), id); this._log(actor, 'timer.restart', 'booking', id); return true; },
   setTimerMinutes({ id, minutes }, actor) { this._bk(id); this.db.run('UPDATE bookings SET timer_min=? WHERE id=?', Math.max(1, Math.round(Number(minutes))), id); this._log(actor, 'timer.set', 'booking', id, { minutes }); return true; },
   finishSession({ id }, actor) { const b = this._bk(id); const n = this.now(); this.db.run("UPDATE bookings SET status='attended',attended_at=?,timer_start=NULL WHERE id=?", n, id); this._completeIfDone(b.patient_id); this._log(actor, 'timer.finish', 'booking', id); return true; },
@@ -159,7 +168,7 @@ module.exports = {
   _autoTags() {
     const s = this.getSettings(); if (!s.autoTags) return; const today = this.today();
     const lag = this._sysTag('late_slots'), com = this._sysTag('committed'); if (!lag && !com) return;
-    const set = (pid, tag, on) => { if (!tag) return; if (on) this.db.run('INSERT OR IGNORE INTO patient_tags(patient_id,tag_id,auto) VALUES(?,?,1)', pid, tag); else this.db.run('DELETE FROM patient_tags WHERE patient_id=? AND tag_id=? AND auto=1', pid, tag); };
+    const manualOnly = new Set(this.db.all("SELECT id FROM tags WHERE mode='manual'").map((r) => r.id)); const set = (pid, tag, on) => { if (!tag || manualOnly.has(tag)) return; if (on) this.db.run('INSERT OR IGNORE INTO patient_tags(patient_id,tag_id,auto) VALUES(?,?,1)', pid, tag); else this.db.run('DELETE FROM patient_tags WHERE patient_id=? AND tag_id=? AND auto=1', pid, tag); };
     for (const { id } of this.db.all("SELECT id FROM patients WHERE status!='archived'")) {
       const past = this.db.all(`SELECT status FROM bookings WHERE patient_id=? AND status!='cancelled' AND date<? ORDER BY date DESC,time DESC LIMIT 8`, id, today);
       const misses = past.filter((b) => b.status !== 'attended').length; let streak = 0; for (const b of past) { if (b.status !== 'attended') break; streak++; }

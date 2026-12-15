@@ -69,4 +69,27 @@ CD.longMark = (b) => {
   const [a1, a2] = b.time.split(':').map(Number), [b1, b2] = b.end_time.split(':').map(Number); const len = (b1 * 60 + b2) - (a1 * 60 + a2);
   return len > ty.duration_min ? h('span.av-long', { title: t('av.long', { n: len }), html: ic('clock', 's') }) : null;
 };
+
+// New-patient name guard: a similar name blocks Save until the user opens that profile or confirms a new person with a full 4-part name.
+CD.addDict({ 'ng.exists': 'هذا الاسم موجود مسبقًا:', 'ng.sess': 'جلسة', 'ng.same': 'هو نفس الشخص', 'ng.new': 'شخص جديد فعلاً', 'ng.four': 'اكتب الاسم الرباعي كاملًا (أربعة أجزاء) للمتابعة.', 'ng.exact': 'يوجد مراجع بنفس الاسم تمامًا. أضف ما يميّزه أو افتح ملفه.', 'ng.blocked': 'الاسم مشابه لمراجع موجود — أكّد أنه شخص جديد أو افتح ملفه.', 'ng.q': 'هل تقصد نفس الشخص؟' },
+  { 'ng.exists': 'This name already exists:', 'ng.sess': 'sessions', 'ng.same': 'Same person', 'ng.new': 'Really a new person', 'ng.four': 'Type the full 4-part name to continue.', 'ng.exact': 'A patient with exactly this name exists. Add a distinguishing part or open their profile.', 'ng.blocked': 'The name is similar to an existing patient — confirm a new person or open their profile.', 'ng.q': 'Do you mean the same person?' });
+CD.nameGuard = (input, { excludeId = null, onSame, onChange } = {}) => {
+  const box = h('div', { style: { display: 'grid', gap: '8px' } }); let matches = [], confirmed = false, seq = 0, timer = null;
+  const toks = () => String(input.value || '').trim().split(/\s+/).filter(Boolean).length;
+  const ok = () => !matches.length || (confirmed && toks() >= 4 && !matches.some((m) => m.exact));
+  const draw = () => {
+    if (!matches.length) { CD.mount(box, []); onChange && onChange(true); return; }
+    const exact = matches.some((m) => m.exact), need4 = confirmed && toks() < 4;
+    CD.mount(box, [h('.card.ins.ng', { style: { padding: '10px', display: 'grid', gap: '8px', border: '1px solid var(--bad, #c0392b)' } },
+      ...matches.map((m) => h('div', { style: { display: 'grid', gap: '6px' } },
+        h('.row.wrap', { style: { gap: '8px', alignItems: 'center' } }, ic('warn', 's'), h('span', `${t('ng.exists')} `, h('b', m.name), ` — ${m.phone || '—'} — ${m.sessions} ${t('ng.sess')}`)),
+        h('small.dim', t('ng.q')),
+        h('.row.wrap', { style: { gap: '8px' } }, h('button.btn.sm.pri', { onclick: () => onSame && onSame(m.id) }, ic('users', 's'), t('ng.same')), confirmed ? null : h('button.btn.sm', { onclick: () => { confirmed = true; draw(); input.focus(); } }, t('ng.new'))))),
+      exact ? h('small', { style: { color: 'var(--bad, #c0392b)' } }, t('ng.exact')) : (need4 ? h('small', { style: { color: 'var(--bad, #c0392b)' } }, t('ng.four')) : (!confirmed ? h('small', { style: { color: 'var(--bad, #c0392b)' } }, t('ng.blocked')) : null)))]);
+    onChange && onChange(ok());
+  };
+  const run = async () => { const my = ++seq; const v = input.value.trim(); if (v.split(/\s+/).filter(Boolean).length < 2) { matches = []; confirmed = false; draw(); return; } const r = await CD.call('similarPatients', { name: v, excludeId }).catch(() => ({ matches: [] })); if (my !== seq) return; matches = r.matches || []; if (!matches.length) confirmed = false; draw(); };
+  input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 250); if (matches.length) draw(); });
+  return { el: box, ok, check: run, state: () => ({ matches, confirmed }) };
+};
 })();

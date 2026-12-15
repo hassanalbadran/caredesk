@@ -230,3 +230,50 @@ test('call-centre booking: alert, note, phone auto-bind, name fallback, acknowle
   o.svc.setCcAlert({ id: r.id, ack: true }, o.A); assert.strictEqual(o.svc.listCcAlerts().length, 0);
   assert.throws(() => o.svc.setCcAlert({ id: r.id, state: 'bogus' }, o.A));
 });
+
+test('timer: only for today; patient busy elsewhere; quick fixes; slot hour is remembered', () => {
+  const o = setup();
+  const p = o.svc.savePatient({ patient: { name: 'Timer Patient', phone: '07700000077', gender: 'M' } }, o.A);
+  const today = o.svc.today(); const future = require('../src/core/util').addDays(today, 3);
+  const b = o.svc.addBooking({ patientId: p.id, typeId: o.type, date: future, hour: 10, deviceId: o.devA, time: '10:20', therapistId: null, fromSlot: true }, o.A);
+  assert.strictEqual(b.time, '10:20'); assert.strictEqual(o.svc.getPatient({ id: p.id }).pref_hint, '10:20');
+  assert.throws(() => o.svc.startTimer({ id: b.id }, o.A), (e) => e.code === 'TIMER_FUTURE');
+  const added = o.svc.addSessionToday({ id: b.id }, o.A); assert.strictEqual(o.db.get('SELECT date FROM bookings WHERE id=?', added.id).date, today);
+  o.svc.startTimer({ id: added.id }, o.A);
+  const b2 = o.svc.addBooking({ patientId: p.id, typeId: o.type, date: today, hour: 12, deviceId: o.devB }, o.A);
+  assert.throws(() => o.svc.startTimer({ id: b2.id }, o.A), (e) => e.code === 'PATIENT_BUSY');
+  o.svc.pullToToday({ id: b.id }, o.A); assert.strictEqual(o.db.get('SELECT date FROM bookings WHERE id=?', b.id).date, today);
+});
+
+test('S1: similar-name guard, requested-time parser, nearest free slot, day reminders', () => {
+  const o = setup(); const { parseRequestedTime: pr } = require('../src/core/reqtime');
+  assert.strictEqual(pr('الساعة 5 مساءً'), '17:00'); assert.strictEqual(pr('ساعة ٤ ونصف'), '16:30'); assert.strictEqual(pr('17:30'), '17:30'); assert.strictEqual(pr('بدون وقت'), null);
+  const p1 = o.svc.savePatient({ patient: { name: 'علي حسن كريم', phone: '07701111111', gender: 'M' } }, o.A);
+  assert.strictEqual(o.svc.similarPatients({ name: 'علي حسن' }).matches[0].id, p1.id);
+  assert.ok(o.svc.similarPatients({ name: 'علي حسن كريم' }).matches[0].exact);
+  assert.strictEqual(o.svc.similarPatients({ name: 'علي' }).matches.length, 0); // one word is never a match
+  assert.strictEqual(o.svc.similarPatients({ name: 'سارة محمد رضا' }).matches.length, 0);
+  // slots: fill the hour at the requested time on both devices -> the suggestion moves to the nearest free time
+  const d = require('../src/core/util').addDays(o.svc.today(), 2);
+  const first = o.svc.suggestTime({ date: d, time: '10:00', typeId: o.type }); assert.ok(first.slot); assert.strictEqual(first.slot.time, '10:00');
+  const p2 = o.svc.savePatient({ patient: { name: 'مريض ثاني اختبار', phone: '07702222222', gender: 'M' } }, o.A), p3 = o.svc.savePatient({ patient: { name: 'مريض ثالث اختبار', phone: '07703333333', gender: 'M' } }, o.A);
+  o.svc.addBooking({ patientId: p2.id, typeId: o.type, date: d, hour: 10, time: '10:00', deviceId: o.devA }, o.A); o.svc.addBooking({ patientId: p3.id, typeId: o.type, date: d, hour: 10, time: '10:00', deviceId: o.devB }, o.A);
+  const second = o.svc.suggestTime({ date: d, time: '10:00', typeId: o.type }); assert.ok(second.slot && second.slot.time !== '10:00' && second.slot.diff <= 30);
+  assert.strictEqual(o.svc.suggestTime({ date: d, typeId: o.type, note: 'الساعة 10 صباحا' }).requested, '10:00');
+  // reminders list the day's patients with a ready text; a session outside opening hours is flagged
+  const r = o.svc.dayReminders({ date: d, typeId: o.type }); assert.strictEqual(r.items.length, 2); assert.ok(r.items[0].text.includes('جلسة') || r.items[0].text.length > 10); assert.strictEqual(r.oddCount, 0);
+  o.db.run("UPDATE bookings SET time='03:00' WHERE patient_id=?", p2.id); assert.strictEqual(o.svc.dayReminders({ date: d, typeId: o.type }).oddCount, 1);
+});
+
+test('S1: tag modes — auto-only tags cannot be changed by hand; manual_tags permission', () => {
+  const o = setup(); const p = o.svc.savePatient({ patient: { name: 'Tag Patient', phone: '07704444444', gender: 'M' } }, o.A);
+  const auto = o.svc.saveCatalog({ kind: 'tag', item: { name: 'AutoOnly', tone: 'neg', mode: 'auto' } }, o.A), man = o.svc.saveCatalog({ kind: 'tag', item: { name: 'ManualOnly', tone: 'pos', mode: 'manual' } }, o.A);
+  assert.strictEqual(o.db.get('SELECT mode FROM tags WHERE id=?', auto).mode, 'auto');
+  assert.throws(() => o.svc.setPatientTags({ id: p.id, tagIds: [auto] }, o.A), (e) => e.code === 'TAG_AUTO_ONLY');
+  o.svc.setPatientTags({ id: p.id, tagIds: [man] }, o.A); assert.deepStrictEqual(o.svc.getPatient({ id: p.id }).tagIds, [man]);
+  o.db.run('INSERT INTO patient_tags(patient_id,tag_id,auto) VALUES(?,?,1)', p.id, auto); // the engine owns this one: an unchanged save keeps it
+  o.svc.savePatient({ patient: { id: p.id, name: 'Tag Patient', phone: '07704444444', tagIds: [man, auto] } }, o.A); assert.ok(o.svc.getPatient({ id: p.id }).tagIds.includes(auto));
+  assert.throws(() => o.svc.savePatient({ patient: { id: p.id, name: 'Tag Patient', phone: '07704444444', tagIds: [man] } }, o.A), (e) => e.code === 'TAG_AUTO_ONLY'); // removing it by hand is blocked too
+  const sec = o.svc.saveSecretary({ name: 'Sec', role: 'secretary', perms: ['edit_patient'] }, o.A); const S = { id: sec, name: 'Sec' };
+  assert.throws(() => o.svc.setPatientTags({ id: p.id, tagIds: [man, auto, o.svc.saveCatalog({ kind: 'tag', item: { name: 'Both', tone: 'pos' } }, o.A)] }, S), (e) => e.code === 'TAG_NO_PERM');
+});

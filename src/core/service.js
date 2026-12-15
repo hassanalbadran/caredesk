@@ -6,7 +6,7 @@ const M = require('./messages');
 const { ROLE_PERMS } = require('./defaults');
 
 const { parseCaller, sameNumber } = require('./callerid');
-const { matchPatients } = require('./match');
+const { matchPatients, norm, nameScore } = require('./match');
 const hash = (code, salt) => crypto.scryptSync(String(code), salt, 32).toString('hex');
 const PERM_OF = { // method -> permission needed (others need no permission)
   savePatient: 'add_patient', dropPatient: 'edit_patient', archivePatient: 'edit_patient', restorePatient: 'edit_patient', setPatientTags: 'edit_patient',
@@ -17,7 +17,7 @@ const PERM_OF = { // method -> permission needed (others need no permission)
   payrollPolicy: 'view_payroll', savePayrollPolicy: 'manage_payroll', staffPayGet: 'view_payroll', staffPaySave: 'manage_payroll', payAdjustSave: 'manage_payroll', payAdjustDelete: 'manage_payroll', leaveSave: 'manage_payroll', leaveDelete: 'manage_payroll', payrollCycle: 'view_payroll', payrollStaff: 'view_payroll', payrollMonth: 'view_payroll', payrollClose: 'manage_payroll', payrollReopen: 'manage_payroll',
   bioList: 'manage_staff', bioLink: 'manage_staff', bioUnlink: 'manage_staff', bioIngest: 'manage_staff', bioUnknown: 'manage_staff', bioReplay: 'manage_staff',
   staffCheck: 'mark_attendance', staffDay: 'view_calendar', staffMonth: 'view_calendar', staffList: 'view_calendar', historyMonth: 'view_audit', historyDay: 'view_audit',
-  addDoctorAppt: 'add_patient', setCcAlert: 'edit_patient', updateDoctorAppt: 'edit_patient', setDoctorApptStatus: 'mark_attendance', archiveDoctorAppt: 'edit_patient', deleteDoctorAppt: 'delete_patient'
+  addDoctorAppt: 'add_patient', dayReminders: 'use_tools', suggestTime: 'view_calendar', similarPatients: 'add_patient', addSessionToday: 'reschedule', pullToToday: 'reschedule', setCcAlert: 'edit_patient', updateDoctorAppt: 'edit_patient', setDoctorApptStatus: 'mark_attendance', archiveDoctorAppt: 'edit_patient', deleteDoctorAppt: 'delete_patient'
 };
 const MONEY = new Set(['price', 'income', 'loss', 'revenue', 'paid', 'fee']);
 function redactMoney(v) { // users without view_income never receive amounts
@@ -29,7 +29,7 @@ const CAT_DEFAULTS = {
   type: { duration_min: 30, per_day: 1, min_gap_min: 0 },
   group: { days: '[]', gap_days: 1, repeat_weeks: 1 },
   therapist: { days: '[0,1,2,3,4,6]' },
-  tag: { tone: 'neg', effect: '' },
+  tag: { tone: 'neg', effect: '', mode: 'both' },
   doctor: { days_off: '[5]' }
 };
 const CATALOG = {
@@ -37,7 +37,7 @@ const CATALOG = {
   device: { table: 'devices', cols: ['name', 'avg_min', 'active'] },
   therapist: { table: 'therapists', cols: ['name', 'days', 'start', 'end', 'active', 'schedule'] },
   group: { table: 'patient_groups', cols: ['name', 'days', 'gap_days', 'per_day', 'repeat_weeks', 'color', 'active'] },
-  tag: { table: 'tags', cols: ['name', 'name_en', 'tone', 'effect', 'color'] },
+  tag: { table: 'tags', cols: ['name', 'name_en', 'tone', 'effect', 'color', 'mode'] },
   doctor: { table: 'doctors', cols: ['name', 'start', 'end', 'days_off', 'est_min', 'fee', 'active', 'schedule'] }
 };
 
@@ -105,6 +105,7 @@ class Service {
     for (const k of ['price', 'avg_min', 'per_day', 'start', 'end', 'color', 'name_en', 'name', 'est_min', 'fee']) if (item[k] === '' || item[k] === null) it[k] = null;
     if (kind === 'group' && !item.per_day) it.per_day = null;
     if (it.active === undefined) it.active = 1; it.active = it.active ? 1 : 0;
+    if (kind === 'tag' && !['manual', 'auto', 'both'].includes(it.mode)) it.mode = 'both';
     const cols = c.cols.filter((k) => k !== 'active' || kind !== 'tag');
     let id = it.id;
     this.db.tx(() => {
@@ -192,6 +193,13 @@ class Service {
   // how many upcoming sessions a patient has (used to see that a call-centre request got its session)
   patientNext({ patientId }) { return { count: this.db.get("SELECT COUNT(*) n FROM bookings WHERE patient_id=? AND status IN ('booked','arrived','in_session') AND date>=?", patientId, this.today()).n }; }
   // exact phone first (one hit = auto, several = pick), then a forgiving name comparison, else none
+  // similar names (phone ignored) with session counts: guards against creating a duplicate patient
+  similarPatients({ name = '', excludeId = null }) {
+    const toks = norm(name); if (toks.length < 2) return { matches: [] };
+    const rows = this.db.all("SELECT p.id,p.name,p.phone,p.phone2,p.status,(SELECT COUNT(*) FROM bookings b WHERE b.patient_id=p.id AND b.status!='cancelled') sessions FROM patients p");
+    const matches = rows.filter((p) => p.id !== excludeId).map((p) => ({ id: p.id, name: p.name, phone: p.phone || p.phone2 || '', sessions: p.sessions || 0, status: p.status, score: nameScore(name, p.name), exact: norm(name).join(' ') === norm(p.name).join(' ') })).filter((r) => r.score >= 0.6).sort((x, y) => y.score - x.score || x.id - y.id).slice(0, 3);
+    return { matches };
+  }
   matchPatient({ name = '', phone = '' }) { return matchPatients(this.db.all('SELECT id,name,phone,phone2,age,status FROM patients'), { name, phone }); }
   updateDoctorAppt({ id, patientName, phone, age, address, date, doctorId, time }, actor) {
     const r = this.db.get('SELECT * FROM doctor_appointments WHERE id=?', id); if (!r) throw new Error('not found');
@@ -315,7 +323,7 @@ class Service {
         id = Number(d.run('INSERT INTO patients(name,age,gender,phone,phone2,address,notes,ext_ref,group_id,pref_time,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', ...f, now, now).lastInsertRowid);
         d.run('UPDATE patients SET barcode=? WHERE id=?', this._nextBarcode(id), id);
       }
-      if (Array.isArray(p.tagIds)) { d.run('DELETE FROM patient_tags WHERE patient_id=?', id); for (const t of p.tagIds) d.run('INSERT INTO patient_tags(patient_id,tag_id) VALUES(?,?)', id, t); }
+      if (Array.isArray(p.tagIds)) this._applyTags(id, p.tagIds, actor);
       if (bookings) {
         if (replaceFuture) d.run("UPDATE bookings SET status='cancelled' WHERE patient_id=? AND status IN ('booked','arrived','in_session') AND date>=?", id, this.today());
         const series = Date.now() + id;
@@ -370,10 +378,16 @@ class Service {
     const tags = this._tagsOf(rows.map((r) => r.id));
     return rows.map((r) => ({ ...r, tags: tags.get(r.id) || [] }));
   }
-  setPatientTags({ id, tagIds }, actor) {
-    this.db.tx(() => { this.db.run('DELETE FROM patient_tags WHERE patient_id=?', id); for (const t of tagIds) this.db.run('INSERT INTO patient_tags(patient_id,tag_id) VALUES(?,?)', id, t); });
-    this._log(actor, 'patient.tags', 'patient', id, { tagIds }); return true;
+  // manual tag edits: only the tags that actually change are checked — auto-only tags can never be toggled by hand (the auto rules own them)
+  _applyTags(id, tagIds, actor) {
+    const cur = new Set(this.db.all('SELECT tag_id FROM patient_tags WHERE patient_id=?', id).map((r) => r.tag_id)); const next = new Set(tagIds.map(Number));
+    const changed = [...next].filter((x) => !cur.has(x)).concat([...cur].filter((x) => !next.has(x)));
+    const mode = new Map(this.db.all('SELECT id,mode FROM tags').map((r) => [r.id, r.mode]));
+    if (changed.some((x) => mode.get(x) === 'auto')) { const e = new Error('auto-only tag'); e.code = 'TAG_AUTO_ONLY'; throw e; }
+    if (changed.length && actor && !this._perms(actor).includes('manual_tags')) { const e = new Error('no permission to edit tags by hand'); e.code = 'TAG_NO_PERM'; throw e; }
+    for (const x of changed) { if (next.has(x)) this.db.run('INSERT OR IGNORE INTO patient_tags(patient_id,tag_id,auto) VALUES(?,?,0)', id, x); else this.db.run('DELETE FROM patient_tags WHERE patient_id=? AND tag_id=?', id, x); }
   }
+  setPatientTags({ id, tagIds }, actor) { this.db.tx(() => this._applyTags(id, tagIds, actor)); this._log(actor, 'patient.tags', 'patient', id, { tagIds }); return true; }
   _cancelFuture(id) { return this.db.run("UPDATE bookings SET status='cancelled' WHERE patient_id=? AND status IN ('booked','arrived','in_session') AND date>=?", id, this.today()).changes; }
   _sysTag(effect) { return this.db.get("SELECT id FROM tags WHERE effect=? AND system=1", effect)?.id; }
   dropPatient({ id, reason = '' }, actor) { // انقطاع: label + remove from schedule
@@ -479,6 +493,21 @@ class Service {
   }
 
   // Start times that fit one day for a given length: { time, busy } (busy = overlaps something; still selectable, the UI warns)
+  // nearest free slot to a requested time on `date` (any device that does the type); null slot when the day is full/closed
+  suggestTime({ date, time = null, typeId, patientId = null, note = '' }) {
+    const cat = this.getCatalog(); const type = cat.types.find((x) => x.id === Number(typeId)) || cat.types.find((x) => x.active !== 0); if (!type) return { date, requested: null, slot: null, open: false };
+    const s = this.getSettings(); const win = dayWindow(s, date); const req = time || require('./reqtime').parseRequestedTime(note, { openHour: win ? Math.floor(win.open / 60) : 8 });
+    if (!win) return { date, requested: req, slot: null, open: false, typeId: type.id };
+    const toMin = (x) => { const [a, b] = x.split(':').map(Number); return a * 60 + b; }; const target = req ? toMin(req) : win.open; const nowM = date === this.today() ? this._nowMin() : -1;
+    let best = null;
+    for (const d of cat.devices.filter((x) => x.active !== 0 && (x.typeIds || []).includes(type.id))) {
+      for (const sl of this.daySlots({ date, typeId: type.id, deviceId: d.id, patientId: patientId || undefined, step: 15 }).slots) {
+        if (sl.busy) continue; const m = toMin(sl.time); if (m < nowM) continue; const dist = Math.abs(m - target);
+        if (!best || dist < best.dist || (dist === best.dist && m > toMin(best.time))) best = { time: sl.time, deviceId: d.id, deviceName: d.name, dist };
+      }
+    }
+    return { date, requested: req, typeId: type.id, open: true, slot: best ? { time: best.time, deviceId: best.deviceId, deviceName: best.deviceName, diff: best.dist } : null };
+  }
   daySlots({ date, typeId, deviceId, therapistId, patientId, duration, step }) {
     const ctx = this._ctx(date); const win = dayWindow(ctx.settings, date); const type = ctx.types.get(typeId); const dur = Number(duration) > 0 ? Number(duration) : (type ? type.duration_min : 30);
     if (!win) return { open: false, duration: dur, slots: [] };
@@ -573,6 +602,20 @@ class Service {
 
   // -- tools -------------------------------------------------------------------------------
   _vars(p, s, lang) { return { title: M.titleFor(p.gender, s, lang), name: M.shortName(p.name), clinic: s.clinic.name || '' }; }
+  // everyone booked for one session type on one day, with a ready WhatsApp text each (right-click on the type in a calendar day)
+  dayReminders({ date, typeId }) {
+    const s = this.getSettings(), lang = s.lang, tpl = (s.msg[lang] || s.msg.ar).dayReminder || s.msg.ar.dayReminder; const win = dayWindow(s, date);
+    const { rows } = this.listBookings({ date, typeId: Number(typeId), limit: 1000, sort: 'time' });
+    const mins = (x) => { const [a, b] = String(x || '').split(':').map(Number); return a * 60 + (b || 0); };
+    const items = rows.filter((r) => !['attended', 'missed'].includes(r.status)).map((b) => {
+      const odd = !b.time || (win && (mins(b.time) < win.open || mins(b.time) >= win.close)) || (b.end_time && mins(b.end_time) <= mins(b.time));
+      const phone = b.phone || b.phone2 || '';
+      const text = M.render(tpl, { ...this._vars({ gender: b.gender, name: b.patient_name }, s, lang), sessionType: b.type_name || '', date: M.fmtDate(b.date, lang), time: b.time ? M.fmtTime(b.time, lang) : '', therapist: b.therapist_name || '' });
+      return { bookingId: b.id, patientId: b.patient_id, name: b.patient_name, phone, time: b.time || '', typeName: b.type_name || '', therapist: b.therapist_name || '', sent: b.wa_status === 'sent' || b.wa_status === 'replied', odd: !!odd, text };
+    });
+    const type = this.getCatalog().types.find((x) => x.id === Number(typeId));
+    return { date, typeName: type ? type.name : '', items, oddCount: items.filter((i) => i.odd).length };
+  }
   reminderList({ date }) {
     const s = this.getSettings(), lang = s.lang, tpl = s.msg[lang].reminder;
     const { rows } = this.listBookings({ date, limit: 1000, sort: 'time' });
