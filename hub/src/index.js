@@ -66,11 +66,6 @@ export default {
       if (sub === '/' && req.method === 'DELETE') return call('/remove', 'POST', b);
       return json({ ok: false, error: 'not found' }, 404);
     }
-    const pw = p.match(/^\/plane\/([a-z0-9_-]{2,30})$/); // Plane webhook receiver (verified inside the room with the secret the clinic PC registered)
-    if (pw && req.method === 'POST') {
-      const center = pw[1]; if (!centersOf(env).some((c) => c.id === center)) return json({ ok: false, error: 'unknown center' }, 404);
-      return room(center).fetch(new Request('https://room/plane', { method: 'POST', headers: { 'X-Plane-Signature': req.headers.get('X-Plane-Signature') || '' }, body: await req.text() }));
-    }
     const m = p.match(/^\/v1\/c\/([a-z0-9_-]{2,30})\/(status|queue|events|sync|cmd|api\/.+)$/); if (!m) return json({ ok: false, error: 'not found' }, 404);
     const [, center, what] = m; if (!centersOf(env).some((c) => c.id === center)) return json({ ok: false, error: 'unknown center' }, 404);
     let a = await authorize(req, env, center);
@@ -100,7 +95,6 @@ export class Room {
     const u = new URL(req.url); const w = u.pathname.slice(1);
     if (w === 'ws') { const [c, s] = Object.values(new WebSocketPair()); this.state.acceptWebSocket(s); const now = Date.now(); s.serializeAttachment({ connectedAt: now, lastSeen: now, center: u.searchParams.get('c') }); await this.state.storage.deleteAlarm(); return new Response(null, { status: 101, webSocket: c }); }
     if (w === 'push') { const { token } = await req.json(); const l = ((await this.state.storage.get('push')) || []).filter((t) => t !== token); l.push(token); await this.state.storage.put('push', l.slice(-20)); return json({ ok: true }); }
-    if (w === 'plane') { const r = await this.core.planeWebhook(await req.text(), req.headers.get('X-Plane-Signature'), this.env.PLANE_SECRET); return json(r.json, r.status); }
     if (w === 'status') return json({ ok: true, data: await this.core.status() });
     if (w === 'queue' && req.method === 'GET') { if (req.headers.get('X-Role') !== 'cc') return json({ ok: false, error: 'not allowed' }, 403); return json({ ok: true, data: await this.core.queueSnapshot() }); }
     if (w === 'events') return json({ ok: true, data: await this.core.events(Number(u.searchParams.get('since')) || 0) });

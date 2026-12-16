@@ -744,10 +744,6 @@ class Service {
     const p = this.db.get('SELECT * FROM patients WHERE id=?', b ? b.patient_id : patientId);
     return { phone: p.phone, text: M.render(s.msg[lang].call, { ...this._vars(p, s, lang), date: b ? M.fmtDate(b.date, lang) : '', time: b ? M.fmtTime(b.time, lang) : '' }) };
   }
-  barcodeLookup({ code }) {
-    const p = this.db.get('SELECT id FROM patients WHERE barcode=?', String(code).trim().toUpperCase());
-    return p ? this.getPatient({ id: p.id }) : null;
-  }
   receiptData({ patientId, scope = 'upcoming' }) {
     const p = this.getPatient({ id: patientId }); const today = this.today();
     let list = p.bookings; if (scope === 'today') list = list.filter((b) => b.date === today); else if (scope === 'upcoming') list = list.filter((b) => b.date >= today);
@@ -772,3 +768,4 @@ Object.assign(Service.prototype, require('./floor'));
 Object.assign(Service.prototype, require('./staff'));
 Object.assign(Service.prototype, require('./payroll'));
 Object.assign(Service.prototype, require('./biometric'));
+ 

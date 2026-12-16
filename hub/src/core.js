@@ -83,13 +83,6 @@ export class RoomCore {
     });
   }
   // What the clinic PC tells the hub once (doctors + hours): tiny, kept so the call-centre keeps working while the PC is off.
-  // Plane webhook: verified against the secret the clinic PC registered (or an optional env fallback), then handed to the PC; dropped (not queued) while it is off
-  async planeWebhook(raw, sig, fallback) {
-    const stored = (await this.storage.get('planeSecrets')) || []; const secs = [...(Array.isArray(stored) ? stored : []), (await this.storage.get('planeSecret')) || fallback].filter(Boolean); let good = false; for (const sec of secs) { if (await hmacOk(sec, raw, sig)) { good = true; break; } } if (!good) return { status: 401, json: { ok: false, error: 'bad signature' } };
-    if (!this.live().length) return { status: 200, json: { ok: true, offline: true } };
-    let b; try { b = JSON.parse(raw); } catch { return { status: 400, json: { ok: false, error: 'invalid JSON' } }; }
-    return this.roundTrip({ t: 'req', method: 'POST', path: 'api/plane/webhook', body: b });
-  }
   async doctors() { return (await this.storage.get('doctors')) || null; }
   // ---- bookings (the only write the call-centre may make) ----
   // Clinic PC on  -> delivered at once (the caller gets the real queue number). Clinic PC off -> stored here and delivered, in order, when it connects.
@@ -158,7 +151,6 @@ export class RoomCore {
     if (m.t === 'hello') { this.touch(ws, { name: String(m.name || '').slice(0, 60), version: String(m.version || '').slice(0, 20), lastSeen: now }); await this.flush(); }
     else if (m.t === 'hb') this.touch(ws, { lastSeen: now });
     else if (m.t === 'sync' && Array.isArray(m.doctors)) await this.storage.put('doctors', { at: now, blank: Math.max(0, Math.min(50, Number(m.blank) || 0)), list: m.doctors.slice(0, 50).map((d) => ({ id: Number(d.id) || 0, name: String(d.name || '').slice(0, 120), start: d.start || null, end: d.end || null, days_off: Array.isArray(d.days_off) ? d.days_off.slice(0, 400) : [], est_min: Number(d.est_min) || null })) });
-    else if (m.t === 'plane') { const all = (Array.isArray(m.secrets) ? m.secrets : [m.secret]).map((x) => String(x || '').slice(0, 200)).filter((x) => x.length >= 8).slice(0, 10); if (all.length) { await this.storage.put('planeSecrets', all); await this.storage.put('planeSecret', all[0]); } }
     else if (m.t === 'cfgput') { const b = m.bundle; if (b && typeof b === 'object' && b.data && JSON.stringify(b).length < 900000) { const cur = await this.storage.get('cfg'); if (!cur || Number(b.v) > Number(cur.v)) { const nb = { v: Number(b.v) || 1, ts: now, by: String(m.name || '').slice(0, 60), data: b.data }; await this.storage.put('cfg', nb); for (const s of this.sockets()) if (s.ws !== ws) { try { s.ws.send(JSON.stringify({ t: 'cfg', bundle: nb })); } catch { /* closing */ } } } else { try { ws.send(JSON.stringify({ t: 'cfg', bundle: cur })); } catch { /* closing */ } } } }
     else if (m.t === 'cfgpull') { const cur = (await this.storage.get('cfg')) || null; try { ws.send(JSON.stringify({ t: 'cfg', bundle: cur })); } catch { /* closing */ } }
     else if (m.t === 'res') { const f = this.pending.get(m.id); if (f) { this.pending.delete(m.id); f({ status: Number(m.status) || 200, json: m.json }); } }

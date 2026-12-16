@@ -214,17 +214,6 @@ test('tokens: valid / tampered / expired / wrong kind; hub key only for call-cen
   assert.strictEqual(await authorize(rq({ Authorization: 'Bearer ' + await mint('sss', { k: 'dev', c: 'babil', exp: Date.now() + 1e5 }) }), env, 'babil'), null); // a desktop token cannot call the API
 });
 
-test('plane webhook: secret registered by the PC over the socket, signature verified, forwarded; dropped when offline', async () => {
-  const { createHmac } = await import('node:crypto'); const r = room(); const seen = [];
-  const d = desktop(r, async (m, p, b) => { seen.push([m, p, b]); return { status: 200, json: { ok: true } }; }, async () => ({})); const sec = 'secret-12345678';
-  const body = JSON.stringify({ event_id: 'e1', data: { id: 'x' } }); const sig = createHmac('sha256', sec).update(body).digest('hex');
-  assert.strictEqual((await r.core.planeWebhook(body, sig)).status, 401); // no secret known yet
-  d.link.start(); await wait(); WSLAST.ws.send(JSON.stringify({ t: 'plane', secret: sec })); await wait();
-  assert.strictEqual((await r.core.planeWebhook(body, 'bad')).status, 401);
-  assert.strictEqual((await r.core.planeWebhook(body, sig)).status, 200); assert.deepStrictEqual(seen.at(-1), ['POST', 'api/plane/webhook', JSON.parse(body)]);
-  d.link.stop(); const off = await r.core.planeWebhook(body, sig); assert.strictEqual(off.status, 200); assert.ok(off.json.offline);
-});
-
 test('centre config: first PC uploads, second PC pulls it, newer version is pushed to the others, an older one is rejected', async () => {
   const r = room(); const got1 = [], got2 = [];
   const mk = (got) => { const d = desktop(r, async () => ({ status: 200, json: {} }), async () => ({})); d.link = create({ hubUrl: 'https://hub.test', getToken: async () => 'tok', handle: async () => ({ status: 200, json: {} }), command: async () => ({}), name: () => 'PC', version: () => '1', WS: undefined, onCfg: (b) => got.push(b) }); return d; };
@@ -343,7 +332,7 @@ test('access: the call-centre key reaches only doctors/appointments/queue; the P
   const seen = []; const env = { HUB_KEY: 'hubkey', LINK_SECRET: 'secret', CENTERS: 'babil:Babil,najaf:Najaf', ROOM: { idFromName: (n) => n, get: (id) => ({ fetch: async (req) => { seen.push([id, new URL(req.url).pathname, req.headers.get('X-Role')]); return new Response('{"ok":true}'); } }) } };
   const f = (path, init = {}) => worker.fetch(new Request('https://hub.test' + path, { ...init, headers: { 'X-Hub-Key': 'hubkey', ...(init.headers || {}) } }), env);
   for (const p of ['/v1/c/babil/api/doctors', '/v1/c/babil/api/appointments?date=2026-12-10', '/v1/c/babil/api/appointments/5', '/v1/c/babil/queue']) assert.strictEqual((await f(p)).status, 200, p);
-  for (const p of ['/v1/c/babil/api/patients', '/v1/c/babil/api/export', '/v1/c/babil/api/plane/webhook', '/v1/c/babil/cmd', '/v1/c/babil/sync', '/v1/c/babil/status', '/v1/c/babil/api/appointments/5/x']) assert.strictEqual((await f(p)).status, 403, p);
+  for (const p of ['/v1/c/babil/api/patients', '/v1/c/babil/api/export', '/v1/c/babil/cmd', '/v1/c/babil/sync', '/v1/c/babil/status', '/v1/c/babil/api/appointments/5/x']) assert.strictEqual((await f(p)).status, 403, p);
   assert.strictEqual((await worker.fetch(new Request('https://hub.test/v1/c/babil/api/doctors'), env)).status, 401); assert.strictEqual((await f('/v1/c/zzz/api/doctors')).status, 404);
   const { createHmac } = await import('node:crypto'); const tok = (c) => { const b = Buffer.from(JSON.stringify({ k: 'dev', c, exp: Date.now() + 60000 })).toString('base64url'); return b + '.' + createHmac('sha256', 'secret').update(b).digest('hex'); };
   const own = (c, p) => worker.fetch(new Request('https://hub.test/v1/c/' + c + p, { headers: { Authorization: 'Bearer ' + tok('babil') } }), env);

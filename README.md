@@ -144,7 +144,6 @@ docs/            Changelog and guides
 | [docs/call-center-api.md](docs/call-center-api.md) | Local HTTP API for booking from other software |
 | [docs/REPLICATION-ar.md](docs/REPLICATION-ar.md) | How computers stay in sync (Arabic) |
 | [docs/CLOUDFLARE-ONLY-ar.md](docs/CLOUDFLARE-ONLY-ar.md) | Deploying the hub and call centre (Arabic) |
-| [docs/plane-setup-ar.md](docs/plane-setup-ar.md) | Connecting a Plane project for tasks (Arabic) |
 
 ## Credits and licence
 

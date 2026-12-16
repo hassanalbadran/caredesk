@@ -160,8 +160,3 @@ CD.applyLook = () => {
   const th = s.theme === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : s.theme; r.dataset.theme = th;
   r.dataset.motion = s.reduceMotion ? 'off' : 'on'; r.style.setProperty('--fs', 1); CD.applyFonts(); CD.applyZoom(); CD.applyCursor(!!s.customCursor);
 };
-// Keyboard-wedge barcode scanner: fast key bursts ending with Enter (works anywhere outside text fields).
-(() => { let buf = '', last = 0; document.addEventListener('keydown', (e) => {
-  const now = performance.now(); if (now - last > 80) buf = ''; last = now;
-  if (e.key === 'Enter') { if (buf.length >= 5 && /^[A-Z]{2}\d+$/i.test(buf)) { e.preventDefault(); CD.onScan && CD.onScan(buf.toUpperCase()); } buf = ''; } else if (e.key.length === 1) buf += e.key;
-}, true); })();

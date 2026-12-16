@@ -2,15 +2,15 @@
 (() => {
 const { h, t, ic } = CD;
 CD.addDict({
-  'tl.title': 'الأدوات', 'tl.wa': 'تذكيرات واتساب', 'tl.waSub': 'مرسلة / لم يرد / رد', 'tl.pbx': 'مكالمات PBX', 'tl.pbxSub': 'نص المكالمة ودليل الربط', 'tl.rate': 'روابط تقييم الجلسات', 'tl.rateSub': 'تقييم المراجعين بعد الجلسة وشكاوى', 'tl.bc': 'الباركود', 'tl.bcSub': 'افتح ملف المريض بالمسح', 'tl.abs': 'المنقطعون وغير الملتزمين', 'tl.absSub': 'قائمة الغياب',
+  'tl.title': 'الأدوات', 'tl.wa': 'تذكيرات واتساب', 'tl.waSub': 'مرسلة / لم يرد / رد', 'tl.pbx': 'مكالمات PBX', 'tl.pbxSub': 'نص المكالمة ودليل الربط', 'tl.rate': 'روابط تقييم الجلسات', 'tl.rateSub': 'تقييم المراجعين بعد الجلسة وشكاوى', 'tl.abs': 'المنقطعون وغير الملتزمين', 'tl.absSub': 'قائمة الغياب',
   tomorrow: 'غداً', date: 'تاريخ', sendWa: 'إرسال', next: 'الشخص التالي', replied: 'رد', notReplied: 'لم يرد', waNone: 'لم يُرسل', waSent: 'أُرسل', waReplied: 'رد', upcomingFor: 'كل الجلسات القادمة لمريض', pickPatient: 'ابحث عن مريض…', noReminders: 'لا توجد مواعيد لهذا اليوم.',
   callFor: 'مريض للاتصال', callCopy: 'نسخ النص', callDial: 'اتصال', 'pbx.guide': 'دليل الإعداد (أول مرة)', 'pbx.g1': 'الأقل جهداً: برنامج هاتف SIP مجاني (MicroSIP أو Linphone) على الحاسوب + حساب SIP من مزوّد VoIP أو من سنترالكم؛ التطبيق يفتح الاتصال عبر tel: مباشرة.', 'pbx.g2': 'إذا كان لديكم خط أرضي: مهايئ FXO/ATA (مثل Grandstream HT801) يوصَّل بالخط وبالشبكة (Ethernet أو Wi-Fi) ويحوّله إلى حساب SIP.', 'pbx.g3': 'خيار مفتوح المصدر كامل: Asterisk/FreePBX على حاسوب صغير مع بطاقة FXO أو مهايئ؛ يعطي أرقاماً داخلية وتسجيلاً للمكالمات.', 'pbx.g4': 'بعد التثبيت: اجعل البرنامج هو معالج tel: الافتراضي في ويندوز (الإعدادات ← التطبيقات الافتراضية ← الارتباطات)، ثم اضغط «اتصال» هنا.', 'pbx.note': 'ملاحظة: خطوات الأجهزة والمزوّدين تُراجَع حسب بلدكم وتوفر الخدمة.',
-  makeLinks: 'إنشاء روابط تقييم لجلسات اليوم', rateBase: 'رابط نموذج التقييم غير مُعدّ بعد (الإعدادات ← الرسائل). تُنشأ الرموز فقط.', sendLink: 'إرسال الرابط', 'bc.hint': 'امسح باركود وصل المريض بالقارئ (يعمل في أي شاشة) أو اكتب الرمز هنا.', find: 'بحث', 'abs.streak': 'غياب متتالٍ', 'abs.rate': 'نسبة الغياب', 'abs.noone': 'لا يوجد غائبون.', status: 'الحالة', ratingMsg: 'شكراً لزيارتكم {clinic}. نرجو تقييم جلستكم: {url}'
+  makeLinks: 'إنشاء روابط تقييم لجلسات اليوم', rateBase: 'رابط نموذج التقييم غير مُعدّ بعد (الإعدادات ← الرسائل). تُنشأ الرموز فقط.', sendLink: 'إرسال الرابط', find: 'بحث', 'abs.streak': 'غياب متتالٍ', 'abs.rate': 'نسبة الغياب', 'abs.noone': 'لا يوجد غائبون.', status: 'الحالة', ratingMsg: 'شكراً لزيارتكم {clinic}. نرجو تقييم جلستكم: {url}'
 }, {
-  'tl.title': 'Tools', 'tl.wa': 'WhatsApp reminders', 'tl.waSub': 'sent / awaiting / replied', 'tl.pbx': 'PBX calls', 'tl.pbxSub': 'Call script & setup guide', 'tl.rate': 'Session rating links', 'tl.rateSub': 'Patient feedback after sessions', 'tl.bc': 'Barcode', 'tl.bcSub': 'Open a file by scanning', 'tl.abs': 'Absentees & non-compliant', 'tl.absSub': 'Absence list',
+  'tl.title': 'Tools', 'tl.wa': 'WhatsApp reminders', 'tl.waSub': 'sent / awaiting / replied', 'tl.pbx': 'PBX calls', 'tl.pbxSub': 'Call script & setup guide', 'tl.rate': 'Session rating links', 'tl.rateSub': 'Patient feedback after sessions', 'tl.abs': 'Absentees & non-compliant', 'tl.absSub': 'Absence list',
   tomorrow: 'Tomorrow', date: 'Date', sendWa: 'Send', next: 'Next person', replied: 'Replied', notReplied: 'No reply', waNone: 'Not sent', waSent: 'Sent', waReplied: 'Replied', upcomingFor: 'All upcoming sessions of a patient', pickPatient: 'Find patient…', noReminders: 'No appointments for this day.',
   callFor: 'Patient to call', callCopy: 'Copy script', callDial: 'Call', 'pbx.guide': 'First-time setup guide', 'pbx.g1': 'Least effort: a free SIP softphone (MicroSIP or Linphone) on the PC + a SIP account from a VoIP provider or your PBX; the app dials through tel: directly.', 'pbx.g2': 'With a landline: an FXO ATA adapter (e.g. Grandstream HT801) connects the line to your network (Ethernet or Wi-Fi) and exposes it as a SIP account.', 'pbx.g3': 'Fully open-source: Asterisk/FreePBX on a small PC with an FXO card/adapter; gives extensions and call recording.', 'pbx.g4': 'After installing: make the softphone the default tel: handler in Windows (Settings → Default apps), then press “Call” here.', 'pbx.note': 'Note: verify hardware and provider details for your country and availability.',
-  makeLinks: "Create rating links for today's sessions", rateBase: 'Rating form URL is not set yet (Settings → Messages). Tokens only.', sendLink: 'Send link', 'bc.hint': 'Scan the receipt barcode with the reader (works on any screen) or type the code here.', find: 'Find', 'abs.streak': 'Missed in a row', 'abs.rate': 'Absence rate', 'abs.noone': 'No absentees.', status: 'Status', ratingMsg: 'Thank you for visiting {clinic}. Please rate your session: {url}'
+  makeLinks: "Create rating links for today's sessions", rateBase: 'Rating form URL is not set yet (Settings → Messages). Tokens only.', sendLink: 'Send link', find: 'Find', 'abs.streak': 'Missed in a row', 'abs.rate': 'Absence rate', 'abs.noone': 'No absentees.', status: 'Status', ratingMsg: 'Thank you for visiting {clinic}. Please rate your session: {url}'
 });
 const waLbl = { none: ['waNone', ''], sent: ['waSent', 'warn'], replied: ['waReplied', 'ok'] };
 CD.views.tools = (root, arg) => {
@@ -18,7 +18,6 @@ CD.views.tools = (root, arg) => {
     ...(CD.perms.includes('view_stats') ? [{ id: 'stats', icon: 'stats', title: t('st.title'), sub: t('st.sub'), open: true, body: CD.statsPanel }] : []),
     { id: 'pbx', icon: 'phone', title: t('tl.pbx'), sub: t('tl.pbxSub'), body: pbxPanel },
     { id: 'rate', icon: 'star', title: t('tl.rate'), sub: t('tl.rateSub'), body: ratePanel },
-    { id: 'bc', icon: 'barcode', title: t('tl.bc'), sub: t('tl.bcSub'), body: bcPanel },
     { id: 'abs', icon: 'userx', title: t('tl.abs'), sub: t('tl.absSub'), body: absPanel }];
   CD.mount(root, h('.hd', h('h1.h1', t('tl.title'))), CD.accordion(items, { key: 'tools' }));
 };
@@ -54,12 +53,6 @@ function ratePanel() {
     const r = await CD.call('createRatingLinks', { date: CD.iso() }); const s = CD.S; r.links = await CD.ratingPush(r.links.map((l) => ({ ...l, date: CD.iso() }))); r.base = r.base || (s.ratingApi && s.ratingApi.enabled);
     CD.mount(out, h('div', { style: { display: 'grid', gap: '8px' } }, r.base ? null : h('span.pill.warn', ic('warn', 's'), t('rateBase')), r.links.map((l) => h('.row', h('b', l.name), h('.sp'), h('code.dim', l.url || l.token), r.base ? h('button.btn.sm', { onclick: () => CD.sys('whatsapp', { phone: l.phone, text: t('ratingMsg', { clinic: (s.clinic && s.clinic.name) || '', url: l.url }) }) }, ic('chat', 's'), t('sendLink')) : null))));
   }) }, ic('star', 's'), t('makeLinks')), out);
-}
-function bcPanel() {
-  const qi = h('input.in', { placeholder: 'CD000001', style: { maxWidth: '220px', direction: 'ltr' } });
-  const go = () => CD.onScan(qi.value.trim().toUpperCase());
-  qi.addEventListener('keydown', (e) => e.key === 'Enter' && (e.stopPropagation(), go()));
-  return h('div', { style: { display: 'grid', gap: '10px' } }, CD.help(t('bc.hint')), h('.row', qi, h('button.btn', { onclick: go }, ic('search', 's'), t('find'))));
 }
 function absPanel() {
   const box = h('div'); CD.call('absentees', {}).then((rows) => CD.mount(box, rows.length ? h('table.tbl', h('thead', h('tr', h('th', t('name')), h('th', t('abs.streak')), h('th', t('abs.rate')), h('th', t('status')), h('th', t('actions')))), h('tbody', rows.map((a) => h('tr', h('td', h('b', a.name), ' ', CD.tagChips(a.tags)), h('td', h('span.pill', { class: a.streak >= (CD.S.absenceWarnAfter || 3) ? 'bad' : 'warn' }, a.streak)), h('td', Math.round(a.rate * 100) + '%'), h('td.dim', a.status),

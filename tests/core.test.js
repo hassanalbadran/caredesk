@@ -114,7 +114,6 @@ test('stats, calendar and reminders', () => {
   const rem = o.svc.reminderList({ date: '2026-11-23' })[0];
   assert.match(rem.text, /Ali Hassan،/); assert.ok(!rem.text.includes('Kareem')); assert.ok(rem.urls[0].startsWith('whatsapp://send?phone=9647701234567'));
   assert.ok(o.svc.reminderUpcoming({ patientId: p }).text.includes('Traction'));
-  assert.strictEqual(o.svc.barcodeLookup({ code: 'cd' + String(p).padStart(6, '0') }).id, p);
   assert.ok(o.svc.callScript({ patientId: p }).text.includes('شلونك'));
 });
 test('permissions: secretary cannot change settings', () => {

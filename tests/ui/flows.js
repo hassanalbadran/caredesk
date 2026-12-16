@@ -25,7 +25,7 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   await pg.click('dialog[open]:has(.pl-grid) .btn.pri'); await pg.waitForTimeout(600); await shot('editor'); await pg.setViewportSize({ width: 1360, height: 1700 }); await pg.waitForTimeout(300); await shot('editor-tall'); await pg.setViewportSize({ width: 1360, height: 860 });
   await pg.keyboard.press('Escape'); await pg.waitForTimeout(200);
   await pg.click('#nav-calendar'); await pg.waitForTimeout(500); await shot('calendar');
-  await pg.click('#nav-tools'); await pg.waitForTimeout(400); await pg.click('.acc-item:nth-child(5) .acc-h'); await pg.waitForTimeout(500); await shot('tools');
+  await pg.click('#nav-tools'); await pg.waitForTimeout(400); await pg.click('.acc-item:last-child .acc-h'); await pg.waitForTimeout(500); await shot('tools');
   await pg.click('#nav-settings'); await pg.waitForTimeout(300); for (const p of ['staff', 'integ']) { await pg.evaluate((x) => CD.go('settings', x), p); await pg.waitForTimeout(500); await shot('set-' + p); }
   await pg.evaluate(() => CD.go('settings', 'print')); await pg.waitForSelector('.rcpt-grid'); await shot('designer');
   await pg.locator('select[aria-label="إضافة كتلة"]').selectOption('text'); await pg.waitForTimeout(200);

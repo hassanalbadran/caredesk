@@ -107,7 +107,6 @@ CD.addDict({
   'sx.c.phone': 'الربط مع الهاتف',
   'sx.c.microsip': 'MicroSIP',
   'sx.c.api': 'واجهة الكول سنتر',
-  'sx.c.plane': 'ربط Plane',
   'sx.c.rating': 'منصة التقييم',
   'sx.c.app': 'خيارات التطبيق',
   'sx.c.repl': 'مزامنة كل الحاسبات',
@@ -172,7 +171,6 @@ CD.addDict({
   'sx.c.phone': 'Phone link',
   'sx.c.microsip': 'MicroSIP',
   'sx.c.api': 'Call-centre API',
-  'sx.c.plane': 'Plane link',
   'sx.c.rating': 'Rating platform',
   'sx.c.app': 'App options',
   'sx.c.repl': 'Sync all PCs',
@@ -413,7 +411,7 @@ CD.views.settings = (root, arg) => {
     { g: 'tools', items: [
       { id: 'msgs', icon: 'chat', ok: ms, cards: () => [card('msgs', t('sx.c.msgs'), msgs())] },
       { id: 'print', icon: 'printer', ok: ms, cards: () => [card('printer', t('sx.c.printer'), printing()), card('designer', t('designer'), CD.receiptDesigner())] },
-      { id: 'integ', icon: 'plug', ok: ms, cards: () => [card('eclinic', t('sx.c.eclinic'), eclinic()), card('phone', null, CD.phoneForm()), card('microsip', null, CD.microsipForm()), card('api', null, CD.callApiForm()), CD.planeForm ? card('plane', null, CD.planeForm()) : null, card('rating', null, CD.ratingApiForm(save))] }] },
+      { id: 'integ', icon: 'plug', ok: ms, cards: () => [card('eclinic', t('sx.c.eclinic'), eclinic()), card('phone', null, CD.phoneForm()), card('microsip', null, CD.microsipForm()), card('api', null, CD.callApiForm()), card('rating', null, CD.ratingApiForm(save))] }] },
     { g: 'system', items: [
       { id: 'app', icon: 'monitor', ok: () => ms() || P('settings_look'), cards: () => [card('app', t('sx.c.app'), appOpts())] },
       { id: 'repl', icon: 'cloud', ok: ms, cards: () => [card('link', null, CD.linkForm()), card('repl', t('set.repl'), replCard()), danger([{ title: t('rp.resetBtn'), text: t('rp.resetQ'), btn: t('rp.resetBtn'), points: [t('rp.reset1'), t('rp.reset2')], run: async () => { try { await CD.sys('replReset'); CD.toast(t('saved')); CD.refresh(); } catch (e) { CD.toast(t('rp.' + (e.code && ['LINK_OFFLINE', 'HUB_TIMEOUT'].includes(e.code) ? e.code : 'ERR')), 'bad'); } } }])] },
@@ -428,7 +426,7 @@ CD.views.settings = (root, arg) => {
     ['catalog', 'types', 'durMin', 'price', 'perDay', 'minGap'], ['catalog', 'devices', 'avgMin', 'dev.types'], ['therapists', 'therapists', 'th.devices', 'sch.title'], ['doctors', 'queue', 'doc.blank'], ['doctors', 'doctors', 'doc.name', 'doc.est', 'doc.fee'], ['groups', 'groups', 'gdays', 'gapDays', 'repeatW', 'gr.perDay'],
     ['tags', 'tags', 'tagName', 'tone', 'effect'], ['tags', 'rules', 'tr.title', 'tr.missed', 'tr.absent', 'tr.noReply', 'tr.noNotify'], ['tags', 'absence', 'warnAfter', 'removeAfter', 'earlyMin'], ['staff', 'staff', 'staffName', 'role', 'pin', 'permsT'], ['staff', 'bio', 'sx.c.bio'], ['audit', 'audit', 'sx.c.audit'],
     ['msgs', 'msgs', 'msgReminder', 'msgCall', 'msgLine', 'titleM', 'titleF', 'ratingBase'], ['print', 'printer', 'printer', 'paper', 'customW', 'customH'], ['print', 'designer', 'designer'], ['integ', 'eclinic', 'eEnable', 'ePath', 'eTable'], ['integ', 'phone', 'ph.title', 'ph.enable'], ['integ', 'microsip', 'ms.title'],
-    ['integ', 'api', 'api.title', 'api.enable', 'api.port', 'api.keys'], ['integ', 'plane', 'pl.title'], ['integ', 'rating', 'ra.title', 'ra.base'], ['app', 'app', 'ap.auto', 'ap.autoUp', 'ap.bgMin', 'ap.bgClose', 'ap.sound'], ['repl', 'link', 'lk.title', 'lk.enable', 'lk.role'], ['repl', 'repl', 'set.repl', 'rp.src', 'rp.join'], ['repl', 'danger', 'rp.resetBtn'],
+    ['integ', 'api', 'api.title', 'api.enable', 'api.port', 'api.keys'], ['integ', 'rating', 'ra.title', 'ra.base'], ['app', 'app', 'ap.auto', 'ap.autoUp', 'ap.bgMin', 'ap.bgClose', 'ap.sound'], ['repl', 'link', 'lk.title', 'lk.enable', 'lk.role'], ['repl', 'repl', 'set.repl', 'rp.src', 'rp.join'], ['repl', 'danger', 'rp.resetBtn'],
     ['support', 'support', 'sup.btn'], ['support', 'diag', 'dg.open'], ['license', 'license', 'licStatus', 'plan', 'expires', 'actcode'], ['license', 'backup', 'backupExp', 'backupImp', 'reqBackup'], ['license', 'data', 'io.import', 'io.export'], ['license', 'danger', 'reqDelete'], ['about', 'about', 'version', 'checkUpdate', 'tour.replay'], ['about', 'credits', 'credits']];
   const norm = (s) => String(s || '').toLowerCase().replace(/[ً-ٰٟـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
 
