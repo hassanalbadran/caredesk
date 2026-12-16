@@ -96,10 +96,14 @@ async function draw(id) {
 }
 
 CD.alerts = {
-  async add(a) { if (!a || !a.cc_alert) return; if (cards.has(a.id)) { cards.get(a.id).a = a; return draw(a.id); } const el = h('.ns-card', { 'data-id': a.id, role: 'alert' }); cards.set(a.id, { a, el }); lane().append(el); await draw(a.id); CD.stackPlace(); },
+  filter() { for (const [id, c] of cards) if (!CD.alertOn(c.a.kind === 'doctor' ? 'doctor' : 'therapy')) { c.el.remove(); cards.delete(id); } CD.stackFilter(); },
+  async add(a, live) {
+    if (!a || !a.cc_alert) return; const cat = a.kind === 'doctor' ? 'doctor' : 'therapy';
+    if (!CD.alertOn(cat)) { if (live) CD.toast(`${a.kind === 'therapy' ? t('al.titleTh') : t('al.titleDoc')}: ${a.patient_name}`); return; } // setting off: a short toast only
+    if (cards.has(a.id)) { cards.get(a.id).a = a; return draw(a.id); } const el = h('.ns-card', { 'data-id': a.id, 'data-cat': cat, role: 'alert' }); cards.set(a.id, { a, el }); lane().append(el); await draw(a.id); CD.stackFilter(); },
   async load() { if (!CD.user) return; const rows = await CD.call('listCcAlerts').catch(() => []); const keep = new Set(rows.map((r) => r.id)); for (const [id, c] of cards) if (!keep.has(id)) { c.el.remove(); cards.delete(id); } for (const r of rows) await CD.alerts.add(r); CD.stackPlace(); },
   clear() { cards.forEach((c) => c.el.remove()); cards.clear(); CD.stackPlace(); },
-  async arrived(e) { const a = await CD.call('getDoctorAppt', { id: e.id }).catch(() => null); if (a && a.cc_alert) { await CD.alerts.add(a); try { CD.beep && CD.beep('ok'); } catch { /* ok */ } } },
+  async arrived(e) { const a = await CD.call('getDoctorAppt', { id: e.id }).catch(() => null); if (a && a.cc_alert) { await CD.alerts.add(a, true); try { CD.beep && CD.beep('ok'); } catch { /* ok */ } } },
 };
 const base = CD.enterApp; CD.enterApp = async (...x) => { await base(...x); CD.alerts.load(); };
 const out = CD.logout; CD.logout = async (...x) => { CD.alerts.clear(); return out(...x); };

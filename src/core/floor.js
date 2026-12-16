@@ -48,7 +48,7 @@ module.exports = {
     const s = this.getSettings(); const win = dayWindow(s, date); const today = this.today(); const nowM = this._nowMin();
     const dev = deviceId == null ? { id: null, name: '', avg_min: null } : this.db.get('SELECT * FROM devices WHERE id=?', deviceId);
     const rows = this.db.all(`SELECT b.*,p.name patient_name,p.phone,p.status patient_status,t.name type_name,t.duration_min FROM bookings b JOIN patients p ON p.id=b.patient_id LEFT JOIN session_types t ON t.id=b.type_id WHERE b.date=? AND b.device_id IS ? AND b.status!='cancelled' ORDER BY b.time,b.id`, date, deviceId ?? null);
-    const tags = this._tagsOf([...new Set(rows.map((r) => r.patient_id))]);
+    this._packLabels(rows); const tags = this._tagsOf([...new Set(rows.map((r) => r.patient_id))]);
     const byHour = new Map();
     for (const r of rows) { r.tags = tags.get(r.patient_id) || []; r.rank = this._rank(r.tags, r.patient_status); r.hour = Math.floor(toMin(r.time) / 60); (byHour.get(r.hour) || byHour.set(r.hour, []).get(r.hour)).push(r); }
     const dayOver = !!win && date === today && nowM >= win.close; const hours = [];

@@ -34,7 +34,7 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   ok(gb.length === 12 && gb.every((x) => [0, 2, 4].includes(new Date(x.date + 'T12:00:00').getDay())), 'group فردي distributed 12 sessions on Sun/Tue/Thu (' + gb.length + ')');
   await closeAll();
   // 3) edit existing sessions in bulk (device) without redistributing
-  await pg.evaluate((id) => CD.editPatient(id), gp.id); await pg.waitForSelector('.dlg');
+  await pg.evaluate((id) => CD.editPatient(id), gp.id); await pg.waitForSelector('.dlg'); await pg.click('.dlg [data-tab=sess]');
   await pg.waitForFunction(() => /(الجلسات الحالية|Existing sessions)/.test(document.body.innerText)); 
   const bulkSel = pg.locator('.dlg select').filter({ has: pg.locator('option', { hasText: 'Dev B' }) }).first(); await bulkSel.selectOption(String(dev2));
   await pg.locator('.dlg button', { hasText: /تطبيق على الكل|Apply to all/ }).click(); await pg.waitForTimeout(700);

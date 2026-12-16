@@ -2,6 +2,8 @@
 /* Main floor: month home (type buttons per day) -> type page (devices + people lists) -> device hour timeline with numbered patient circles and persistent timers. */
 (() => {
 const { h, t, ic, $ } = CD;
+CD.addDict({ 'pk.n': 'سحب {n}' }, { 'pk.n': 'Pack {n}' });
+CD.packTag = (b) => (b && b.pack ? t('pk.n', { n: b.pack }) : '');
 CD.addDict({ 'fl.captured': 'التُقط الوقت والجهاز والنوع من نقرتك. يمكنك تعديلها.', 'fl.tFuture': 'لا يمكن تشغيل المؤقت لجلسة مستقبلية. يمكنك إضافة جلسة لهذا اليوم أو سحب الجلسة إلى اليوم.', 'fl.tNotToday': 'لا يمكن تشغيل المؤقت إلا لجلسة اليوم. يمكنك إضافة جلسة لهذا اليوم أو سحب الجلسة إلى اليوم.', 'fl.tBusy': 'هذا المراجع داخل جلسة أخرى على جهاز آخر. أنهِها أولاً.', 'fl.addToday': 'أضف جلسة لليوم', 'fl.pullToday': 'اسحب الجلسة إلى اليوم' },
   { 'fl.captured': 'Time, device and type were captured from your click. You can edit them.', 'fl.tFuture': 'The timer cannot run for a future session. Add a session for today or pull this one to today.', 'fl.tNotToday': 'The timer only runs for today\'s sessions. Add a session for today or pull this one to today.', 'fl.tBusy': 'This patient is already in a session on another device. Finish it first.', 'fl.addToday': 'Add a session today', 'fl.pullToday': 'Pull the session to today' });
 CD.addDict({
@@ -75,7 +77,7 @@ CD.pickPatient = (onPick) => {
   let tm = 0; q.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(go, 160); });
   d = CD.dialog({ title: t('fl.pickPat'), cls: 'sm', body: h('div', { style: { display: 'grid', gap: '10px' } }, q, list) }); go(); setTimeout(() => q.focus(), 60);
 };
-CD.bookingInfo = (b, devName) => CD.dialog({ title: t('fl.sessInfo'), cls: 'sm', body: h('div', { style: { display: 'grid', gap: '6px' } }, h('b', b.patient_name), ...[[t('type'), b.type_name], [t('date'), CD.fmtD(b.date)], [t('time'), CD.fmtT(b.time) + ' – ' + CD.fmtT(b.end_time)], [t('device'), devName || '—'], [t('fl.status'), t('fl.' + b.ui)], [t('fl.price'), b.price != null ? CD.money(b.price) : '—']].map(([k, v]) => h('.row', h('span.dim', k), h('.sp'), h('span', v)))) });
+CD.bookingInfo = (b, devName) => CD.dialog({ title: t('fl.sessInfo'), cls: 'sm', body: h('div', { style: { display: 'grid', gap: '6px' } }, h('b', b.patient_name), ...[[t('type'), b.type_name + (b.pack ? ' — ' + CD.packTag(b) : '')], [t('date'), CD.fmtD(b.date)], [t('time'), CD.fmtT(b.time) + ' – ' + CD.fmtT(b.end_time)], [t('device'), devName || '—'], [t('fl.status'), t('fl.' + b.ui)], [t('fl.price'), b.price != null ? CD.money(b.price) : '—']].map(([k, v]) => h('.row', h('span.dim', k), h('.sp'), h('span', v)))) });
 
 
 // ---- load levels (red = full day, yellow = nearly full, green = normal) — shared by the add-session dialog, patient editor and distribution
@@ -139,7 +141,7 @@ CD.views.device = async (root, arg) => {
     const body = b.ui === 'in' ? [live, h('.row', h('button.btn.sm', { onclick: act(() => CD.call('restartTimer', { id: b.id })) }, ic('refresh', 's'), t('fl.restart')), h('label.row', h('span.dim', t('fl.minutes')), mins, h('button.btn.sm', { onclick: act(() => CD.call('setTimerMinutes', { id: b.id, minutes: mins.value })) }, t('fl.setMin')))), h('button.btn.pri', { onclick: act(() => CD.call('finishSession', { id: b.id }), t('ok')) }, ic('check', 's'), t('fl.finish'))]
       : b.date && b.date !== CD.iso() ? [h('.note', { style: { maxWidth: '260px' } }, b.date > CD.iso() ? t('fl.tFuture') : t('fl.tNotToday')), h('button.btn.pri', { onclick: act(() => CD.call('addSessionToday', { id: b.id }), t('ok')) }, ic('plus', 's'), t('fl.addToday')), h('button.btn', { onclick: act(() => CD.call('pullToToday', { id: b.id }), t('ok')) }, ic('down', 's'), t('fl.pullToday')), h('button.btn.pri', { disabled: true, title: t('fl.tFuture') }, ic('check', 's'), t('fl.start'))]
       : [h('label.row', h('span.dim', t('fl.minutes')), mins), h('button.btn.pri', { onclick: act(async () => { await CD.call('startTimer', { id: b.id, minutes: mins.value }); CD.beep('ok'); }) }, ic('check', 's'), t('fl.start')), b.status === 'booked' ? h('button.btn.sm', { onclick: act(() => CD.call('markArrived', { id: b.id, arrived: true })) }, t('fl.markArr')) : b.status === 'arrived' ? h('button.btn.sm', { onclick: act(() => CD.call('markArrived', { id: b.id, arrived: false })) }, t('fl.unArr')) : null];
-    popEl = CD.popover(anchor, h('div', { style: { display: 'grid', gap: '10px', minWidth: '230px' } }, h('.row', h('b', b.patient_name), h('.sp'), h('span.pill', `${t('fl.turn')} ${b.turn}`)), h('small.dim', `${b.type_name} · ${CD.fmtT(b.time)} · ${t('fl.' + b.ui)}`), ...body));
+    popEl = CD.popover(anchor, h('div', { style: { display: 'grid', gap: '10px', minWidth: '230px' } }, h('.row', h('b', b.patient_name), b.pack ? h('span.pill', CD.packTag(b)) : null, h('.sp'), h('span.pill', `${t('fl.turn')} ${b.turn}`)), h('small.dim', `${b.type_name} · ${CD.fmtT(b.time)} · ${t('fl.' + b.ui)}`), ...body));
     popEl.dataset.bid = b.id; popEl._live = live; popEl._b = b; popEl.addEventListener('toggle', (e) => { if (e.newState === 'closed') popEl = null; });
   };
   const click = (b, el) => {
@@ -158,7 +160,7 @@ CD.views.device = async (root, arg) => {
   const addVisit = (hour, patientId) => { const go = (pid) => act(() => CD.call('addBooking', { patientId: pid, typeId, date, hour, deviceId }), t('ok'))(); if (patientId) go(patientId); else CD.pickPatient((r) => go(r.id)); };
   const paste = (hour) => { const c = CD.clip; if (!c) return; if (c.mode === 'cut') act(() => CD.call('moveBooking', { id: c.id, date, hour, deviceId }), t('fl.pasted'))().then(() => { CD.clip = null; }); else act(() => CD.call('addBooking', { copyOf: c.id, date, hour, deviceId }), t('fl.pasted'))(); };
   const circle = (b) => {
-    const el = h('button.pc', { class: `${b.ui} ${b.rank === 0 ? 'vip' : ''} ${b.rank >= 2 ? 'low' : ''}`, 'data-id': b.id, draggable: b.ui !== 'done' && b.ui !== 'in' ? 'true' : 'false', 'data-tip': `${b.patient_name}\n${b.type_name} · ${CD.fmtT(b.time)}\n${t('fl.' + b.ui)}` }, h('span.num', b.turn), h('span.pcd', ''), CD.longMark(b));
+    const el = h('button.pc', { class: `${b.ui} ${b.rank === 0 ? 'vip' : ''} ${b.rank >= 2 ? 'low' : ''}`, 'data-id': b.id, draggable: b.ui !== 'done' && b.ui !== 'in' ? 'true' : 'false', 'data-pack': b.pack || null, 'data-tip': `${b.patient_name}${b.pack ? ' (' + CD.packTag(b) + ')' : ''}\n${b.type_name} · ${CD.fmtT(b.time)}\n${t('fl.' + b.ui)}` }, h('span.num', b.turn), h('span.pcd', ''), CD.longMark(b));
     el.onclick = () => click(b, el); CD.onCtx(el, () => ctxItems(b));
     el.addEventListener('dragstart', (e) => { closePop(); e.dataTransfer.setData('text/plain', JSON.stringify({ id: b.id })); e.dataTransfer.effectAllowed = 'move'; });
     el.dataset.b = ''; el._b = b; return el;

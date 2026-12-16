@@ -92,7 +92,7 @@ dialog.dlg::backdrop{background:rgba(2,12,12,.62);backdrop-filter:blur(3px)}
 .dlg .db{padding:18px;overflow:auto;max-height:calc(90vh - 130px)}.dlg .df{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--line)}.dlg .df .btn{flex:0 1 auto;max-width:100%;min-width:0}
 [popover].tip{position:fixed;inset:auto;margin:0;border:1px solid var(--line);background:var(--f1);color:var(--s2);padding:7px 11px;border-radius:9px;font-size:12px;max-width:300px;box-shadow:0 8px 24px rgba(0,0,0,.45);pointer-events:none;white-space:pre-line;animation:up 120ms var(--ease)}
 [popover].pop{position:fixed;inset:auto;margin:0;border:1px solid var(--line);background:var(--surf);color:var(--tx);padding:12px;border-radius:14px;box-shadow:0 16px 40px rgba(0,0,0,.45);max-width:360px;animation:pop var(--dur) var(--ease)}
-#nstack{position:fixed;inset:auto;margin:0;bottom:44px;inset-inline-start:84px;background:transparent;border:0;padding:0;display:flex;flex-direction:column;gap:8px;overflow:visible;max-height:calc(100vh - 70px);width:min(380px,calc(100vw - 110px))}
+#nstack{position:fixed;inset:auto;margin:0;bottom:44px;inset-inline-start:84px;background:transparent;border:0;padding:0;display:flex;flex-direction:column;gap:8px;overflow:visible;max-height:min(50vh,calc(100vh - 70px));width:min(340px,calc(100vw - 110px))}
 #nstack .ns-p{display:flex;flex-direction:column;gap:8px;overflow-y:auto;min-height:0;flex:0 1 auto}#nstack .ns-t{display:flex;flex-direction:column;gap:8px;flex:0 0 auto}#nstack .ns-p:empty,#nstack .ns-t:empty{display:none}
 .toast{background:var(--f1);color:var(--s2);border:1px solid var(--line);padding:10px 16px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.45);animation:up var(--dur) var(--ease)}.toast.bad{border-color:var(--bad)}
 .spin{width:18px;height:18px;border:2px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:spin 1.2s linear infinite}
@@ -366,4 +366,4 @@ dialog.dlg.full[open]{display:grid;place-items:center}dialog.dlg.full::backdrop{
 .ns-card .al-match{display:grid;gap:6px}.ns-card .al-acts{display:flex;flex-wrap:wrap;gap:6px}.ns-card .al-acts .btn{flex:1 1 auto}
 
 .ns-card.ns-late{border:1px solid var(--bad,#c0392b);border-inline-start:4px solid var(--bad,#c0392b);background:color-mix(in srgb,var(--bad,#c0392b) 10%,var(--f1))}.ns-card.ns-late .ns-h{color:var(--bad,#c0392b)}
-#nstack.in-dlg{bottom:auto;top:56px}
+#nstack .ns-card[hidden]{display:none}#nstack.in-dlg .ns-p{display:none}#nstack.in-dlg{bottom:auto;top:56px}

@@ -13,12 +13,12 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   svc.savePatient({ patient: { name: 'أحمد علي حسن', phone: '07701234567', gender: 'M' }, bookings: plan.bookings }, a);
   svc.savePatient({ patient: { name: 'سارة محمد كريم', phone: '07801234567', gender: 'F' }, bookings: svc.previewPlan({ plans: [{ typeId: type, count: 4, startDate: today, deviceId: dev }] }).bookings }, a);
   const shot = (n) => pg.screenshot({ path: `/tmp/f-${n}.png` });
-  await pg.reload(); await pg.waitForSelector('#rail'); await pg.click('#nav-today'); await pg.waitForTimeout(500); await shot('today');
+  await pg.reload(); await pg.waitForSelector('#rail'); await pg.evaluate(() => CD.go('today', { mode: 'list' })); await pg.waitForTimeout(500); await shot('today');
   await pg.click('.att'); await pg.waitForTimeout(300); await pg.keyboard.press('Escape'); await pg.waitForTimeout(200);                       // mark attended
   await pg.click('.att.on'); await pg.waitForTimeout(300); await shot('confirm'); await pg.click('dialog .btn.pri'); await pg.waitForTimeout(300); // undo confirm
   await pg.click('tbody tr:first-child td:last-child button:nth-child(1)'); await pg.waitForTimeout(500); await shot('profile'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(200);
   await pg.click('tbody tr:first-child td:last-child button:nth-child(2)'); await pg.waitForTimeout(500);
-  await pg.click('dialog .btn.pri.sm'); await pg.waitForTimeout(600); await shot('planner-empty');
+  await pg.click('dialog [data-tab=sess]'); await pg.click('dialog .btn.pri.sm'); await pg.waitForTimeout(600); await shot('planner-empty');
   await pg.click('.pl-pal .pl-chip'); const days = pg.locator('.pl-day:not(.off):not(.void)'); await days.nth(0).click(); await days.nth(2).click(); await pg.waitForTimeout(700); await shot('planner');
   if (!(await pg.locator('.pl-chip.ghost').count())) { await pg.locator('dialog .row > .btn.ico').nth(0).click(); await pg.waitForTimeout(300); } // projection may fall in the next month (end-of-month dates)
   if (!(await pg.locator('.pl-chip.ghost').count())) throw new Error('planner produced no projection');

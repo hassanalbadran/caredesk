@@ -74,9 +74,13 @@ CD.copy = async (text, msg) => { // copy + feedback; never claims success when t
 };
 // One notification stack (top layer): persistent cards on top (newest at the bottom, they never leave until acknowledged), short toasts underneath (3 s, one under the other, never overlapping).
 CD.stack = () => CD._ns || (CD._ns = h('div#nstack', { popover: 'manual' }, h('.ns-p'), h('.ns-t')));
+// Persistent cards belong to the page that deals with them (session cards on the calendar/day pages, doctor cards on the Doctor page) and only exist when their setting is on.
+CD.alertPages = { therapy: ['calendar', 'type', 'device', 'today'], late: ['calendar', 'type', 'device', 'today'], doctor: ['doctors'] };
+CD.alertOn = (cat) => !!(CD.S && CD.S['alertPersist' + cat[0].toUpperCase() + cat.slice(1)]);
+CD.stackFilter = () => { [...CD.stack().firstChild.children].forEach((el) => { const c = el.dataset.cat; el.hidden = !!c && !(CD.alertOn(c) && (CD.alertPages[c] || []).includes(CD.route.name)); }); CD.stackPlace(); };
 CD.stackPlace = () => { // keep it above the newest modal dialog (and clickable: a modal makes everything outside it inert)
   const box = CD.stack(); const dlg = [...document.querySelectorAll('dialog[open]')].pop(); const host = dlg || document.body;
-  const used = box.firstChild.children.length || box.lastChild.children.length;
+  const used = (!dlg && [...box.firstChild.children].some((x) => !x.hidden)) || box.lastChild.children.length; // persistent cards wait while a modal is open (they never cover its content)
   try { box.hidePopover(); } catch { /* not shown */ }
   if (box.parentNode !== host) host.append(box);
   box.classList.toggle('in-dlg', !!dlg); // over a modal the stack moves to the top so it never covers the dialog's action buttons

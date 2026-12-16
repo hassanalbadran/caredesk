@@ -2,6 +2,7 @@
 /* Right-click building blocks shared by the floor, today list, patients list, calendar and therapist profiles. */
 (() => {
 const { h, t, ic } = CD;
+CD.addDict({ 'mn.assignedArr': 'تم التوكيل وتسجيل الحضور' }, { 'mn.assignedArr': 'Assigned and marked as arrived' });
 CD.addDict({
   'mn.assign': 'تعيين لمعالج', 'mn.unassigned': 'بدون معالج', 'mn.assigned': 'تم التعيين', 'mn.tag': 'إضافة وسم طبي', 'mn.noTags': 'لا توجد وسوم', 'mn.tagDone': 'تم تحديث الوسوم', 'mn.note': 'إضافة ملاحظة', 'mn.noteTitle': 'ملاحظة الجلسة', 'mn.noteSaved': 'حُفظت الملاحظة',
   'mn.print': 'طباعة وصل', 'mn.archive': 'أرشفة المريض', 'mn.copy': 'نسخ الجلسة', 'mn.cut': 'قص الجلسة', 'mn.profile': 'ملف المريض', 'mn.copyPhone': 'نسخ رقم الهاتف',
@@ -24,7 +25,7 @@ CD.clipSession = (mode, b) => { CD.clip = { mode, id: b.id, name: b.patient_name
 CD.noteDialog = ({ title, value = '', onSave }) => CD.dialog({ title, cls: 'sm', body: h('textarea.in#mn-note', { rows: 5, style: { width: '100%' } }, value),
   foot: (close) => [h('button.btn', { onclick: close }, t('cancel')), h('button.btn.pri', { onclick: () => CD.try(async () => { await onSave(document.getElementById('mn-note').value.trim()); close(); }) }, ic('save', 's'), t('save'))] });
 const assignSub = (b, onDone) => { const cur = b.therapist_id || null; const list = ((CD.catalogCache || {}).therapists || []).filter((x) => x.active !== 0 && (!b.device_id || !(x.deviceIds || []).length || x.deviceIds.includes(b.device_id)));
-  const go = (id) => CD.try(async () => { await CD.call('updateBooking', { id: b.id, therapistId: id }); CD.toast(t('mn.assigned')); done(onDone); });
+  const go = (id) => CD.try(async () => { const r = await CD.call('updateBooking', { id: b.id, therapistId: id, assignArrive: true }); CD.toast(t(r && r.arrived ? 'mn.assignedArr' : 'mn.assigned')); done(onDone); });
   return { icon: 'steth', label: t('mn.assign'), sub: [...list.map((x) => ({ icon: cur === x.id ? 'check' : null, label: x.name, onclick: () => go(x.id) })), { sep: 1 }, { icon: cur ? 'x' : 'check', label: t('mn.unassigned'), onclick: () => go(null) }] }; };
 const tagSub = (patientId, current, onDone) => { const has = new Set((current || []).map((x) => x.id)); const all = ((CD.catalogCache || {}).tags || []).filter((x) => !x.system && x.mode !== 'auto');
   return { icon: 'tag', label: t('mn.tag'), sub: all.length ? all.map((g) => ({ icon: has.has(g.id) ? 'check' : null, label: CD.lang === 'en' && g.name_en ? g.name_en : g.name, onclick: () => CD.try(async () => { const ids = new Set(has); if (ids.has(g.id)) ids.delete(g.id); else ids.add(g.id); await CD.call('setPatientTags', { id: patientId, tagIds: [...ids] }); CD.toast(t('mn.tagDone')); done(onDone); }) })) : [{ label: t('mn.noTags'), disabled: true }] }; };
@@ -59,6 +60,6 @@ CD.closureItems = ({ date, hour, onDone }) => { if (!CD.perms.includes('reschedu
 
 // ---- therapist profile --------------------------------------------------------------------------------
 CD.therapistAssignPatient = (s, onDone) => CD.pickPatient((r) => CD.try(async () => { const p = await CD.call('getPatient', { id: r.id }); const today = CD.iso(); const ids = (p.bookings || []).filter((b) => b.date >= today && ['booked', 'arrived', 'in_session'].includes(b.eff)).map((b) => b.id);
-  if (!ids.length) return CD.toast(t('mn.assignPatNone'), 'bad'); for (const id of ids) await CD.call('updateBooking', { id, therapistId: s.id }); CD.toast(t('mn.assignPatDone', { n: ids.length, t: s.name })); done(onDone); }));
+  if (!ids.length) return CD.toast(t('mn.assignPatNone'), 'bad'); for (const id of ids) await CD.call('updateBooking', { id, therapistId: s.id, assignArrive: true }); CD.toast(t('mn.assignPatDone', { n: ids.length, t: s.name })); done(onDone); }));
 CD.therapistSchedule = (s) => CD.go('today', { date: CD.iso(), therapistId: s.id });
 })();

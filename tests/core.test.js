@@ -315,3 +315,34 @@ test('S2: late alerts, no-show, duplicates (ignore/merge), tag rules and resets'
   o.svc.resetAutomation({}, o.A); assert.strictEqual(o.svc.listTagRules().find((x) => x.tag.name === 'متلكئ').conds[0].n, 2);
   o.db.run("UPDATE bookings SET wa_status='sent' WHERE id=?", b.id); assert.strictEqual(o.svc.resetNotifications({}, o.A).reminders >= 1, true);
 });
+
+test('S3: conflict alerts + auto-fix, patient filters, pack labels, attendance by assignment, alert settings permission', () => {
+  const o = setup(); const { addDays } = require('../src/core/util'); let d = addDays(o.svc.today(), 2);
+  const mk = (name, ph) => o.svc.savePatient({ patient: { name, phone: ph, gender: 'M' } }, o.A);
+  const p1 = mk('تعارض أول', '07701110001'), p2 = mk('تعارض ثاني', '07701110002');
+  const ins = (pid, date, time, end, dev, ser) => o.db.run("INSERT INTO bookings(patient_id,type_id,device_id,date,time,end_time,status,seq,total,series_id) VALUES(?,?,?,?,?,?,?,?,?,?)", pid, o.type, dev, date, time, end, 'booked', 1, 1, ser || null);
+  ins(p1.id, d, '10:00', '10:30', o.devA); ins(p2.id, d, '10:00', '10:30', o.devA);
+  const cf = o.svc.conflictAlerts({ days: 7 }); assert.ok(cf.some((c) => c.kind === 'device_overlap' && c.items.length === 2), 'device clash listed with names');
+  const mine = cf.find((c) => c.kind === 'device_overlap'); assert.ok(mine.items.every((i) => i.name));
+  const r = o.svc.resolveConflicts({ keys: [mine.key] }, o.A); assert.strictEqual(r.fixed + r.skipped, 1);
+  if (r.fixed) assert.ok(!o.svc.conflictAlerts({ days: 7 }).some((c) => c.key === mine.key), 'fixed clash is gone');
+  // patient-record filters
+  const g = o.db.get('SELECT id FROM patient_groups ORDER BY id').id; o.db.run('UPDATE patients SET group_id=? WHERE id=?', g, p1.id);
+  assert.deepStrictEqual(o.svc.searchPatients({ q: 'تعارض', groupId: g }).map((x) => x.id), [p1.id]);
+  assert.ok(o.svc.searchPatients({ q: 'تعارض', incomplete: true }).length >= 1, 'sessions without therapist are found');
+  // pack labels: two series of the same type on one day -> سحب 1/2 ; a single series gets nothing
+  const p3 = mk('سحبين', '07701110003'); d = addDays(o.svc.today(), 3); ins(p3.id, d, '09:00', '09:30', o.devA, 11); ins(p3.id, d, '12:00', '12:30', o.devA, 12);
+  const pk = o.svc.getPatient({ id: p3.id }).bookings; assert.deepStrictEqual(pk.map((b) => b.pack), [1, 2]); assert.strictEqual(pk[0].packs, 2);
+  assert.strictEqual(o.svc.getPatient({ id: p1.id }).bookings[0].pack, undefined);
+  // attendance by assignment (off by default; only with the flag and for today's booked session)
+  const p4 = mk('توكيل حضور', '07701110004'); const th = o.svc.saveCatalog({ kind: 'therapist', item: { name: 'معالج توكيل', deviceIds: [o.devA] } }, o.A);
+  const bk = o.db.get('SELECT 1 x').x && o.svc.addBooking({ patientId: p4.id, typeId: o.type, date: o.svc.today(), hour: 15, time: '15:00', deviceId: o.devA }, o.A);
+  let u = o.svc.updateBooking({ id: bk.id, therapistId: th, assignArrive: true }, o.A); assert.strictEqual(u.arrived, false); assert.strictEqual(o.db.get('SELECT status FROM bookings WHERE id=?', bk.id).status, 'booked');
+  o.svc.saveAlertSettings({ patch: { attendByAssign: true } }, o.A); u = o.svc.updateBooking({ id: bk.id, therapistId: th, assignArrive: true }, o.A); assert.strictEqual(u.arrived, true); assert.strictEqual(o.db.get('SELECT status FROM bookings WHERE id=?', bk.id).status, 'arrived');
+  // without the flag in the call (other editors) nothing is auto-arrived
+  const bk2 = o.svc.addBooking({ patientId: p4.id, typeId: o.type, date: o.svc.today(), hour: 16, time: '16:00', deviceId: o.devA }, o.A); assert.strictEqual(o.svc.updateBooking({ id: bk2.id, therapistId: th }, o.A).arrived, false);
+  // alert settings need their own permission
+  const sec = { id: 999, name: 'sec', role: 'secretary', perms: ['view_today'] }; o.svc._perms = (a) => (a === sec ? ['view_today', 'manage_settings'] : require('../src/core/defaults').PERMS);
+  o.svc.saveSettings({ patch: { attendByAssign: false, lateAlertMin: 40 } }, sec); assert.strictEqual(o.svc.getSettings().attendByAssign, true, 'manage_settings alone cannot change alert keys'); assert.strictEqual(o.svc.getSettings().lateAlertMin, 40);
+  assert.throws(() => o.svc.saveAlertSettings({ patch: { attendByAssign: false } }, sec), /forbidden/);
+});

@@ -17,6 +17,10 @@ const DEFAULTS = {
   holidays: [],               // [{date, reason}] whole days the centre is closed
   blocks: [],                 // [{id, date, from, to, reason}] time ranges nobody can be booked into
   // Absence handling
+  alertPersistTherapy: true,  // call-centre session requests stay on screen until acknowledged (else a normal 3 s toast)
+  alertPersistDoctor: false,  // call-centre doctor bookings stay on screen
+  alertPersistLate: true,     // late-patient urgent card stays on screen
+  attendByAssign: false,      // assigning a therapist to today's session marks the patient as arrived (the therapist then receives the patient)
   lateAlertMin: 30,           // a booked patient who has not arrived this many minutes after the start gets an urgent alert
   absenceWarnAfter: 3,        // consecutive missed sessions => flagged as "dropped-out risk" (منقطع)
   absenceRemoveAfter: 5,      // consecutive missed sessions => remove future bookings
@@ -68,7 +72,7 @@ const DEFAULT_TAGS = [
   { name: 'إدامة', name_en: 'Maintenance', tone: 'pos', effect: 'maintenance', system: 1, color: '#7b6bb5' }
 ];
 const ROLES = ['secretary', 'admin']; // legacy 'manager'/'god' are migrated to 'admin'
-const PERMS = ['view_today', 'mark_attendance', 'add_patient', 'edit_patient', 'delete_patient', 'view_calendar', 'view_stats', 'use_tools', 'print', 'view_income', 'reschedule', 'cancel_session', 'settings_look', 'manage_settings', 'manage_staff', 'backup', 'import_export', 'diagnostics', 'view_audit', 'view_payroll', 'manage_payroll', 'manual_tags'];
+const PERMS = ['view_today', 'mark_attendance', 'add_patient', 'edit_patient', 'delete_patient', 'view_calendar', 'view_stats', 'use_tools', 'print', 'view_income', 'reschedule', 'cancel_session', 'settings_look', 'manage_settings', 'manage_staff', 'backup', 'import_export', 'diagnostics', 'view_audit', 'view_payroll', 'manage_payroll', 'manual_tags', 'alert_settings'];
 const ROLE_PERMS = {
   secretary: ['view_today', 'mark_attendance', 'add_patient', 'edit_patient', 'reschedule', 'view_calendar', 'use_tools', 'print', 'settings_look', 'manual_tags'],
   admin: PERMS,

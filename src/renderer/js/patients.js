@@ -3,7 +3,7 @@
 const { h, t, ic, $ } = CD;
 CD.addDict({ 'pd.sessMin': 'مدة جلسة المراجع (دقيقة، تتجاوز مدة النوع)', 'pd.stdPh': 'مدة النوع', 'pd.effective': 'المدة الفعلية', 'pd.min': 'د', 'pd.fromPkg': 'من الحزمة', 'pd.fromPat': 'من المراجع', 'pd.fromType': 'من نوع الجلسة' }, { 'pd.sessMin': 'Patient session length (min, overrides the type)', 'pd.stdPh': 'Type length', 'pd.effective': 'Effective length', 'pd.min': 'min', 'pd.fromPkg': 'from the package', 'pd.fromPat': 'from the patient', 'pd.fromType': 'from the session type' });
 CD.addDict({ 'tg.auto': 'تلقائي فقط', 'tg.manual': 'يدوي فقط' }, { 'tg.auto': 'Automatic only', 'tg.manual': 'Manual only' });
-CD.addDict({ 'prefHint': 'ساعة مفضّلة مقترحة (من آخر حجز بنقرة): {t}', 'prefHintUse': 'استخدم الاقتراح' }, { 'prefHint': 'Suggested preferred time (from last slot click): {t}', 'prefHintUse': 'Use suggestion' });
+CD.addDict({ 'ed.title': 'تعديل المراجع', 'ed.tabData': 'بيانات المراجع', 'ed.tabSess': 'الجلسات', 'pf.fGroup': 'كل المجموعات', 'pf.fTag': 'كل الأوسمة', 'pf.fInc': 'جلسات بلا جهاز/معالج', 'pf.fReset': 'مسح الفلاتر', 'pf.fCount': '{n} مراجع', 'prefHint': 'ساعة مفضّلة مقترحة (من آخر حجز بنقرة): {t}', 'prefHintUse': 'استخدم الاقتراح' }, { 'ed.title': 'Edit patient', 'ed.tabData': 'Patient data', 'ed.tabSess': 'Sessions', 'pf.fGroup': 'All groups', 'pf.fTag': 'All tags', 'pf.fInc': 'Sessions without device/therapist', 'pf.fReset': 'Clear filters', 'pf.fCount': '{n} patients', 'prefHint': 'Suggested preferred time (from last slot click): {t}', 'prefHintUse': 'Use suggestion' });
 CD.addDict({
   'pat.title': 'المرضى', 'pat.add': 'إضافة مريض', 'pat.active': 'النشطون', 'pat.dropped': 'المنقطعون', 'pat.archive': 'الأرشيف', 'pat.subActive': 'مرضى بجلسات جارية', 'pat.subDropped': 'أُزيلوا من الجدول لانقطاعهم', 'pat.subArchive': 'أكملوا جلساتهم أو أُرشفوا',
   age: 'العمر', gender: 'الجنس', male: 'ذكر', female: 'أنثى', phone2: 'هاتف ثانٍ', address: 'العنوان', notes: 'ملاحظات', group: 'المجموعة', tags: 'الوسوم', 'pat.basic': 'البيانات الأساسية', 'pat.sessions': 'الجلسات', 'pat.import': 'استيراد من e-clinic', 'pat.importHint': 'آخر ٥ مرضى + بحث بالاسم أو الهاتف', 'pat.imported': 'تم استيراد البيانات', 'pat.noEclinic': 'ربط e-clinic غير مفعّل (الإعدادات ← الربط).',
@@ -19,11 +19,11 @@ const fld = (label, input) => h('label.fld', h('span', label), input);
 const rowBtn = (i, tip, fn, cls = '') => h('button.btn.ico.sm', { class: cls, 'data-tip': t(tip), onclick: fn, html: ic(i, 's') });
 
 CD.views.patients = (root) => {
-  let q = ''; const box = h('div'); let acc;
+  let q = ''; const box = h('div'); let acc; const F = { groupId: '', tagId: '', incomplete: false }; const cnt = h('small.dim');
   const section = (status, id, icon, title, sub) => ({ id, icon, title: t(title), sub: t(sub), open: status === 'active', body: () => { const wrap = h('div'); sec[status] = () => load(wrap, status); load(wrap, status); return wrap; } });
   const sec = {};
   async function load(wrap, status) {
-    const rows = await CD.call('searchPatients', { q, status, limit: 200 }).catch(() => []);
+    const rows = await CD.call('searchPatients', { q, status, limit: 200, groupId: F.groupId || null, tagId: F.tagId || null, incomplete: F.incomplete }).catch(() => []); if (status === 'active') cnt.textContent = t('pf.fCount', { n: rows.length });
     CD.mount(wrap, rows.length ? h('table.tbl', h('tbody', rows.map((p) => CD.onCtx(h('tr', h('td', h('b', p.name), ' ', CD.tagChips(p.tags)), h('td.dim', { style: { direction: 'ltr', textAlign: 'start' } }, p.phone), h('td.dim', p.barcode),
       h('td', h('.row', rowBtn('eye', 'profile', () => CD.openProfile(p.id)), rowBtn('pencil', 'editAll', () => CD.editPatient(p.id)), rowBtn('chat', 'wa', () => CD.waPatient(p.id)), p.phone ? rowBtn('phone', 'call', () => CD.callPatient(p.id)) : null,
         status === 'active' ? [rowBtn('userx', 'drop', () => act('dropPatient', p.id, 'dropQ')), rowBtn('archive', 'archiveB', () => act('archivePatient', p.id, 'archQ'))] : rowBtn('refresh', 'restore', () => act('restorePatient', p.id)), CD.perms.includes('delete_patient') ? rowBtn('trash', 'delPatient', () => act('deletePatient', p.id, 'delQ'), 'bad') : null))), () => CD.patientMenu(p, { status, act, reload: () => load(wrap, status) }))))) : h('p.dim', t('none2')));
@@ -31,14 +31,19 @@ CD.views.patients = (root) => {
   const act = (m, id, q2) => CD.try(async () => { if (q2 && !(await CD.confirm(t(q2), { danger: true }))) return; const r = await CD.call(m, { id }); Object.values(sec).forEach((f) => f()); CD.badge(); if (r && r.cancelled != null) { const mv = await CD.call('compactionPreview', { fromDate: CD.iso() }); if (mv.length) CD.showGap({ gaps: [] }); } });
   const draw = () => { acc = CD.accordion([section('active', 'a', 'users', 'pat.active', 'pat.subActive'), section('dropped', 'd', 'userx', 'pat.dropped', 'pat.subDropped'), section('archive', 'r', 'archive', 'pat.archive', 'pat.subArchive')], { key: 'patients' }); CD.mount(box, acc); };
   let qt; const qi = h('input.in', { placeholder: t('search'), style: { maxWidth: '280px' }, oninput: (e) => { clearTimeout(qt); qt = setTimeout(() => { q = e.target.value; draw(); }, 200); } });
-  CD.mount(root, h('.hd', h('h1.h1', t('pat.title')), h('.sp'), qi, CD.perms.includes('add_patient') ? h('button.btn.pri', { onclick: () => CD.editPatient(null, () => draw()) }, ic('plus', 's'), t('pat.add')) : null), box); draw();
+  const gSel = h('select.in', { 'data-f': 'group', style: { maxWidth: '170px' }, onchange: (e) => { F.groupId = e.target.value; draw(); } }, h('option', { value: '' }, t('pf.fGroup')));
+  const tSel = h('select.in', { 'data-f': 'tag', style: { maxWidth: '170px' }, onchange: (e) => { F.tagId = e.target.value; draw(); } }, h('option', { value: '' }, t('pf.fTag')));
+  const inc = h('label.row', { style: { gap: '6px', fontSize: '13px' } }, h('input', { type: 'checkbox', 'data-f': 'inc', onchange: (e) => { F.incomplete = e.target.checked; draw(); } }), t('pf.fInc'));
+  const clr = h('button.btn.sm.flat', { type: 'button', onclick: () => { F.groupId = ''; F.tagId = ''; F.incomplete = false; gSel.value = ''; tSel.value = ''; inc.firstChild.checked = false; draw(); } }, ic('x', 's'), t('pf.fReset'));
+  CD.call('getCatalog').then((c) => { c.groups.forEach((g) => gSel.append(h('option', { value: g.id }, g.name))); c.tags.forEach((g) => tSel.append(h('option', { value: g.id }, g.name))); }).catch(() => {});
+  CD.mount(root, h('.hd', h('h1.h1', t('pat.title')), h('.sp'), qi, CD.perms.includes('add_patient') ? h('button.btn.pri', { onclick: () => CD.editPatient(null, () => draw()) }, ic('plus', 's'), t('pat.add')) : null), h('.row.wrap', { style: { gap: '10px', alignItems: 'center', marginBottom: '8px' } }, gSel, tSel, inc, clr, h('.sp'), cnt), box); draw();
 };
 
 // ---- profile ------------------------------------------------------------------------------
 CD.addDict({ 'pf.next': 'القادمة', 'pf.of': 'من', 'pf.done': 'مكتملة', 'pf.noSess': 'لا جلسات' }, { 'pf.next': 'Next', 'pf.of': 'of', 'pf.done': 'done', 'pf.noSess': 'No sessions' });
 // sessions grouped by type: progress bar + colored date chips (green attended, red missed, grey upcoming)
 const sessGroups = (list) => {
-  if (!list.length) return h('p.dim', t('pf.noSess')); const by = new Map(); list.forEach((b) => { const k = b.type_name || '—'; (by.get(k) || by.set(k, []).get(k)).push(b); });
+  if (!list.length) return h('p.dim', t('pf.noSess')); const by = new Map(); list.forEach((b) => { const k = (b.type_name || '—') + (b.pack ? ' — ' + CD.packTag(b) : ''); (by.get(k) || by.set(k, []).get(k)).push(b); });
   return h('div', { style: { display: 'grid', gap: '10px' } }, [...by.entries()].map(([name, rows]) => { const done = rows.filter((b) => b.eff === 'attended').length, nxt = rows.find((b) => b.eff === 'booked');
     return h('.card.inset', { style: { padding: '10px 12px', display: 'grid', gap: '8px' } }, h('.row', h('b', name), h('.sp'), nxt ? h('small.dim', `${t('pf.next')}: ${CD.fmtD(nxt.date)} ${CD.fmtT(nxt.time)}`) : null, h('span.pill', `${done} ${t('pf.of')} ${rows.length}`)),
       h('div', { style: { height: '6px', borderRadius: '6px', background: 'var(--surf2)', overflow: 'hidden' } }, h('div', { style: { width: (rows.length ? done / rows.length * 100 : 0) + '%', height: '100%', background: 'var(--acc)' } })),
@@ -163,7 +168,14 @@ CD.editPatient = (id, done, opts = {}) => CD.try(async () => {
     { id: 'sess', icon: 'calendar', title: t('pat.sessions'), open: true, body: () => h('div', { style: { display: 'grid', gap: '10px' } }, id ? sessEditor(P, cat) : null, id ? h('b', t('se.addNew')) : null, pkgHost, SL ? null : h('.row', h('button.btn.sm', { onclick: () => { newPkg(); drawPkgs(); } }, ic('plus', 's'), t('addPkg')), h('button.btn.pri.sm', { onclick: openPlanner }, ic('calendar', 's'), t('plr.title')), patSel, id ? h('label.chk.row', replace, t('replaceHint')) : null), SL ? null : warn, SL ? null : preview) }
   ];
   drawPkgs();
-  CD.dialog({ title: id ? P.name : t('pat.add'), cls: 'wide flat', body: CD.accordion(items), foot: (close) => { closeEd = close; saveBtn = h('button.btn.pri', { onclick: () => save(close) }, ic('save', 's'), t('save')); return [h('button.btn', { onclick: () => close() }, t('cancel')), id ? h('button.btn', { onclick: () => CD.printMenu(id) }, ic('printer', 's'), t('print')) : null, saveBtn]; } });
+  // existing patient: two tabs (data / sessions); both stay mounted so unsaved edits are kept when switching. New patient + slot mode: one unified form.
+  let edBody = CD.accordion(items);
+  if (id && !SL) {
+    const accD = CD.accordion(items.filter((x) => x.id !== 'sess')), accS = CD.accordion(items.filter((x) => x.id === 'sess')); accS.style.display = 'none';
+    const tabs = h('.seg', { 'data-tabs': 'edit' }); const show = (k) => { accD.style.display = k === 'data' ? '' : 'none'; accS.style.display = k === 'sess' ? '' : 'none'; CD.mount(tabs, [['data', t('ed.tabData')], ['sess', t('ed.tabSess')]].map(([x, l]) => h('button', { type: 'button', 'data-tab': x, class: x === k ? 'on' : '', onclick: () => show(x) }, l))); };
+    show('data'); edBody = h('div', { style: { display: 'grid', gap: '10px' } }, tabs, accD, accS);
+  }
+  CD.dialog({ title: id ? `${t('ed.title')} — ${P.name}` : t('pat.add'), cls: 'wide flat', body: edBody, foot: (close) => { closeEd = close; saveBtn = h('button.btn.pri', { onclick: () => save(close) }, ic('save', 's'), t('save')); return [h('button.btn', { onclick: () => close() }, t('cancel')), id ? h('button.btn', { onclick: () => CD.printMenu(id) }, ic('printer', 's'), t('print')) : null, saveBtn]; } });
 });
 
 })();

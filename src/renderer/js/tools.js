@@ -16,13 +16,14 @@ const waLbl = { none: ['waNone', ''], sent: ['waSent', 'warn'], replied: ['waRep
 CD.views.tools = (root, arg) => {
   const items = [
     ...(CD.perms.includes('view_stats') ? [{ id: 'stats', icon: 'stats', title: t('st.title'), sub: t('st.sub'), open: true, body: CD.statsPanel }] : []),
-    { id: 'wa', icon: 'chat', title: t('tl.wa'), sub: t('tl.waSub'), open: !CD.perms.includes('view_stats'), body: waPanel },
     { id: 'pbx', icon: 'phone', title: t('tl.pbx'), sub: t('tl.pbxSub'), body: pbxPanel },
     { id: 'rate', icon: 'star', title: t('tl.rate'), sub: t('tl.rateSub'), body: ratePanel },
     { id: 'bc', icon: 'barcode', title: t('tl.bc'), sub: t('tl.bcSub'), body: bcPanel },
     { id: 'abs', icon: 'userx', title: t('tl.abs'), sub: t('tl.absSub'), body: absPanel }];
   CD.mount(root, h('.hd', h('h1.h1', t('tl.title'))), CD.accordion(items, { key: 'tools' }));
 };
+// WhatsApp reminders now live on their own sidebar page
+CD.views.whatsapp = (root) => CD.mount(root, [h('.hd', h('h1.h1', t('tl.wa')), h('.sp'), h('small.dim', t('tl.waSub'))), h('.card', waPanel())]);
 function waPanel() {
   let mode = 'today', custom = CD.iso(); const list = h('div'), segHost = h('div');
   const dateOf = () => (mode === 'today' ? CD.iso() : mode === 'tomorrow' ? CD.addDays(CD.iso(), 1) : custom);

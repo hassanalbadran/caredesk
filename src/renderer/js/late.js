@@ -5,7 +5,7 @@
 const { h, t, ic } = CD;
 CD.addDict({ 'lt.title': 'تنبيه عاجل: مراجع متأخر', 'lt.late': 'متأخر {n} دقيقة عن موعد {time}', 'lt.call': 'اتصال', 'lt.wa': 'واتساب', 'lt.noshow': 'لم يحضر', 'lt.resched': 'إعادة جدولة', 'lt.noPhone': 'لا يوجد رقم هاتف', 'lt.msg': 'مرحبًا {name}، لاحظنا أنك لم تصل بعد لموعد جلستك الساعة {time}. هل ستحضر اليوم؟', 'lt.done': 'تم تسجيل عدم الحضور', 'lt.rs.title': 'إعادة جدولة جلسة متأخرة', 'lt.rs.move': 'نقل الجلسة', 'lt.rs.date': 'اليوم', 'lt.rs.near': 'أقرب وقت متاح', 'lt.rs.none': 'لا توجد ساعات متاحة في هذا اليوم', 'lt.rs.ok': 'نُقلت الجلسة' },
   { 'lt.title': 'Urgent: patient is late', 'lt.late': '{n} min late for {time}', 'lt.call': 'Call', 'lt.wa': 'WhatsApp', 'lt.noshow': 'No-show', 'lt.resched': 'Reschedule', 'lt.noPhone': 'No phone number', 'lt.msg': 'Hello {name}, we noticed you have not arrived for your {time} session yet. Are you coming today?', 'lt.done': 'Marked as no-show', 'lt.rs.title': 'Reschedule a late session', 'lt.rs.move': 'Move session', 'lt.rs.date': 'Day', 'lt.rs.near': 'Nearest free time', 'lt.rs.none': 'No free hours on this day', 'lt.rs.ok': 'Session moved' });
-const cards = new Map(); let timer = null;
+const cards = new Map(); const seen = new Set(); let timer = null;
 const lane = () => CD.stack().firstChild;
 
 function reschedule(b) {
@@ -34,11 +34,14 @@ function draw(b) {
 async function poll() {
   if (!CD.user || !CD.perms || !CD.perms.includes('view_today')) return;
   const rows = await CD.call('lateAlerts').catch(() => null); if (!rows) return; const ids = new Set(rows.map((r) => r.id));
-  for (const [id, c] of cards) if (!ids.has(id)) { c.el.remove(); cards.delete(id); }
-  for (const b of rows) { if (!cards.has(b.id)) { const el = h('.ns-card.ns-late', { 'data-late': b.id, role: 'alert' }); cards.set(b.id, { el }); lane().prepend(el); } draw(b); }
-  CD.stackPlace();
+  for (const [id, c] of cards) if (!ids.has(id) || !CD.alertOn('late')) { c.el.remove(); cards.delete(id); }
+  for (const b of rows) {
+    if (!CD.alertOn('late')) { if (!seen.has(b.id)) { seen.add(b.id); CD.toast(`${t('lt.title')}: ${b.name}`, 'bad'); } continue; } // setting off: one short toast, the bell list keeps it
+    if (!cards.has(b.id)) { const el = h('.ns-card.ns-late', { 'data-late': b.id, 'data-cat': 'late', role: 'alert' }); cards.set(b.id, { el }); lane().prepend(el); } draw(b);
+  }
+  CD.stackFilter();
 }
-CD.late = { poll, stop: () => { clearInterval(timer); timer = null; for (const c of cards.values()) c.el.remove(); cards.clear(); CD.stackPlace(); }, start: () => { poll(); if (!timer) timer = setInterval(poll, 30000); } };
+CD.late = { poll, reschedule, actions: (b, after) => { const phone = b.phone; const bt = (icon, label, fn) => h('button.btn.sm', { type: 'button', onclick: fn }, ic(icon, 's'), label); return h('.row', { style: { gap: '6px', flexWrap: 'wrap' } }, bt('phone', t('lt.call'), () => (phone ? CD.callPhone(phone) : CD.toast(t('lt.noPhone'), 'bad'))), bt('chat', t('lt.wa'), () => (phone ? CD.sys('whatsapp', { phone, text: t('lt.msg', { name: b.name, time: CD.fmtT(b.time) }) }).catch((e) => CD.toast(e.message, 'bad')) : CD.toast(t('lt.noPhone'), 'bad'))), bt('x', t('lt.noshow'), () => CD.try(async () => { await CD.call('noShow', { id: b.id }); CD.toast(t('lt.done')); poll(); if (after) after(); })), bt('calendar', t('lt.resched'), () => reschedule(b))); }, stop: () => { clearInterval(timer); timer = null; for (const c of cards.values()) c.el.remove(); cards.clear(); CD.stackPlace(); }, start: () => { poll(); if (!timer) timer = setInterval(poll, 30000); } };
 const base = CD.enterApp; CD.enterApp = async (...x) => { await base(...x); CD.late.start(); };
 const out = CD.logout; CD.logout = async (...x) => { CD.late.stop(); return out(...x); };
 window.addEventListener('dq:changed', () => { if (timer) poll(); });

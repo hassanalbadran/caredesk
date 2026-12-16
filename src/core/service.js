@@ -11,13 +11,13 @@ const hash = (code, salt) => crypto.scryptSync(String(code), salt, 32).toString(
 const PERM_OF = { // method -> permission needed (others need no permission)
   savePatient: 'add_patient', dropPatient: 'edit_patient', archivePatient: 'edit_patient', restorePatient: 'edit_patient', setPatientTags: 'edit_patient',
   deletePatient: 'delete_patient', setAttendance: 'mark_attendance', updateBooking: 'edit_patient', updateBookings: 'edit_patient', cancelBooking: 'cancel_session',
-  saveSettings: 'manage_settings', saveLook: 'settings_look', importPatients: 'import_export', exportPatients: 'import_export', saveCatalog: 'manage_settings', deleteCatalog: 'manage_settings', saveSecretary: 'manage_staff',
+  saveSettings: 'manage_settings', saveAlertSettings: 'alert_settings', saveLook: 'settings_look', importPatients: 'import_export', exportPatients: 'import_export', saveCatalog: 'manage_settings', deleteCatalog: 'manage_settings', saveSecretary: 'manage_staff',
   monthCalendar: 'view_calendar', dayStats: 'view_stats', absentees: 'view_stats', listAudit: 'view_audit',
   compactionApply: 'edit_patient', homeMonth: 'view_calendar', managerStats: 'view_stats', typePage: 'view_calendar', deviceDay: 'view_calendar', dayLoad: 'view_calendar', dayLoads: 'view_calendar', moveBooking: 'reschedule', addHoliday: 'reschedule', removeHoliday: 'reschedule', addBlock: 'reschedule', removeBlock: 'reschedule', addBooking: 'edit_patient', retimePatient: 'edit_patient', markArrived: 'mark_attendance', startTimer: 'mark_attendance', restartTimer: 'mark_attendance', setTimerMinutes: 'mark_attendance', finishSession: 'mark_attendance', listTimers: 'view_today', setMaintenance: 'edit_patient', patientList: 'view_today', planFromExamples: 'add_patient', planFromClass: 'add_patient', planFromPattern: 'add_patient', rememberPattern: 'add_patient', patternList: 'add_patient', reminderList: 'use_tools', reminderUpcoming: 'use_tools', callScript: 'use_tools', createRatingLinks: 'use_tools', setWaStatus: 'use_tools',
   payrollPolicy: 'view_payroll', savePayrollPolicy: 'manage_payroll', staffPayGet: 'view_payroll', staffPaySave: 'manage_payroll', payAdjustSave: 'manage_payroll', payAdjustDelete: 'manage_payroll', leaveSave: 'manage_payroll', leaveDelete: 'manage_payroll', payrollCycle: 'view_payroll', payrollStaff: 'view_payroll', payrollMonth: 'view_payroll', payrollClose: 'manage_payroll', payrollReopen: 'manage_payroll',
   bioList: 'manage_staff', bioLink: 'manage_staff', bioUnlink: 'manage_staff', bioIngest: 'manage_staff', bioUnknown: 'manage_staff', bioReplay: 'manage_staff',
   staffCheck: 'mark_attendance', staffDay: 'view_calendar', staffMonth: 'view_calendar', staffList: 'view_calendar', historyMonth: 'view_audit', historyDay: 'view_audit',
-  addDoctorAppt: 'add_patient', duplicateGroups: 'edit_patient', ignoreDuplicates: 'edit_patient', mergePatients: 'delete_patient', mergeDuplicates: 'delete_patient', resetTags: 'manage_settings', resetNotifications: 'manage_settings', resetAutomation: 'manage_settings', lateAlerts: 'view_today', noShow: 'mark_attendance', listTagRules: 'manage_settings', saveTagRule: 'manage_settings', deleteTagRule: 'manage_settings', applyTagRules: 'manage_settings', dayReminders: 'use_tools', suggestTime: 'view_calendar', similarPatients: 'add_patient', addSessionToday: 'reschedule', pullToToday: 'reschedule', setCcAlert: 'edit_patient', updateDoctorAppt: 'edit_patient', setDoctorApptStatus: 'mark_attendance', archiveDoctorAppt: 'edit_patient', deleteDoctorAppt: 'delete_patient'
+  addDoctorAppt: 'add_patient', duplicateGroups: 'edit_patient', conflictAlerts: 'view_calendar', resolveConflicts: 'edit_patient', ignoreDuplicates: 'edit_patient', mergePatients: 'delete_patient', mergeDuplicates: 'delete_patient', resetTags: 'manage_settings', resetNotifications: 'manage_settings', resetAutomation: 'manage_settings', lateAlerts: 'view_today', noShow: 'mark_attendance', listTagRules: 'manage_settings', saveTagRule: 'manage_settings', deleteTagRule: 'manage_settings', applyTagRules: 'manage_settings', dayReminders: 'use_tools', suggestTime: 'view_calendar', similarPatients: 'add_patient', addSessionToday: 'reschedule', pullToToday: 'reschedule', setCcAlert: 'edit_patient', updateDoctorAppt: 'edit_patient', setDoctorApptStatus: 'mark_attendance', archiveDoctorAppt: 'edit_patient', deleteDoctorAppt: 'delete_patient'
 };
 const MONEY = new Set(['price', 'income', 'loss', 'revenue', 'paid', 'fee']);
 function redactMoney(v) { // users without view_income never receive amounts
@@ -81,7 +81,10 @@ class Service {
   }
   exportPatients(_a, _actor) { return this.db.all('SELECT name,phone,phone2,age,gender,address,notes,barcode code,status FROM patients ORDER BY name'); }
   saveLook({ patch }, actor) { const ok = ['lang', 'theme', 'fontScale', 'autoFit', 'fontPack', 'fontUi', 'fontHead', 'customCursor', 'reduceMotion', 'sounds']; const p = {}; for (const k of ok) if (k in patch) p[k] = patch[k]; const s = this.db.saveSettings(p); this._log(actor, 'settings.look', 'settings', null, Object.keys(p)); return s; }
-  saveSettings({ patch }, actor) { const s = this.db.saveSettings(patch); this._log(actor, 'settings.save', 'settings', null, Object.keys(patch)); return s; }
+  // notification / attendance-by-assignment switches are editable only with the 'alert_settings' permission
+  _alertKeys(patch, actor, only) { const K = ['alertPersistTherapy', 'alertPersistDoctor', 'alertPersistLate', 'attendByAssign']; const can = !actor || this._perms(actor).includes('alert_settings'); const out = {}; for (const k in patch) { if (K.includes(k)) { if (can) out[k] = !!patch[k]; } else if (!only) out[k] = patch[k]; } return out; }
+  saveAlertSettings({ patch }, actor) { const p = this._alertKeys(patch || {}, actor, true); if (!Object.keys(p).length) { const e = new Error('forbidden'); e.code = 'FORBIDDEN'; e.need = 'alert_settings'; throw e; } const s = this.db.saveSettings(p); this._log(actor, 'settings.alerts', 'settings', null, p); return s; }
+  saveSettings({ patch }, actor) { patch = this._alertKeys(patch || {}, actor); const s = this.db.saveSettings(patch); this._log(actor, 'settings.save', 'settings', null, Object.keys(patch)); return s; }
   getCatalog() {
     const d = this.db;
     const types = d.all('SELECT * FROM session_types ORDER BY id');
@@ -359,7 +362,7 @@ class Service {
     p.tags = this._tagsOf([id]).get(id) || []; p.tagIds = p.tags.map((t) => t.id);
     const bookings = this.db.all(`SELECT b.*, t.name type_name, d.name device_name, th.name therapist_name FROM bookings b LEFT JOIN session_types t ON t.id=b.type_id LEFT JOIN devices d ON d.id=b.device_id LEFT JOIN therapists th ON th.id=b.therapist_id WHERE b.patient_id=? AND b.status!='cancelled' ORDER BY b.date,b.time`, id);
     const today = this.today();
-    bookings.forEach((b) => { b.eff = this._eff(b, today); });
+    bookings.forEach((b) => { b.eff = this._eff(b, today); }); this._packLabels(bookings);
     const attended = bookings.filter((b) => b.eff === 'attended').length, missed = bookings.filter((b) => b.eff === 'missed').length;
     return { ...p, bookings, stats: { attended, missed, streak: this._streak(id, today), upcoming: bookings.filter((b) => b.eff === 'booked' && b.date >= today).length }, hints: this.patientHints({ id }) };
   }
@@ -376,10 +379,13 @@ class Service {
     const q = (extra, id, d) => this.db.all(`SELECT b.id,b.date,b.time,b.status,t.name type_name,d.name device_name FROM bookings b LEFT JOIN session_types t ON t.id=b.type_id LEFT JOIN devices d ON d.id=b.device_id WHERE b.patient_id=? AND b.status!='cancelled' AND ${extra} LIMIT 6`, id, d);
     return { number: n, matches: rows.map((r) => ({ id: r.id, name: r.name, status: r.status, today: q('b.date=? ORDER BY b.time', r.id, today), next: q("b.date>? AND b.status='booked' ORDER BY b.date,b.time", r.id, today).slice(0, 1) })) };
   }
-  searchPatients({ q = '', status = 'active', limit = 50 }) {
-    const like = `%${String(q).trim()}%`;
+  searchPatients({ q = '', status = 'active', limit = 50, groupId = null, tagId = null, incomplete = false }) {
+    const like = `%${String(q).trim()}%`; const extra = []; const ea = [];
+    if (groupId) { extra.push('AND group_id=?'); ea.push(Number(groupId)); }
+    if (tagId) { extra.push('AND id IN (SELECT patient_id FROM patient_tags WHERE tag_id=?)'); ea.push(Number(tagId)); }
+    if (incomplete) extra.push("AND id IN (SELECT patient_id FROM bookings WHERE status IN ('booked','arrived') AND (device_id IS NULL OR therapist_id IS NULL))");
     const st = status === 'archive' ? "('completed','archived')" : status === 'dropped' ? "('dropped')" : status === 'all' ? "('active','completed','archived','dropped','maintenance')" : "('active')";
-    const rows = this.db.all(`SELECT * FROM patients WHERE status IN ${st} AND (name LIKE ? OR phone LIKE ? OR phone2 LIKE ? OR barcode LIKE ?) ORDER BY name LIMIT ?`, like, like, like, like, limit);
+    const rows = this.db.all(`SELECT * FROM patients WHERE status IN ${st} AND (name LIKE ? OR phone LIKE ? OR phone2 LIKE ? OR barcode LIKE ?) ${extra.join(' ')} ORDER BY name LIMIT ?`, like, like, like, like, ...ea, limit);
     const tags = this._tagsOf(rows.map((r) => r.id));
     return rows.map((r) => ({ ...r, tags: tags.get(r.id) || [] }));
   }
@@ -416,6 +422,14 @@ class Service {
   }
 
   // -- bookings -----------------------------------------------------------------
+  // several packs (series) of the SAME session type for the SAME patient on the SAME day: number them 1,2,... (b.pack / b.packs); nothing is added when there is only one
+  _packLabels(rows) {
+    if (!rows || !rows.length) return rows; const pids = [...new Set(rows.map((r) => r.patient_id))], dates = [...new Set(rows.map((r) => r.date))];
+    const all = this.db.all(`SELECT patient_id,type_id,date,series_id FROM bookings WHERE status!='cancelled' AND series_id IS NOT NULL AND patient_id IN (${pids.map(() => '?').join(',')}) AND date IN (${dates.map(() => '?').join(',')})`, ...pids, ...dates);
+    const by = new Map(); for (const r of all) { const k = r.patient_id + '|' + r.type_id + '|' + r.date; if (!by.has(k)) by.set(k, new Set()); by.get(k).add(r.series_id); }
+    for (const r of rows) { const set = by.get(r.patient_id + '|' + r.type_id + '|' + r.date); if (set && set.size > 1 && r.series_id) { const ord = [...set].sort((a, b) => a - b); r.pack = ord.indexOf(r.series_id) + 1; r.packs = ord.length; } }
+    return rows;
+  }
   listBookings({ date, from, to, showAll = false, status = 'all', typeId, deviceId, therapistId, groupId, q = '', sort = 'time', dir = 'asc', limit = 60, offset = 0 }) {
     const today = this.today(); const w = ["b.status!='cancelled'"], a = [];
     if (!showAll) { if (date) { w.push('b.date=?'); a.push(date); } else { if (from) { w.push('b.date>=?'); a.push(from); } if (to) { w.push('b.date<=?'); a.push(to); } } }
@@ -432,7 +446,7 @@ class Service {
     const total = this.db.get(`SELECT COUNT(*) c ${base}`, ...a).c;
     const rows = this.db.all(`SELECT b.*, p.name patient_name, p.phone, p.phone2, p.gender, p.group_id, p.status patient_status, t.name type_name, d.name device_name, th.name therapist_name ${base} ORDER BY ${orderSql} LIMIT ? OFFSET ?`, ...a, limit, offset);
     const tags = this._tagsOf([...new Set(rows.map((r) => r.patient_id))]);
-    rows.forEach((r) => { r.eff = this._eff(r, today); r.tags = tags.get(r.patient_id) || []; });
+    rows.forEach((r) => { r.eff = this._eff(r, today); r.tags = tags.get(r.patient_id) || []; }); this._packLabels(rows);
     return { rows, total };
   }
   setAttendance({ id, attended }, actor) {
@@ -455,13 +469,15 @@ class Service {
     const done = this.db.get("SELECT COUNT(*) c FROM bookings WHERE patient_id=? AND status='attended'", pid).c;
     if (!left && done) this.db.run("UPDATE patients SET status='completed',status_at=? WHERE id=? AND status='active'", this.now(), pid);
   }
-  updateBooking({ id, date, time, deviceId, therapistId, typeId, note }, actor) {
+  updateBooking({ id, date, time, deviceId, therapistId, typeId, note, assignArrive }, actor) {
     const b = this.db.get('SELECT * FROM bookings WHERE id=?', id); if (!b) throw new Error('not found');
     const type = this.db.get('SELECT * FROM session_types WHERE id=?', typeId ?? b.type_id);
     const t = time || b.time; const pd = this._patDur(b.patient_id); const end = fromMin(toMin(t) + (pd || (type ? type.duration_min : toMin(b.end_time) - toMin(b.time))));
     this.db.run('UPDATE bookings SET date=?,time=?,end_time=?,device_id=?,therapist_id=?,type_id=?,note=? WHERE id=?', date || b.date, t, end, deviceId === undefined ? b.device_id : deviceId, therapistId === undefined ? b.therapist_id : therapistId, typeId ?? b.type_id, note ?? b.note, id);
     this._log(actor, 'booking.update', 'booking', id, { date, time });
-    return { conflicts: this.dayConflicts({ date: date || b.date }).filter((c) => c.bookingIds.includes(id)) };
+    // attendance by assignment (setting): giving a today's booked session to a therapist counts the patient as arrived; the therapist receives him
+    let arrived = false; if (assignArrive && therapistId && this.getSettings().attendByAssign && b.status === 'booked' && (date || b.date) === this.today()) { this.markArrived({ id }, actor); this._log(actor, 'arrive.assign', 'booking', id, { therapistId }); arrived = true; }
+    return { arrived, conflicts: this.dayConflicts({ date: date || b.date }).filter((c) => c.bookingIds.includes(id)) };
   }
   // bulk edit of existing sessions (e.g. set the device/therapist of 200 legacy patients' sessions without redistributing anything)
   updateBookings({ ids, deviceId, therapistId, typeId }, actor) {
@@ -664,6 +680,25 @@ class Service {
     return this.db.all(`SELECT b.id,b.patient_id,b.time,b.type_id,b.device_id,b.therapist_id,p.name,p.phone,p.phone2,p.gender,t.name type_name,d.name device_name FROM bookings b JOIN patients p ON p.id=b.patient_id LEFT JOIN session_types t ON t.id=b.type_id LEFT JOIN devices d ON d.id=b.device_id WHERE b.date=? AND b.status='booked' AND b.time IS NOT NULL ORDER BY b.time`, today)
       .map((b) => ({ id: b.id, patientId: b.patient_id, name: b.name, phone: b.phone || b.phone2 || '', time: b.time, late: nowM - mins(b.time), typeId: b.type_id, deviceId: b.device_id, typeName: b.type_name || '', deviceName: b.device_name || '', gender: b.gender }))
       .filter((b) => b.late >= lim);
+  }
+  // conflicts of the next N days with names + the system's own suggested move (shown in the notification centre)
+  conflictAlerts({ days = 7 } = {}) {
+    const from = this.today(), to = addDays(from, Math.max(1, Math.min(31, Number(days) || 7))); const out = detectConflicts(this._ctx(from), from, to);
+    const ids = [...new Set(out.flatMap((c) => c.bookingIds))]; if (!ids.length) return [];
+    const rows = this.db.all(`SELECT b.id,b.date,b.time,b.type_id,b.device_id,p.name patient_name,t.name type_name,d.name device_name FROM bookings b JOIN patients p ON p.id=b.patient_id LEFT JOIN session_types t ON t.id=b.type_id LEFT JOIN devices d ON d.id=b.device_id WHERE b.id IN (${ids.map(() => '?').join(',')})`, ...ids); const by = new Map(rows.map((r) => [r.id, r]));
+    const dn = new Map(this.getCatalog().devices.map((d) => [d.id, d.name]));
+    return out.map((c) => { const mv = by.get(c.bookingIds[c.bookingIds.length - 1]); return { key: c.kind + ':' + c.bookingIds.join('-'), date: c.date, kind: c.kind, bookingIds: c.bookingIds, moveId: mv ? mv.id : null, typeId: mv ? mv.type_id : null,
+      items: c.bookingIds.map((id) => by.get(id)).filter(Boolean).map((r) => ({ id: r.id, name: r.patient_name, time: r.time, typeName: r.type_name || '', deviceName: r.device_name || '' })),
+      suggestion: c.suggestion ? { ...c.suggestion, deviceName: dn.get(c.suggestion.deviceId) || '' } : null }; });
+  }
+  // automatic fix: move the later booking of each conflict to the suggested slot (re-checked one by one so earlier moves can't create a new clash)
+  resolveConflicts({ keys }, actor) {
+    const want = new Set(keys || []); const done = []; const skipped = [];
+    for (const c of this.conflictAlerts({ days: 31 })) {
+      if (!want.has(c.key)) continue; if (!c.suggestion || !c.moveId) { skipped.push(c.key); continue; }
+      try { this.updateBooking({ id: c.moveId, date: c.suggestion.date, time: c.suggestion.time, deviceId: c.suggestion.deviceId }, actor); done.push(c.key); } catch { skipped.push(c.key); }
+    }
+    this._log(actor, 'conflict.autofix', 'booking', null, { fixed: done.length, skipped: skipped.length }); return { fixed: done.length, skipped: skipped.length };
   }
   noShow({ id }, actor) { const b = this._bk(id); if (b.status === 'attended' || b.status === 'in_session') throw new Error('session already started'); this.db.run("UPDATE bookings SET status='noshow' WHERE id=?", id); this._log(actor, 'noshow', 'booking', id, { patient: b.patient_id }); return true; }
   // everyone booked for one session type on one day, with a ready WhatsApp text each (right-click on the type in a calendar day)

@@ -79,7 +79,8 @@ window.CD_PLANS = {
    "view_audit",
    "view_payroll",
    "manage_payroll",
-   "manual_tags"
+   "manual_tags",
+   "alert_settings"
   ],
   "manager": [
    "view_today",
@@ -103,7 +104,8 @@ window.CD_PLANS = {
    "view_audit",
    "view_payroll",
    "manage_payroll",
-   "manual_tags"
+   "manual_tags",
+   "alert_settings"
   ],
   "god": [
    "view_today",
@@ -127,7 +129,8 @@ window.CD_PLANS = {
    "view_audit",
    "view_payroll",
    "manage_payroll",
-   "manual_tags"
+   "manual_tags",
+   "alert_settings"
   ]
  },
  "PERMS": [
@@ -152,6 +155,7 @@ window.CD_PLANS = {
   "view_audit",
   "view_payroll",
   "manage_payroll",
-  "manual_tags"
+  "manual_tags",
+  "alert_settings"
  ]
 };
