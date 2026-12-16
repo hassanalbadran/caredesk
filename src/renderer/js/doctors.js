@@ -80,7 +80,7 @@ CD.views.doctors = async (root) => {
     const used = new Set(rows.map((r) => r.seq)); const lines = [...Array.from({ length: blank }, (_, i) => i + 1).filter((s) => !used.has(s)).map((s) => ({ blank: true, seq: s })), ...rows].sort((a, b) => (a.date || '').localeCompare(b.date || '') || a.seq - b.seq);
     const setS = (a, status) => CD.try(async () => { await CD.call('setDoctorApptStatus', { id: a.id, status }); drawQueue(); drawCal(); });
     const act = (icon, tip, fn, cls = '') => h('button.btn.ico.sm.flat', { class: cls, 'data-tip': tip, onclick: fn, html: ic(icon, 's') });
-    const therapy = (a) => CD.try(async () => { const m = a.phone ? (await CD.call('callerLookup', { number: a.phone })).matches : []; if (m.length) { CD.toast(t('dq.inSess')); CD.openProfile(m[0].id); } else CD.quickPatient({ name: a.patient_name, phone: a.phone || '', date: CD.iso(), onDone: () => CD.go('today') }); });
+    const therapy = (a) => CD.try(async () => { const m = a.phone ? (await CD.call('callerLookup', { number: a.phone })).matches : []; if (m.length) CD.editPatient(m[0].id, () => CD.go('today')); else CD.editPatient(null, () => CD.go('today'), { slot: { name: a.patient_name, phone: a.phone || '' } }); }); // the full sessions form: pick a group or count, device and therapist, and the whole package is laid out
     const wa = (a) => CD.try(async () => { if (!a.phone) throw new Error(t('dq.noPhone')); await CD.sys('whatsapp', { phone: a.phone, text: t('dq.waText', { name: a.patient_name, doctor: d.name, date: CD.fmtD(a.date), clinic: (CD.S.clinic && CD.S.clinic.name) || '' }) }); });
     const line = (a) => {
       if (a.blank) return h('tr.dq-blank', h('td', a.seq), h('td', { colSpan: 6 }, h('small.dim', t('dq.slot'))));

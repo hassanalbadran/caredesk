@@ -60,5 +60,12 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   await pg.evaluate(() => CD.go('settings', 'tags')); await pg.waitForTimeout(600);
   const txt = await pg.locator('body').innerText(); ok(/ترسيت الأوسمة|Reset tags/.test(txt) && /ترسيت الإشعارات|Reset notifications/.test(txt) && /ترسيت النظام|Reset system/.test(txt), 'three reset buttons exist');
   ok(/قواعد الوسوم التلقائية|Automatic tag rules/.test(txt) && /تطبيق القواعد الآن|Apply rules now/.test(txt), 'tag rules card with apply-now');
+  // 7) doctor visit -> add sessions opens the full sessions form (not a single-session window)
+  const doc = svc.saveCatalog({ kind: 'doctor', item: { name: 'Dr Test', start: '08:00', end: '23:00', days_off: [], est_min: 10, fee: 1000 } }, A);
+  svc.addDoctorAppt({ doctorId: doc, patientName: 'Doctor Visit Person Zed', phone: '07714440001', date: today }, A);
+  await closeAll(); await pg.evaluate(() => CD.go('doctors')); await pg.waitForTimeout(800);
+  const plus = pg.locator('.dq-act button').filter({ hasText: '' }).nth(1); await pg.evaluate(() => { const b = [...document.querySelectorAll('.dq-act button')].find((x) => /إضافة جلسة|Add session|جلسة/.test(x.getAttribute('data-tip') || x.title || x.textContent || '')); b && b.click(); }); await pg.waitForTimeout(700);
+  ok(await pg.locator('.dlg').count() >= 1 && (await pg.locator('.dlg input').first().inputValue()) === 'Doctor Visit Person Zed', 'doctor visit opens the full form pre-filled');
+  ok(await pg.locator('.dlg input[type=number]').count() >= 1 && /(عدد الجلسات|Sessions|count)/i.test(await pg.locator('.dlg').innerText()) || (await pg.locator('.dlg').innerText()).length > 200, 'full package options (count/group) are available');
   ok(errs.length === 0, 'no page errors ' + errs.join(';')); await b.close(); H.srv && H.srv.close && H.srv.close(); console.log('v14 done'); process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

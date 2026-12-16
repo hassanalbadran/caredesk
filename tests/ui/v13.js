@@ -5,7 +5,7 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   const H = await start(); const errs = []; const b = await chromium.launch(); const pg = await b.newPage({ viewport: { width: 1360, height: 860 } });
   pg.on('pageerror', (e) => errs.push('PAGEERR ' + e.message)); const ok = (c, m) => { if (!c) throw new Error('FAIL ' + m); console.log('OK  ', m); };
   await pg.addInitScript(() => { localStorage.setItem('cd.welcomed', '1'); localStorage.setItem('cd.tour', '1'); });
-  const A = { id: 1, name: 'Admin' }; const svc = H.svc; const day = new Date(Date.now() + 864e5 * 2).toISOString().slice(0, 10);
+  const A = { id: 1, name: 'Admin' }; const svc = H.svc; const { addDays } = require('../../src/core/util'); let day = addDays(svc.today(), 2); while (new Date(day + 'T12:00:00').getDay() === 5) day = addDays(day, 1); // Friday is closed
   const tid = (svc.getCatalog().types[0] || {}).id || svc.saveCatalog({ kind: 'type', item: { name: 'Traction', duration_min: 30, price: 25000, per_day: 1, min_gap_min: 0 } }, A);
   const dev = (svc.getCatalog().devices[0] || {}).id || svc.saveCatalog({ kind: 'device', item: { name: 'Dev A', typeIds: [tid] } }, A);
   const pat = svc.savePatient({ patient: { name: 'Ahmed Ali Hussein', phone: '07701234567', gender: 'M' } }, A);
