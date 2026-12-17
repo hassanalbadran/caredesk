@@ -383,3 +383,10 @@ dialog.dlg.full[open]{display:grid;place-items:center}dialog.dlg.full::backdrop{
 .tut-ring{position:fixed;z-index:1;border:2px solid var(--acc);border-radius:12px;box-shadow:0 0 0 9999px rgba(0,0,0,.55);pointer-events:none;transition:left var(--dur) var(--ease),top var(--dur) var(--ease),width var(--dur) var(--ease),height var(--dur) var(--ease)}
 .tut-card{position:fixed;z-index:2;width:min(360px,calc(100vw - 20px));margin:0}
 .tut-bar{height:4px;border-radius:4px;background:var(--surf2);overflow:hidden}.tut-bar i{display:block;height:100%;background:var(--acc);transition:width var(--dur) var(--ease)}
+/* v1.4.8: one focus ring, empty/loading/error states, key caps */
+:where(button,a,select,textarea,input:not([type=checkbox]):not([type=radio]),summary,[tabindex],[role=button]):focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.empty-st{display:grid;justify-items:center;gap:8px;text-align:center;padding:36px 16px;max-width:420px;margin:0 auto}.empty-st p{margin:0}.empty-ic{color:var(--dim);width:36px;height:36px;display:grid;place-items:center}
+.skel{display:grid;gap:12px;padding:8px 0}.skel i{display:block;height:44px;border-radius:var(--rs);background:linear-gradient(90deg,var(--surf2),var(--f4),var(--surf2));background-size:200% 100%;animation:skel 1.2s linear infinite}
+@keyframes skel{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.skel i{animation:none}}
+kbd{font:inherit;font-size:12px;padding:2px 8px;border:1px solid var(--line);border-bottom-width:2px;border-radius:var(--rs);background:var(--surf2);direction:ltr;unicode-bidi:isolate;display:inline-block}

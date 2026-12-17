@@ -72,7 +72,7 @@ CD.views.today = (root, arg) => {
     await CD.try(async () => {
       const r = await CD.call('listBookings', { date: st.date, showAll: st.showAll, status: st.status, typeId: st.typeId || undefined, deviceId: st.deviceId || undefined, therapistId: st.therapistId || undefined, q: st.q, sort: st.sort, dir: st.dir, limit: PAGE, offset: st.offset });
       st.total = r.total; r.rows.forEach((b) => tbody.append(rowEl(b))); st.offset += r.rows.length; st.done = st.offset >= r.total;
-      if (!r.total) tbody.append(h('tr', h('td', { colspan: 9, class: 'dim', style: { textAlign: 'center', padding: '28px' } }, t('none'))));
+      if (!r.total) tbody.append(h('tr', h('td', { colspan: 9 }, CD.empty({ icon: 'calendar', title: t('em.dayNone'), hint: t('em.dayNoneHint'), actions: [h('button.btn', { onclick: () => CD.go('calendar') }, ic('calendar', 's'), t('em.toCal'))] }))));
     }); st.loading = false;
   }
   const io = new IntersectionObserver((e) => { if (e[0].isIntersecting) load(); }, { root: tableWrap, rootMargin: '400px' });

@@ -40,7 +40,10 @@ CD.renderMeta = () => {
 };
 CD.go = (name, arg) => {
   CD.route = { name, arg }; document.querySelectorAll('.rail button').forEach((b) => b.classList.toggle('on', b.id === 'nav-' + name));
-  const main = $('#main'); main.replaceChildren(); const v = h('.view'); main.append(v); (CD.views[name] || (() => {}))(v, arg); if (CD.stackFilter) CD.stackFilter();
+  const main = $('#main'); main.replaceChildren(); const v = h('.view'); main.append(v);
+  let r; try { r = (CD.views[name] || (() => {}))(v, arg); } catch (e) { CD.pageError(v, e); }
+  if (r && r.then) { const sk = CD.skeleton(); const tm = setTimeout(() => { if (!v.childElementCount) v.append(sk); }, 200); r.then(() => { clearTimeout(tm); sk.remove(); }, (e) => { clearTimeout(tm); if (CD.route.name === name) CD.pageError(v, e); }); }
+  if (CD.stackFilter) CD.stackFilter();
 };
 CD.refresh = () => CD.go(CD.route.name, CD.route.arg);
 CD.logout = async () => { await CD.call('logout'); CD.user = null; CD.afterAuth(); };
