@@ -379,3 +379,7 @@ dialog.dlg.full[open]{display:grid;place-items:center}dialog.dlg.full::backdrop{
 .scn-msg{min-height:18px;font-size:12px}.scn-msg.ok{color:var(--ok)}.scn-msg.bad{color:var(--bad)}
 .scn-nf{grid-template-columns:auto 1fr auto;align-items:center}.scn-nfi{color:var(--warn)}
 .ltr{direction:ltr;unicode-bidi:plaintext;text-align:start}
+/* guided tour */
+.tut-ring{position:fixed;z-index:1;border:2px solid var(--acc);border-radius:12px;box-shadow:0 0 0 9999px rgba(0,0,0,.55);pointer-events:none;transition:left var(--dur) var(--ease),top var(--dur) var(--ease),width var(--dur) var(--ease),height var(--dur) var(--ease)}
+.tut-card{position:fixed;z-index:2;width:min(360px,calc(100vw - 20px));margin:0}
+.tut-bar{height:4px;border-radius:4px;background:var(--surf2);overflow:hidden}.tut-bar i{display:block;height:100%;background:var(--acc);transition:width var(--dur) var(--ease)}

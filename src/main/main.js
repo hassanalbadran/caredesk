@@ -260,6 +260,8 @@ const SYS = {
   scanAct: (a) => scan().act(a || {}),
   scanClose: () => { scan().hide(); return true; },
   scanTest: () => { needAdmin(); scan().show({ found: false, code: 'TEST' }); return true; },
+  tutGet: () => { const m = db.getSetting('tutorial.progress', {}) || {}; return m[actor ? actor.name : '_'] || null; },
+  tutSet: ({ v }) => { const m = db.getSetting('tutorial.progress', {}) || {}; m[actor ? actor.name : '_'] = { i: Math.max(0, Number(v && v.i) || 0), done: !!(v && v.done) }; db.setSetting('tutorial.progress', m); return true; },
   pasteText: () => clipboard.readText().slice(0, 20000),
   copyText: ({ text }) => { clipboard.writeText(String(text == null ? '' : text).slice(0, 200000)); return true; }, // the system clipboard from the main process always works (navigator.clipboard needs focus/permission)
   linkStatus: () => { if (!actor) return { available: false, state: 'not_logged_in' }; needAdmin(); return { available: !!cfg.hubUrl, enabled: linkCfg().enabled, signedIn: !!(cache.account && cache.account.session), center: linkInfo.center, error: linkInfo.error, role: db.getSetting('sync.role', 'primary'), sync: link().syncStatus(), ...link().status(), cfg: (() => { try { return cfgsync().status(); } catch { return null; } })() }; },

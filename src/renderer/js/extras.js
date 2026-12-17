@@ -5,17 +5,6 @@ const { h, t, ic } = CD;
 CD.addDict({
   'qm.theme': 'الثيم', 'qm.lang': 'اللغة', 'qm.font': 'حجم الخط', 'qm.tour': 'جولة تعريفية', 'qm.settings': 'كل الإعدادات', 'qm.license': 'الاشتراك والحساب', 'qm.switch': 'تبديل المستخدم', 'qm.plan': 'الباقة',
   'tour.next': 'التالي', 'tour.prev': 'السابق', 'tour.skip': 'تخطي', 'tour.done': 'ابدأ العمل', 'tour.of': '{a} من {b}', 'tour.replay': 'إعادة الجولة التعريفية', 
-  'tr.0': 'أهلاً بك في CareDesk جولة قصيرة تعرّفك على كل شيء. تقدر تتخطاها وتعيدها من الإعدادات.',
-  'tr.1': 'هذي الشاشة الرئيسية: تقويم الشهر. كل يوم فيه زر لكل نوع جلسة وعليه عدد المراجعين. الأيام المغلقة تظهر باهتة.',
-  'tr.2': 'اضغط زر نوع الجلسة ليفتح صفحة النوع وفيها بطاقة لكل جهاز (وقوائم المتأخرين والمنقطعين والإدامة)، واضغط الجهاز لتدخل جدول الساعات.',
-  'tr.3': 'جدول الساعات: كل ساعة مربع، والمراجعون دوائر مرقمة بالدور. اضغط الدائرة لمؤقت الجلسة، واسحبها لساعة أو يوم آخر، وكليك يمين على أي ساعة لإضافة جلسة أو لصق جلسة منسوخة.',
-  'tr.4': 'قسم المراجعين: أضف مراجعاً من زر «+»، وتجد قوائم المنتظمين والمنقطعين والإدامة والأرشيف.',
-  'tr.5': 'عند إضافة مراجع: اختر الجلسات، ثم «توزيع تلقائي» أو اسحب أول جلستين على أيام الشهر. الأيام الممتلئة تظهر بحدّ أحمر، وشبه الممتلئة بأصفر، ويمكنك اختيارها مع ذلك. والترتيب السريع يحفظ النمط باسم مفهوم مثل «أحد ثلاثاء خميس».',
-  'tr.6': 'الأدوات: إحصائيات حيّة للمدير، تذكيرات واتساب، دليل الاتصال، روابط التقييم، واستيراد/تصدير الأسماء.',
-  'tr.7': 'الجرس: تنبيهات الإدارة، وتنبيهات التنظيم (المؤقتات والمراجع التالي). يصلك أيضاً كل جديد وتحديثات البرنامج هنا.',
-  'tr.8': 'الإعدادات: أوقات الدوام، أنواع الجلسات والأجهزة، فئات المراجعين، مصمم الوصل، الصلاحيات الدقيقة، والمظهر.',
-  'tr.9': 'اضغط اسمك في الأعلى للإعدادات السريعة. وأي علامة ؟ تشرح لك العنصر بجانبها.',
-  'tr.10': 'زر الصيانة: «فحص وإصلاح» (أو Ctrl+Shift+D) يفحص النظام ويصلح الأعطال تلقائياً بعد حفظ نسخة أمان ولا يحذف أي مراجع أو جلسة. ويظهر لك وحده عند رصد مشكلة. بالتوفيق!',
   'so.title': 'تم تسجيل الخروج', 'so.acct': 'الدخول بحساب CareDesk',
   'dev.title': 'أدوات المطوّر', 'dev.code': 'رمز الدخول', 'dev.bad': 'الرمز غير صحيح', 'dev.net': 'الشبكة', 'dev.offline': 'فصل الشبكة (وضع بلا إنترنت)', 'dev.hb': 'اتصال بالخادم الآن', 'dev.errors': 'سجل الأخطاء', 'dev.clear': 'مسح السجل', 'dev.copy': 'نسخ التشخيص', 'dev.tools': 'فتح أدوات Chromium', 'dev.state': 'حالة النظام', 'dev.noerr': 'لا أخطاء', 'dev.open': 'فتح',
   'wm.text': 'نسخة تجريبية · CareDesk',
@@ -24,17 +13,6 @@ CD.addDict({
 }, {
   'qm.theme': 'Theme', 'qm.lang': 'Language', 'qm.font': 'Font size', 'qm.tour': 'Guided tour', 'qm.settings': 'All settings', 'qm.license': 'Subscription & account', 'qm.switch': 'Switch user', 'qm.plan': 'Plan',
   'tour.next': 'Next', 'tour.prev': 'Back', 'tour.skip': 'Skip', 'tour.done': 'Start working', 'tour.of': '{a} of {b}', 'tour.replay': 'Replay guided tour', 
-  'tr.0': 'Welcome to CareDesk A short tour. You can skip it and replay it from Settings.',
-  'tr.1': 'Main screen: the month calendar. Each day has a button per session type with the number of patients. Closed days look faded.',
-  'tr.2': 'Click a session type to open its page with a card per device (plus laggard, dropped-out and maintenance lists); click a device to open the hour grid.',
-  'tr.3': 'Hour grid: every hour is a square and patients are numbered circles in turn order. Click a circle for the session timer, drag it to another hour or day, and right-click any hour to add a session or paste a copied one.',
-  'tr.4': 'Patients: add one with "+", and find active, dropped-out, maintenance and archived lists.',
-  'tr.5': 'When adding a patient: pick sessions, then Auto distribute or drag the first two onto the month. Full days get a red border and nearly-full days yellow, and you can still pick them. Quick patterns are saved with a plain name like "Sun Tue Thu".',
-  'tr.6': 'Tools: live manager statistics, WhatsApp reminders, call guide, rating links and import/export of names.',
-  'tr.7': 'Bell: admin alerts and organisational alerts (timers, next patient). News and app updates arrive here too.',
-  'tr.8': 'Settings: working hours, session types and devices, patient classes, receipt designer, granular permissions, and look.',
-  'tr.9': 'Click your name at the top for quick settings. Any ? icon explains the item beside it.',
-  'tr.10': 'Maintenance: "Check & repair" (or Ctrl+Shift+D) scans the system and repairs faults automatically after saving a safety copy, never deleting any patient or session. It also appears by itself when a problem is detected. Good luck!',
   'so.title': 'Signed out', 'so.acct': 'Sign in with CareDesk account',
   'dev.title': 'Developer tools', 'dev.code': 'Access code', 'dev.bad': 'Wrong code', 'dev.net': 'Network', 'dev.offline': 'Cut network (offline mode)', 'dev.hb': 'Contact server now', 'dev.errors': 'Error log', 'dev.clear': 'Clear log', 'dev.copy': 'Copy diagnostics', 'dev.tools': 'Open Chromium DevTools', 'dev.state': 'System state', 'dev.noerr': 'No errors', 'dev.open': 'Open',
   'wm.text': 'Trial version · CareDesk',
@@ -102,30 +80,7 @@ CD.renderReceiptHTML = (...a) => {
   return html.includes('</body>') ? html.replace('</body>', wm + '</body>') : html + wm;
 };
 
-// ---- guided tour ----
-CD.tour = (force) => {
-  if (!force && localStorage.getItem('cd.tour')) return;
-  const steps = [
-    { go: 'calendar', sel: null }, { go: 'calendar', sel: '#main .fcal' }, { go: 'calendar', sel: '#main .fday .tbtn, #main .fcal' }, { go: 'calendar', sel: '#nav-calendar' }, { go: 'patients', sel: '#nav-patients' },
-    { go: 'patients', sel: '#main .view .btn.pri, #main .view button' }, { go: 'tools', sel: '#nav-tools' }, { go: 'calendar', sel: '#bell' }, { go: 'settings', sel: '#nav-settings' }, { go: 'calendar', sel: '#ttl-meta' }, { go: 'calendar', sel: '#ttl-meta' }];
-  let i = 0; const ring = h('div', { style: { position: 'fixed', border: '2px solid var(--acc)', borderRadius: '12px', boxShadow: '0 0 0 9999px rgba(0,0,0,.55)', pointerEvents: 'none', transition: 'all .35s var(--ease)', zIndex: 1 } });
-  const card = h('div.pop', { popover: 'manual', style: { maxWidth: '340px', position: 'fixed', zIndex: 2 } }); document.body.append(ring, card);
-  const end = () => { localStorage.setItem('cd.tour', '1'); ring.remove(); try { card.hidePopover(); } catch { /* ok */ } card.remove(); CD.go('calendar'); };
-  const show = () => {
-    const s = steps[i]; if (CD.route.name !== s.go && CD.perms.includes('view_today')) CD.go(s.go);
-    setTimeout(() => {
-      const el = s.sel ? document.querySelector(s.sel) : null; const r = el ? el.getBoundingClientRect() : { left: innerWidth / 2 - 1, top: innerHeight / 2 - 1, width: 2, height: 2 };
-      Object.assign(ring.style, { left: r.left - 6 + 'px', top: r.top - 6 + 'px', width: r.width + 12 + 'px', height: r.height + 12 + 'px', display: el ? '' : 'none' });
-      card.replaceChildren(h('div', { style: { display: 'grid', gap: '10px' } }, h('div', { style: { lineHeight: 1.8 } }, t('tr.' + i)), h('small.dim', t('tour.of', { a: i + 1, b: steps.length })),
-        h('.row', h('button.btn.flat.sm', { onclick: end }, t('tour.skip')), h('.sp'), i ? h('button.btn.sm', { onclick: () => { i--; show(); } }, t('tour.prev')) : null, h('button.btn.pri.sm', { onclick: () => { if (i === steps.length - 1) end(); else { i++; show(); } } }, i === steps.length - 1 ? t('tour.done') : t('tour.next')))));
-      try { card.hidePopover(); } catch { /* ok */ } card.showPopover();
-      const cr = card.getBoundingClientRect(); let top = r.top + r.height + 14; if (top + cr.height > innerHeight - 10) top = Math.max(10, r.top - cr.height - 14); if (!el) top = innerHeight / 2 - cr.height / 2;
-      card.style.top = top + 'px'; card.style.left = Math.min(Math.max(10, r.left + r.width / 2 - cr.width / 2), innerWidth - cr.width - 10) + 'px';
-    }, 120);
-  };
-  show();
-};
-const baseEnter = CD.enterApp; CD.enterApp = async (...a) => { await baseEnter(...a); setTimeout(() => CD.tour(), 600); };
+// the guided tour lives in tutorial.js
 
 // ---- developer panel (F12 + code) ----
 CD.devPanel = async () => {
