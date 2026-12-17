@@ -20,7 +20,9 @@ const DEFAULTS = {
   alertPersistTherapy: true,  // call-centre session requests stay on screen until acknowledged (else a normal 3 s toast)
   alertPersistDoctor: false,  // call-centre doctor bookings stay on screen
   alertPersistLate: true,     // late-patient urgent card stays on screen
-  attendByAssign: false,      // assigning a therapist to today's session marks the patient as arrived (the therapist then receives the patient)
+  scanEnabled: true,          // barcode scans (keyboard-wedge) open the floating patient card
+  scanGlobal: false,          // also listen while CareDesk is in the background (needs the optional rustcatch module)
+  autoCheckinTherapyOnAssign: true, // assigning a therapist to a THERAPY session of today marks the patient as arrived (doctor visits are never affected; off = the secretary marks attendance by hand)
   lateAlertMin: 30,           // a booked patient who has not arrived this many minutes after the start gets an urgent alert
   absenceWarnAfter: 3,        // consecutive missed sessions => flagged as "dropped-out risk" (منقطع)
   absenceRemoveAfter: 5,      // consecutive missed sessions => remove future bookings

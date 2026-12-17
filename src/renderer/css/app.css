@@ -367,3 +367,15 @@ dialog.dlg.full[open]{display:grid;place-items:center}dialog.dlg.full::backdrop{
 
 .ns-card.ns-late{border:1px solid var(--bad,#c0392b);border-inline-start:4px solid var(--bad,#c0392b);background:color-mix(in srgb,var(--bad,#c0392b) 10%,var(--f1))}.ns-card.ns-late .ns-h{color:var(--bad,#c0392b)}
 #nstack .ns-card[hidden]{display:none}#nstack.in-dlg .ns-p{display:none}#nstack.in-dlg{bottom:auto;top:56px}
+/* barcode card (scan.html: small always-on-top window) */
+.scn-body{background:var(--f2);overflow:hidden}
+.scn{display:grid;gap:10px;padding:14px;height:100vh;align-content:start;background:var(--surf);border:1px solid var(--line);animation:pop var(--dur) var(--ease)}
+.scn-h{display:flex;align-items:flex-start;gap:8px}.scn-who{flex:1;min-width:0}.scn-nm{display:block;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scn-x{border:0;background:transparent;color:var(--dim);width:28px;height:28px;border-radius:var(--rs);display:grid;place-items:center}.scn-x:hover,.scn-x:focus-visible{background:var(--surf2);color:var(--tx)}
+.scn-s{padding:10px;border-radius:var(--rs);background:var(--surf2);display:grid;gap:4px}.scn-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.scn-pill{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--dim)}
+.scn-pill.st-arrived{color:var(--ok);border-color:var(--ok)}.scn-pill.st-in_session{color:var(--warn);border-color:var(--warn)}
+.scn-a{display:flex;flex-wrap:wrap;gap:6px}.scn-a .btn{flex:1 1 auto;justify-content:center;white-space:nowrap}
+.scn-msg{min-height:18px;font-size:12px}.scn-msg.ok{color:var(--ok)}.scn-msg.bad{color:var(--bad)}
+.scn-nf{grid-template-columns:auto 1fr auto;align-items:center}.scn-nfi{color:var(--warn)}
+.ltr{direction:ltr;unicode-bidi:plaintext;text-align:start}

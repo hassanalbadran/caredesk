@@ -20,7 +20,7 @@ function start(port = 0) {
     let f = req.url.split('?')[0]; if (f === '/bridge.js') { res.setHeader('content-type', 'text/javascript'); return res.end(bridge); }
     if (f === '/' || f === '/index.html') { let html = fs.readFileSync(path.join(root, 'index.html'), 'utf8').replace('<script src="js/core.js">', '<script src="/bridge.js"></script><script src="js/core.js">'); res.setHeader('content-type', 'text/html'); return res.end(html); }
     const p = path.join(root, f); if (!p.startsWith(root) || !fs.existsSync(p)) { res.statusCode = 404; return res.end(); }
-    res.setHeader('content-type', f.endsWith('.css') ? 'text/css' : f.endsWith('.js') ? 'text/javascript' : 'application/octet-stream'); res.end(fs.readFileSync(p));
+    res.setHeader('content-type', f.endsWith('.css') ? 'text/css' : f.endsWith('.js') ? 'text/javascript' : f.endsWith('.html') ? 'text/html' : 'application/octet-stream'); res.end(fs.readFileSync(p));
   });
   return new Promise((ok) => srv.listen(port, () => ok({ srv, sys, db, svc, url: 'http://127.0.0.1:' + srv.address().port })));
 }

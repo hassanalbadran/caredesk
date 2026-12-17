@@ -17,7 +17,7 @@ const PERM_OF = { // method -> permission needed (others need no permission)
   payrollPolicy: 'view_payroll', savePayrollPolicy: 'manage_payroll', staffPayGet: 'view_payroll', staffPaySave: 'manage_payroll', payAdjustSave: 'manage_payroll', payAdjustDelete: 'manage_payroll', leaveSave: 'manage_payroll', leaveDelete: 'manage_payroll', payrollCycle: 'view_payroll', payrollStaff: 'view_payroll', payrollMonth: 'view_payroll', payrollClose: 'manage_payroll', payrollReopen: 'manage_payroll',
   bioList: 'manage_staff', bioLink: 'manage_staff', bioUnlink: 'manage_staff', bioIngest: 'manage_staff', bioUnknown: 'manage_staff', bioReplay: 'manage_staff',
   staffCheck: 'mark_attendance', staffDay: 'view_calendar', staffMonth: 'view_calendar', staffList: 'view_calendar', historyMonth: 'view_audit', historyDay: 'view_audit',
-  addDoctorAppt: 'add_patient', duplicateGroups: 'edit_patient', conflictAlerts: 'view_calendar', resolveConflicts: 'edit_patient', ignoreDuplicates: 'edit_patient', mergePatients: 'delete_patient', mergeDuplicates: 'delete_patient', resetTags: 'manage_settings', resetNotifications: 'manage_settings', resetAutomation: 'manage_settings', lateAlerts: 'view_today', noShow: 'mark_attendance', listTagRules: 'manage_settings', saveTagRule: 'manage_settings', deleteTagRule: 'manage_settings', applyTagRules: 'manage_settings', dayReminders: 'use_tools', suggestTime: 'view_calendar', similarPatients: 'add_patient', addSessionToday: 'reschedule', pullToToday: 'reschedule', setCcAlert: 'edit_patient', updateDoctorAppt: 'edit_patient', setDoctorApptStatus: 'mark_attendance', archiveDoctorAppt: 'edit_patient', deleteDoctorAppt: 'delete_patient'
+  addDoctorAppt: 'add_patient', duplicateGroups: 'edit_patient', conflictAlerts: 'view_calendar', scanLookup: 'view_today', resolveConflicts: 'edit_patient', ignoreDuplicates: 'edit_patient', mergePatients: 'delete_patient', mergeDuplicates: 'delete_patient', resetTags: 'manage_settings', resetNotifications: 'manage_settings', resetAutomation: 'manage_settings', lateAlerts: 'view_today', noShow: 'mark_attendance', listTagRules: 'manage_settings', saveTagRule: 'manage_settings', deleteTagRule: 'manage_settings', applyTagRules: 'manage_settings', dayReminders: 'use_tools', suggestTime: 'view_calendar', similarPatients: 'add_patient', addSessionToday: 'reschedule', pullToToday: 'reschedule', setCcAlert: 'edit_patient', updateDoctorAppt: 'edit_patient', setDoctorApptStatus: 'mark_attendance', archiveDoctorAppt: 'edit_patient', deleteDoctorAppt: 'delete_patient'
 };
 const MONEY = new Set(['price', 'income', 'loss', 'revenue', 'paid', 'fee']);
 function redactMoney(v) { // users without view_income never receive amounts
@@ -82,7 +82,7 @@ class Service {
   exportPatients(_a, _actor) { return this.db.all('SELECT name,phone,phone2,age,gender,address,notes,barcode code,status FROM patients ORDER BY name'); }
   saveLook({ patch }, actor) { const ok = ['lang', 'theme', 'fontScale', 'autoFit', 'fontPack', 'fontUi', 'fontHead', 'customCursor', 'reduceMotion', 'sounds']; const p = {}; for (const k of ok) if (k in patch) p[k] = patch[k]; const s = this.db.saveSettings(p); this._log(actor, 'settings.look', 'settings', null, Object.keys(p)); return s; }
   // notification / attendance-by-assignment switches are editable only with the 'alert_settings' permission
-  _alertKeys(patch, actor, only) { const K = ['alertPersistTherapy', 'alertPersistDoctor', 'alertPersistLate', 'attendByAssign']; const can = !actor || this._perms(actor).includes('alert_settings'); const out = {}; for (const k in patch) { if (K.includes(k)) { if (can) out[k] = !!patch[k]; } else if (!only) out[k] = patch[k]; } return out; }
+  _alertKeys(patch, actor, only) { const K = ['alertPersistTherapy', 'alertPersistDoctor', 'alertPersistLate', 'autoCheckinTherapyOnAssign']; const can = !actor || this._perms(actor).includes('alert_settings'); const out = {}; for (const k in patch) { if (K.includes(k)) { if (can) out[k] = !!patch[k]; } else if (!only) out[k] = patch[k]; } return out; }
   saveAlertSettings({ patch }, actor) { const p = this._alertKeys(patch || {}, actor, true); if (!Object.keys(p).length) { const e = new Error('forbidden'); e.code = 'FORBIDDEN'; e.need = 'alert_settings'; throw e; } const s = this.db.saveSettings(p); this._log(actor, 'settings.alerts', 'settings', null, p); return s; }
   saveSettings({ patch }, actor) { patch = this._alertKeys(patch || {}, actor); const s = this.db.saveSettings(patch); this._log(actor, 'settings.save', 'settings', null, Object.keys(patch)); return s; }
   getCatalog() {
@@ -476,7 +476,7 @@ class Service {
     this.db.run('UPDATE bookings SET date=?,time=?,end_time=?,device_id=?,therapist_id=?,type_id=?,note=? WHERE id=?', date || b.date, t, end, deviceId === undefined ? b.device_id : deviceId, therapistId === undefined ? b.therapist_id : therapistId, typeId ?? b.type_id, note ?? b.note, id);
     this._log(actor, 'booking.update', 'booking', id, { date, time });
     // attendance by assignment (setting): giving a today's booked session to a therapist counts the patient as arrived; the therapist receives him
-    let arrived = false; if (assignArrive && therapistId && this.getSettings().attendByAssign && b.status === 'booked' && (date || b.date) === this.today()) { this.markArrived({ id }, actor); this._log(actor, 'arrive.assign', 'booking', id, { therapistId }); arrived = true; }
+    let arrived = false; if (assignArrive && therapistId && this.getSettings().autoCheckinTherapyOnAssign && b.status === 'booked' && (date || b.date) === this.today()) { this.markArrived({ id }, actor); this._log(actor, 'arrive.assign', 'booking', id, { therapistId }); arrived = true; }
     return { arrived, conflicts: this.dayConflicts({ date: date || b.date }).filter((c) => c.bookingIds.includes(id)) };
   }
   // bulk edit of existing sessions (e.g. set the device/therapist of 200 legacy patients' sessions without redistributing anything)
@@ -680,6 +680,16 @@ class Service {
     return this.db.all(`SELECT b.id,b.patient_id,b.time,b.type_id,b.device_id,b.therapist_id,p.name,p.phone,p.phone2,p.gender,t.name type_name,d.name device_name FROM bookings b JOIN patients p ON p.id=b.patient_id LEFT JOIN session_types t ON t.id=b.type_id LEFT JOIN devices d ON d.id=b.device_id WHERE b.date=? AND b.status='booked' AND b.time IS NOT NULL ORDER BY b.time`, today)
       .map((b) => ({ id: b.id, patientId: b.patient_id, name: b.name, phone: b.phone || b.phone2 || '', time: b.time, late: nowM - mins(b.time), typeId: b.type_id, deviceId: b.device_id, typeName: b.type_name || '', deviceName: b.device_name || '', gender: b.gender }))
       .filter((b) => b.late >= lim);
+  }
+  // barcode scan -> everything the floating card needs: the patient, and today's nearest live session (upcoming first, else the last one that already started)
+  scanLookup({ code }) {
+    const c = String(code || '').trim().toUpperCase(); if (!c) return null;
+    const p = this.db.get('SELECT id,name,phone,barcode,status FROM patients WHERE barcode=?', c); if (!p) return null;
+    const mins = (x) => { const [a, b] = String(x || '').split(':').map(Number); return a * 60 + (b || 0); }; const nowM = this._nowMin();
+    const rows = this.db.all("SELECT b.id,b.time,b.status,b.type_id,b.device_id,b.therapist_id,t.name type_name,d.name device_name,h.name therapist_name FROM bookings b LEFT JOIN session_types t ON t.id=b.type_id LEFT JOIN devices d ON d.id=b.device_id LEFT JOIN therapists h ON h.id=b.therapist_id WHERE b.patient_id=? AND b.date=? AND b.status IN ('booked','arrived','in_session','attended') ORDER BY b.time", p.id, this.today());
+    const live = rows.filter((r) => r.status !== 'attended'); const pick = live.find((r) => mins(r.time) + 15 >= nowM) || live[live.length - 1] || null;
+    const b = pick ? { id: pick.id, time: pick.time, status: pick.status, typeName: pick.type_name || '', deviceName: pick.device_name || '', therapistName: pick.therapist_name || '' } : null;
+    return { patient: { id: p.id, name: p.name, phone: p.phone || '', barcode: p.barcode, archived: p.status !== 'active' }, booking: b, todayCount: rows.length };
   }
   // conflicts of the next N days with names + the system's own suggested move (shown in the notification centre)
   conflictAlerts({ days = 7 } = {}) {

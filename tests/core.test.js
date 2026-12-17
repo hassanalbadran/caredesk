@@ -336,12 +336,43 @@ test('S3: conflict alerts + auto-fix, patient filters, pack labels, attendance b
   // attendance by assignment (off by default; only with the flag and for today's booked session)
   const p4 = mk('توكيل حضور', '07701110004'); const th = o.svc.saveCatalog({ kind: 'therapist', item: { name: 'معالج توكيل', deviceIds: [o.devA] } }, o.A);
   const bk = o.db.get('SELECT 1 x').x && o.svc.addBooking({ patientId: p4.id, typeId: o.type, date: o.svc.today(), hour: 15, time: '15:00', deviceId: o.devA }, o.A);
-  let u = o.svc.updateBooking({ id: bk.id, therapistId: th, assignArrive: true }, o.A); assert.strictEqual(u.arrived, false); assert.strictEqual(o.db.get('SELECT status FROM bookings WHERE id=?', bk.id).status, 'booked');
-  o.svc.saveAlertSettings({ patch: { attendByAssign: true } }, o.A); u = o.svc.updateBooking({ id: bk.id, therapistId: th, assignArrive: true }, o.A); assert.strictEqual(u.arrived, true); assert.strictEqual(o.db.get('SELECT status FROM bookings WHERE id=?', bk.id).status, 'arrived');
+  o.svc.saveAlertSettings({ patch: { autoCheckinTherapyOnAssign: false } }, o.A); let u = o.svc.updateBooking({ id: bk.id, therapistId: th, assignArrive: true }, o.A); assert.strictEqual(u.arrived, false, 'switch off: stays manual'); assert.strictEqual(o.db.get('SELECT status FROM bookings WHERE id=?', bk.id).status, 'booked');
+  assert.strictEqual(o.svc.getSettings().autoCheckinTherapyOnAssign !== undefined, true); o.svc.saveAlertSettings({ patch: { autoCheckinTherapyOnAssign: true } }, o.A); u = o.svc.updateBooking({ id: bk.id, therapistId: th, assignArrive: true }, o.A); assert.strictEqual(u.arrived, true); assert.strictEqual(o.db.get('SELECT status FROM bookings WHERE id=?', bk.id).status, 'arrived');
   // without the flag in the call (other editors) nothing is auto-arrived
   const bk2 = o.svc.addBooking({ patientId: p4.id, typeId: o.type, date: o.svc.today(), hour: 16, time: '16:00', deviceId: o.devA }, o.A); assert.strictEqual(o.svc.updateBooking({ id: bk2.id, therapistId: th }, o.A).arrived, false);
   // alert settings need their own permission
   const sec = { id: 999, name: 'sec', role: 'secretary', perms: ['view_today'] }; o.svc._perms = (a) => (a === sec ? ['view_today', 'manage_settings'] : require('../src/core/defaults').PERMS);
-  o.svc.saveSettings({ patch: { attendByAssign: false, lateAlertMin: 40 } }, sec); assert.strictEqual(o.svc.getSettings().attendByAssign, true, 'manage_settings alone cannot change alert keys'); assert.strictEqual(o.svc.getSettings().lateAlertMin, 40);
-  assert.throws(() => o.svc.saveAlertSettings({ patch: { attendByAssign: false } }, sec), /forbidden/);
+  o.svc.saveSettings({ patch: { autoCheckinTherapyOnAssign: false, lateAlertMin: 40 } }, sec); assert.strictEqual(o.svc.getSettings().autoCheckinTherapyOnAssign, true, 'manage_settings alone cannot change alert keys'); assert.strictEqual(o.svc.getSettings().lateAlertMin, 40);
+  assert.throws(() => o.svc.saveAlertSettings({ patch: { autoCheckinTherapyOnAssign: false } }, sec), /forbidden/);
+});
+
+test('S4 barcode scan: detector ignores slow typing, dedupes 3 s, lookup returns the nearest session today', () => {
+  const { createDetector, keyChar } = require('../src/core/scanner');
+  assert.strictEqual(keyChar('KeyA'), 'A'); assert.strictEqual(keyChar('Digit7'), '7'); assert.strictEqual(keyChar('NumpadEnter'), 'ENTER'); assert.strictEqual(keyChar('Shift'), null);
+  let t = 1000; const d = createDetector({}); const feed = (s, gap) => { let r = null; for (const ch of s) { t += gap; r = d.push(ch, t) || r; } t += gap; return d.push('Enter', t) || r; };
+  assert.strictEqual(feed('CD000123', 10), 'CD000123');          // fast = scanner
+  t += 1000; assert.strictEqual(feed('CD000123', 10), null);      // same code inside 3 s
+  t += 4000; assert.strictEqual(feed('CD000123', 10), 'CD000123'); // after 3 s it counts again
+  t += 4000; assert.strictEqual(feed('CD000999', 120), null);     // a person typing slowly
+  t += 4000; assert.strictEqual(feed('AB', 10), null);            // too short
+  const o = setup(at(2026, 11, 23, 9, 0)); const today = o.svc.today();
+  const { id } = o.svc.savePatient({ patient: { name: 'Scan Me', phone: '0770' }, bookings: [{ type_id: o.type, device_id: o.devA, date: today, time: '10:00' }, { type_id: o.type, device_id: o.devA, date: today, time: '12:00' }] }, o.A);
+  const code = o.svc.getPatient({ id }).barcode; assert.ok(code);
+  const r = o.svc.scanLookup({ code: code.toLowerCase() }); assert.strictEqual(r.patient.id, id); assert.strictEqual(r.booking.time, '10:00'); assert.strictEqual(r.todayCount, 2); assert.strictEqual(r.patient.archived, false);
+  assert.strictEqual(o.svc.scanLookup({ code: 'NOPE0001' }), null);
+  assert.ok(o.svc._perms(o.A).includes('view_today'));
+});
+
+test('S4 scan window module: one key source at a time, hidden while typing in a field, nothing shown when signed out', async () => {
+  const { create } = require('../src/main/scanwin'); const shown = []; let editing = false, actor = { id: 1 };
+  const mkWin = () => ({ isDestroyed: () => false, isFocused: () => true, webContents: { executeJavaScript: async () => editing } });
+  const o = setup(at(2026, 11, 23, 9, 0)); const { id } = o.svc.savePatient({ patient: { name: 'Zed' }, bookings: [{ type_id: o.type, device_id: o.devA, date: o.svc.today(), time: '10:00' }] }, o.A);
+  const code = o.svc.getPatient({ id }).barcode;
+  const m = create({ BrowserWindow: function () {}, globalShortcut: { register() {}, unregister() {} }, screen: {}, getWin: mkWin, getSvc: () => o.svc, getActor: () => actor, emitMain() {}, loadGlobal: () => { throw new Error('none'); } });
+  const spy = []; const scanTo = async (c) => { for (const ch of c) await m._feed(ch, false); await m._feed('Enter', false); };
+  const unsub = m.subscribe((x) => spy.push(x.code));
+  editing = true; await scanTo(code); assert.deepStrictEqual(spy, []);          // typing in a CareDesk input: ignored
+  assert.strictEqual(m.status().globalAvailable, false);
+  await m._feed('A', true); assert.strictEqual(spy.length, 0);                    // global feed ignored while the hook is off
+  unsub();
 });

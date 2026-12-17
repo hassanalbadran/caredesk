@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, shell, dialog, session, Menu, Tray, nativeImage, Notification, clipboard, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, session, Menu, Tray, nativeImage, Notification, clipboard, powerSaveBlocker, globalShortcut, screen } = require('electron');
 const path = require('path'); const fs = require('fs');
 const { DB } = require('../core/db'); const { Service } = require('../core/service');
 const { License, getFingerprint, getFingerprintAsync } = require('../core/license');
@@ -198,6 +198,9 @@ function localActor(name, role, perms) {
   return { id: s.id, name: s.name };
 }
 
+// barcode scanner card (see scanwin.js): keys come from this window, or from the optional global hook when enabled in Settings
+let scanInst = null;
+const scan = () => scanInst || (scanInst = require('./scanwin').create({ BrowserWindow, globalShortcut, screen, getWin: () => win, getSvc: () => svc, getActor: () => actor, emitMain: (ch, p) => emit(ch, p) }));
 ipcMain.handle('cd:call', wrap((method, args) => {
   gate();
   if (method === 'loginSecretary') { const r = svc.loginSecretary(args || {}); if (r.ok) actor = { id: r.secretary.id, name: r.secretary.name }; return r; }
@@ -252,6 +255,11 @@ const SYS = {
     try { await apiStart(); } catch (e) { db.setSetting('s.callApi', { ...next, enabled: false }); throw e; } return SYS.apiStatus(); },
   apiKeyCreate: ({ name, scopes }) => { needAdmin(); const a = require('./callapi'); const sc = (scopes || []).filter((x) => a.SCOPES.includes(x)); const nm = String(name || '').trim().slice(0, 40); if (!nm || !sc.length) throw new Error('name and scopes required');
     const key = a.newKey(); const list = apiKeys(); list.push({ id: require('crypto').randomBytes(4).toString('hex'), name: nm, scopes: sc, hash: a.hashKey(key), created: Date.now() }); db.setSetting('apikeys', list); return { key, ...SYS.apiStatus() }; }, // the key is shown once, only its hash is stored
+  scanStatus: () => { needAdmin(); return scan().status(); },
+  scanSet: ({ enabled, global }) => { needAdmin(); svc.call('saveSettings', { patch: { scanEnabled: !!enabled, scanGlobal: !!global } }, actor); scan().apply(); return scan().status(); },
+  scanAct: (a) => scan().act(a || {}),
+  scanClose: () => { scan().hide(); return true; },
+  scanTest: () => { needAdmin(); scan().show({ found: false, code: 'TEST' }); return true; },
   pasteText: () => clipboard.readText().slice(0, 20000),
   copyText: ({ text }) => { clipboard.writeText(String(text == null ? '' : text).slice(0, 200000)); return true; }, // the system clipboard from the main process always works (navigator.clipboard needs focus/permission)
   linkStatus: () => { if (!actor) return { available: false, state: 'not_logged_in' }; needAdmin(); return { available: !!cfg.hubUrl, enabled: linkCfg().enabled, signedIn: !!(cache.account && cache.account.session), center: linkInfo.center, error: linkInfo.error, role: db.getSetting('sync.role', 'primary'), sync: link().syncStatus(), ...link().status(), cfg: (() => { try { return cfgsync().status(); } catch { return null; } })() }; },
@@ -391,7 +399,7 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(({ url }) => { if (ALLOWED_EXTERNAL.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   // developer tools only through the code-protected panel: native shortcuts are blocked, any other opening is closed and reported
-  win.webContents.on('before-input-event', (e, i) => { const k = String(i.key || '').toLowerCase(); if (i.type === 'keyDown' && i.control && i.shift && !i.alt && i.code === 'KeyD') { e.preventDefault(); emit('diag:open'); return; } if (i.type === 'keyDown' && (k === 'f12' || (i.control && i.shift && ['i', 'j', 'c'].includes(k)))) { e.preventDefault(); if (win.webContents.isDevToolsOpened() && Date.now() > devUntil) win.webContents.closeDevTools(); } });
+  win.webContents.on('before-input-event', (e, i) => { try { scan().onInput(e, i); } catch { /* the scanner never blocks typing */ } const k = String(i.key || '').toLowerCase(); if (i.type === 'keyDown' && i.control && i.shift && !i.alt && i.code === 'KeyD') { e.preventDefault(); emit('diag:open'); return; } if (i.type === 'keyDown' && (k === 'f12' || (i.control && i.shift && ['i', 'j', 'c'].includes(k)))) { e.preventDefault(); if (win.webContents.isDevToolsOpened() && Date.now() > devUntil) win.webContents.closeDevTools(); } });
   win.webContents.on('devtools-opened', () => { if (Date.now() > devUntil) { try { win.webContents.closeDevTools(); } catch { /* ignore */ } report('E802', 'devtools opened outside the unlock flow'); } });
   win.webContents.on('render-process-gone', (_e, d) => { report('E901', 'renderer process gone: ' + (d && d.reason)); dog().onGone(d && d.reason); });
   win.on('unresponsive', () => { try { fs.appendFileSync(path.join(dataDir(), 'health.log'), JSON.stringify({ t: new Date().toISOString(), ev: 'window-unresponsive' }) + '\n'); } catch { /* ignore */ } });
@@ -419,7 +427,7 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   session.defaultSession.webRequest.onHeadersReceived((d, cb) => cb({ responseHeaders: { ...d.responseHeaders, 'Content-Security-Policy': ["default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"] } }));
   session.defaultSession.setPermissionRequestHandler((_w, p, cb) => cb(p === 'clipboard-read' || p === 'clipboard-sanitized-write'));
-  boot(); createWindow(); try { powerSaveBlocker.start('prevent-app-suspension'); dog().start(); } catch { /* ignore */ }
+  boot(); createWindow(); try { scan().apply(); } catch { /* ignore */ } try { powerSaveBlocker.start('prevent-app-suspension'); dog().start(); } catch { /* ignore */ }
   setTimeout(() => { if (!verifyIntegrity()) return; }, 2500); // file-integrity scan after the window is up (it reads every source file: slow on a cold disk with antivirus)
   setTimeout(() => { ensureFp().catch(() => {}); }, 1500); // device fingerprint in the background (cached after the first run)
   setTimeout(() => { try { if (!pending) fs.rmSync(UPD_FILE(), { force: true }); } catch { /* ignore */ } }, 15000); // leftover installer from a finished update
@@ -430,6 +438,7 @@ app.whenReady().then(() => {
   // sweep walks every active patient (synchronously): once at start-up, then when the day changes or after 3 hours, never every few minutes
   let sweptDay = '', sweptAt = 0; setInterval(() => { try { const d = new Date().toDateString(); if (d === sweptDay && Date.now() - sweptAt < 3600000) return; if (!PAID || lic.status().canUse) { sweptDay = d; sweptAt = Date.now(); const r = svc.sweep({}, { name: 'system' }); if (r && (r.warned || r.dropped)) emit('notify', r); } } catch { /* ignore */ } }, 15 * 60000);
 });
+app.on('will-quit', () => { try { globalShortcut.unregisterAll(); } catch { /* ignore */ } });
 app.on('quit', () => { try { msInst && msInst.stop(); } catch { /* ignore */ } try { dogInst && dogInst.stop(); } catch { /* ignore */ }
    if (pending && !applying && !sessionEnding) applyUpdate(false); }); // closed by the user -> install the downloaded update silently
 app.on('window-all-closed', () => { try { db && db.close(); } catch { /* ignore */ } app.quit(); });

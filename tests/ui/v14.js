@@ -53,9 +53,9 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   // 5) late patient: urgent card on top, no-show clears it
   const lp = svc.savePatient({ patient: { name: 'Late Patient', phone: '07713330001', gender: 'M' } }, A);
   svc.db.run("INSERT INTO bookings(patient_id,type_id,device_id,date,time,end_time,status,seq,total) VALUES(?,?,?,?,?,?,?,?,?)", lp.id, tid, dev, today, '00:05', '00:35', 'booked', 1, 1);
-  await pg.evaluate(() => CD.late.poll()); await pg.waitForSelector('.ns-late', { timeout: 5000 }); ok((await pg.locator('.ns-late').first().innerText()).includes('Late Patient'), 'urgent late card shown');
+  await pg.evaluate(() => CD.late.poll()); await pg.waitForSelector('.ns-late', { timeout: 5000 }); ok(await pg.locator('.ns-late', { hasText: 'Late Patient' }).count() === 1, 'urgent late card shown');
   ok(await pg.locator('.ns-late .btn').count() >= 4, 'four quick actions on the late card');
-  await pg.locator('.ns-late button', { hasText: /لم يحضر|No-show/ }).click(); await pg.waitForTimeout(700); ok(await pg.locator('.ns-late').count() === 0, 'card clears after no-show');
+  await pg.locator('.ns-late', { hasText: 'Late Patient' }).locator('button', { hasText: /لم يحضر|No-show/ }).click(); await pg.waitForTimeout(700); ok(await pg.locator('.ns-late', { hasText: 'Late Patient' }).count() === 0, 'card clears after no-show');
   // 6) reset buttons in Settings > Tags
   await pg.evaluate(() => CD.go('settings', 'tags')); await pg.waitForTimeout(600);
   const txt = await pg.locator('body').innerText(); ok(/ترسيت الأوسمة|Reset tags/.test(txt) && /ترسيت الإشعارات|Reset notifications/.test(txt) && /ترسيت النظام|Reset system/.test(txt), 'three reset buttons exist');
