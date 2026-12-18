@@ -11,7 +11,7 @@ class AuthException : Exception("unauthorized")
 class OfflineException : Exception("offline")
 class ApiException(message: String) : Exception(message)
 
-/** The only network door: the therapist site's /auth/* and /api/* (the same ones the web app uses). */
+/** The only network door: the therapist site's auth and api routes (the same ones the web app uses). */
 object Api {
     private fun call(method: String, path: String, body: JSONObject?, token: String?): JSONObject {
         val conn = URL(BuildConfig.BASE_URL + path).openConnection() as HttpURLConnection
