@@ -29,7 +29,7 @@ CD.showGap = async (notice) => {
 };
 
 CD.views.today = (root, arg) => {
-  const st = { mode: (arg && arg.mode) || 'tree', date: (arg && arg.date) || CD.iso(), showAll: false, status: 'all', typeId: '', therapistId: (arg && arg.therapistId) || '', deviceId: '', sort: 'time', dir: 'asc', q: '', offset: 0, total: 0, loading: false, done: false };
+  const st = { showEmpty: (() => { try { return localStorage.getItem('cd.todayEmpty') === '1'; } catch { return false; } })(), mode: (arg && arg.mode) || 'tree', date: (arg && arg.date) || CD.iso(), showAll: false, status: 'all', typeId: '', therapistId: (arg && arg.therapistId) || '', deviceId: '', sort: 'time', dir: 'asc', q: '', offset: 0, total: 0, loading: false, done: false };
   const stats = h('.grid.g4'), tbody = h('tbody'), sentinel = h('div', { style: { height: '1px' } }), cat = { types: [], devices: [], therapists: [] };
   const head = h('.hd');
   const q = h('input.in', { placeholder: t('search'), style: { width: '0', padding: '0', opacity: 0, border: 0, transition: 'all 220ms var(--ease)' } });
@@ -38,11 +38,12 @@ CD.views.today = (root, arg) => {
   const fbtn = h('button.btn.ico', { 'data-tip': t('filters'), html: ic('filter') });
   fbtn.onclick = () => CD.popover(fbtn, filterPanel());
   const allBtn = h('button.btn', { onclick: () => { st.showAll = !st.showAll; allBtn.classList.toggle('pri', st.showAll); reload(); } }, t('showAll'));
+  const emptyBtn = h('button.btn', { 'data-act': 'empty', 'aria-pressed': 'false', onclick: () => { st.showEmpty = !st.showEmpty; try { localStorage.setItem('cd.todayEmpty', st.showEmpty ? '1' : '0'); } catch { /* ok */ } reload(); } });
   const dateLbl = h('b', { style: { minWidth: '150px', textAlign: 'center' } });
   const nav = h('.row', h('button.btn.ico', { onclick: () => { st.date = CD.addDays(st.date, -1); reload(); }, html: ic(CD.lang === 'ar' ? 'right' : 'left') }), dateLbl, h('button.btn.ico', { onclick: () => { st.date = CD.addDays(st.date, 1); reload(); }, html: ic(CD.lang === 'ar' ? 'left' : 'right') }), h('button.btn.sm', { onclick: () => { st.date = CD.iso(); reload(); } }, t('today')));
   const confl = h('button.btn.ico', { hidden: true, style: { color: 'var(--warn)' }, html: ic('warn') });
   const modeBtn = h('button.btn.ico', { 'data-act': 'mode', onclick: () => { st.mode = st.mode === 'tree' ? 'list' : 'tree'; reload(); } });
-  head.append(h('h1.h1', t('today.title')), nav, confl, h('.sp'), q, sbtn, fbtn, allBtn, modeBtn);
+  head.append(h('h1.h1', t('today.title')), nav, confl, h('.sp'), q, sbtn, fbtn, emptyBtn, allBtn, modeBtn);
   const th = (k, sortKey) => h('th', sortKey ? { class: 'clk', onclick: () => { st.dir = st.sort === sortKey && st.dir === 'asc' ? 'desc' : 'asc'; st.sort = sortKey; reload(); } } : {}, t(k), sortKey && st.sort === sortKey ? h('span', { html: ' ' + ic(st.dir === 'asc' ? 'up' : 'down', 's') }) : null);
   const tableWrap = h('.card', { style: { padding: 0, overflow: 'auto', maxHeight: 'calc(100vh - 330px)' } });
   const drawTable = () => CD.mount(tableWrap, h('table.tbl', h('thead', h('tr', th('seq'), th('name', 'name'), th('phoneL'), th('time', 'time'), th('type', 'type'), th('device', 'device'), th('therapist', 'therapist'), th('attended', 'status'), th('actions'))), tbody, ), sentinel);
@@ -76,29 +77,17 @@ CD.views.today = (root, arg) => {
     }); st.loading = false;
   }
   const io = new IntersectionObserver((e) => { if (e[0].isIntersecting) load(); }, { root: tableWrap, rootMargin: '400px' });
-  // Types -> devices -> hours: each session type is a section, each device a column, each hour a line holding that hour's patients (no long name list)
-  const treeWrap = h('div', { 'data-view': 'tree', style: { display: 'grid', gap: '10px' } });
-  const chip = (b) => { const on = b.eff === 'attended'; const el = h('span.pc-chip', { class: on ? 'done' : b.status === 'arrived' ? 'arrived' : b.eff === 'missed' ? 'missed' : '', 'data-id': b.id, style: { display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '2px 4px 2px 8px', border: '1px solid var(--line)', borderRadius: '999px', fontSize: '13px', background: on ? 'color-mix(in srgb,var(--ok, #2e9e5b) 14%, transparent)' : b.status === 'arrived' ? 'color-mix(in srgb,var(--acc) 16%, transparent)' : b.eff === 'missed' ? 'color-mix(in srgb,var(--bad, #c0392b) 12%, transparent)' : 'transparent' } },
-    h('button.flat', { type: 'button', style: { all: 'unset', cursor: 'pointer' }, onclick: () => CD.bookingInfo(b, b.device_name || ''), 'data-tip': `${CD.fmtT(b.time)}${b.therapist_name ? ' · ' + b.therapist_name : ''}` }, b.patient_name, b.pack ? h('small.dim', ' ' + CD.packTag(b)) : null),
-    h('button.att', { type: 'button', class: on ? 'on' : '', 'aria-label': t('attended'), html: ic('check', 's'), onclick: () => CD.try(async () => { if (on && !(await CD.confirm(t('undoAtt')))) return; const r = await CD.call('setAttendance', { id: b.id, attended: !on }); reload(); CD.badge(); if (r.notice) CD.showGap(r.notice); }) }));
-    return CD.onCtx(el, () => CD.sessionMenu(b, { onDone: () => reload() })); };
+  // Types -> devices -> hour blocks (board.js): sessions are cards, empty hours can be shown or folded, cards drag between hours and devices
+  const treeWrap = h('div.tb-wrap', { 'data-view': 'tree' });
   async function loadTree() {
-    const r = await CD.call('listBookings', { date: st.date, status: st.status, typeId: st.typeId || undefined, deviceId: st.deviceId || undefined, therapistId: st.therapistId || undefined, q: st.q, sort: 'time', dir: 'asc', limit: 2000, offset: 0 }).catch(() => ({ rows: [], total: 0 }));
-    const byType = new Map(); for (const b of r.rows) { const k = b.type_id || 0; if (!byType.has(k)) byType.set(k, []); byType.get(k).push(b); }
-    const types = cat.types.filter((x) => byType.has(x.id) || !st.q).filter((x) => !st.typeId || String(x.id) === String(st.typeId)); if (byType.has(0)) types.push({ id: 0, name: '—', _none: true });
-    if (!r.rows.length) return CD.mount(treeWrap, h('.card', { style: { padding: '28px', textAlign: 'center' } }, h('span.dim', t('td.empty'))));
-    CD.mount(treeWrap, types.map((ty) => { const rows = byType.get(ty.id) || []; const dn = rows.filter((b) => b.eff === 'attended').length;
-      const devs = cat.devices.filter((d) => (d.typeIds || []).includes(ty.id) && (!st.deviceId || String(d.id) === String(st.deviceId))).map((d) => ({ id: d.id, name: d.name })); if (rows.some((b) => !b.device_id)) devs.push({ id: null, name: t('td.noDev') });
-      for (const b of rows) if (b.device_id && !devs.some((d) => d.id === b.device_id)) devs.push({ id: b.device_id, name: b.device_name || '#' + b.device_id });
-      return h('.card', { 'data-type': ty.id, style: { padding: '12px', display: 'grid', gap: '10px' } }, h('.row', { style: { gap: '8px', alignItems: 'center' } }, h('b', { style: { fontSize: '16px' } }, ty.name), h('span.pill', `${rows.length} ${t('td.sessions')}`), h('span.pill.ok', `${dn} ${t('td.done')}`)),
-        h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(240px,1fr))', gap: '10px' } }, devs.map((dv) => { const dr = rows.filter((b) => (b.device_id || null) === dv.id); const hrs = [...new Set(dr.map((b) => b.time.slice(0, 2)))].sort();
-          return h('.card.ins', { 'data-dev': dv.id, style: { padding: '8px', display: 'grid', gap: '6px', alignContent: 'start' } }, h('.row', h('b', dv.name), h('.sp'), h('small.dim', dr.length || t('td.noSess'))),
-            hrs.map((hh) => h('.row', { style: { gap: '8px', alignItems: 'flex-start' } }, h('b', { style: { minWidth: '44px', fontVariantNumeric: 'tabular-nums' } }, CD.fmtT(hh + ':00')), h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '4px', flex: 1 } }, dr.filter((b) => b.time.slice(0, 2) === hh).map(chip)))));
-        })));
-    }));
+    const [r, hours] = await Promise.all([
+      CD.call('listBookings', { date: st.date, status: st.status, typeId: st.typeId || undefined, deviceId: st.deviceId || undefined, therapistId: st.therapistId || undefined, q: st.q, sort: 'time', dir: 'asc', limit: 2000, offset: 0 }).catch(() => ({ rows: [], total: 0 })),
+      CD.call('dayHours', { date: st.date }).catch(() => ({ closed: false, open: '09:00', close: '17:00' }))]);
+    if (!r.rows.length && !st.showEmpty) return CD.mount(treeWrap, CD.empty({ icon: 'calendar', title: t('td.empty'), hint: t('em.dayNoneHint'), actions: [h('button.btn.pri', { onclick: () => emptyBtn.click() }, t('tb.showEmpty')), h('button.btn', { onclick: () => CD.go('calendar') }, ic('calendar', 's'), t('em.toCal'))] }));
+    CD.todayBoard({ wrap: treeWrap, rows: r.rows, cat, st, hours, reload });
   }
   async function reload() {
-    const tree = st.mode === 'tree' && !st.showAll; modeBtn.innerHTML = ic(tree ? 'list' : 'layers'); modeBtn.dataset.tip = tree ? t('td.list') : t('td.tree'); modeBtn.hidden = st.showAll; tableWrap.style.display = tree ? 'none' : ''; treeWrap.style.display = tree ? 'grid' : 'none';
+    const tree = st.mode === 'tree' && !st.showAll; emptyBtn.hidden = !tree; emptyBtn.classList.toggle('pri', !!st.showEmpty); emptyBtn.setAttribute('aria-pressed', String(!!st.showEmpty)); emptyBtn.textContent = st.showEmpty ? t('tb.hideEmpty') : t('tb.showEmpty'); modeBtn.innerHTML = ic(tree ? 'list' : 'layers'); modeBtn.dataset.tip = tree ? t('td.list') : t('td.tree'); modeBtn.hidden = st.showAll; tableWrap.style.display = tree ? 'none' : ''; treeWrap.style.display = tree ? 'block' : 'none';
     if (tree) { dateLbl.textContent = CD.fmtD(st.date) + (st.date === CD.iso() ? ' · ' + t('today') : ''); await loadTree(); loadStats(); return; }
     tbody.replaceChildren(); st.offset = 0; st.done = false; dateLbl.textContent = st.showAll ? t('showAll') : CD.fmtD(st.date) + (st.date === CD.iso() ? ' · ' + t('today') : '');
     drawTable(); await load(); loadStats();

@@ -97,6 +97,37 @@ module.exports = {
   },
   dayLoads({ dates }) { const out = {}; for (const d of [...new Set(dates || [])].slice(0, 400)) { const r = this.dayLoad({ date: d }); out[d] = { level: r.all.level, ratio: r.all.ratio, count: r.all.count, cap: r.all.cap }; } return out; },
 
+  // opening hours of one day for the Today board: { closed, open:'HH:MM', close:'HH:MM' }
+  dayHours({ date }) { const w = dayWindow(this.getSettings(), date); return w ? { closed: false, open: fromMin(w.open), close: fromMin(w.close) } : { closed: true, open: '09:00', close: '17:00' }; },
+  // Drag & drop on the Today board. scope 'one' = this session only; 'following' = this one and the same patient's later sessions of the same series/type
+  // (same device change and/or same new start time, each on its own day). Never moves silently into a clash: the reason comes back by name and time.
+  moveSession({ id, time, deviceId, scope = 'one' }, actor) {
+    const { conflictsFor } = require('./scheduler'); const b = this.db.get('SELECT * FROM bookings WHERE id=?', id); if (!b) throw new Error('not found');
+    if (b.status === 'attended' || b.status === 'in_session') { const e = new Error('LOCKED_BOOKING'); e.code = 'LOCKED_BOOKING'; throw e; }
+    const dev = deviceId === undefined ? b.device_id : deviceId; const newT = time || b.time; const devChanged = dev !== b.device_id, timeChanged = newT !== b.time;
+    if (!devChanged && !timeChanged) return { ok: true, moved: 0, skipped: [] };
+    const names = (ids) => new Map(this.db.all(`SELECT b2.id, p.name, b2.time, b2.end_time FROM bookings b2 JOIN patients p ON p.id=b2.patient_id WHERE b2.id IN (${ids.map(() => '?').join(',') || 0})`, ...ids).map((x) => [x.id, x]));
+    const check = (row, t, d) => {
+      const win = dayWindow(this.getSettings(), row.date); const dur = toMin(row.end_time) - toMin(row.time); const st = toMin(t), en = st + dur; const issues = [];
+      if (!win) issues.push({ kind: 'off_day' }); else if (st < win.open || en > win.close) issues.push({ kind: 'outside_hours' });
+      const ctx = this._ctx(row.date); const hits = conflictsFor(ctx, { date: row.date, s: st, e: en, deviceId: d, therapistId: row.therapist_id, patientId: row.patient_id }, [row.id]);
+      const nm = names(hits.map((h) => h.booking.id).filter((x) => x > 0));
+      for (const h of hits) { const o = nm.get(h.booking.id); issues.push({ kind: h.kind, with: o ? o.name : null, from: o ? o.time : null, to: o ? o.end_time : null }); }
+      return issues;
+    };
+    const apply = (row) => { const t = timeChanged ? newT : row.time; const d = devChanged ? dev : row.device_id; const dur = toMin(row.end_time) - toMin(row.time);
+      this.db.run('UPDATE bookings SET time=?,end_time=?,device_id=? WHERE id=?', t, fromMin(toMin(t) + dur), d, row.id); this._log(actor, 'booking.move', 'booking', row.id, { date: row.date, time: t, dev: d, scope }); };
+    const first = check(b, timeChanged ? newT : b.time, devChanged ? dev : b.device_id);
+    if (first.length) return { ok: false, issues: first, date: b.date };
+    return this.db.tx(() => {
+      apply(b); let moved = 1; const skipped = [];
+      if (scope === 'following') {
+        const rest = this.db.all("SELECT * FROM bookings WHERE patient_id=? AND type_id IS ? AND date>? AND status='booked' AND (series_id=? OR series_id IS NULL) ORDER BY date,time", b.patient_id, b.type_id, b.date, b.series_id);
+        for (const r of rest) { const iss = check(r, timeChanged ? newT : r.time, devChanged ? dev : r.device_id); if (iss.length) skipped.push({ date: r.date, issues: iss }); else { apply(r); moved++; } }
+      }
+      return { ok: true, moved, skipped };
+    });
+  },
   // ---- drag & drop: move a booking to (date, hour, device). Placed after the last session already in that hour.
   moveBooking({ id, date, hour, deviceId }, actor) {
     const b = this.db.get('SELECT * FROM bookings WHERE id=?', id); if (!b) throw new Error('not found');

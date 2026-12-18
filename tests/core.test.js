@@ -376,3 +376,33 @@ test('S4 scan window module: one key source at a time, hidden while typing in a 
   await m._feed('A', true); assert.strictEqual(spy.length, 0);                    // global feed ignored while the hook is off
   unsub();
 });
+
+test('S5 remembered pattern made for other session types still places every package, several packages share each day', () => {
+  const o = setup(at(2026, 11, 22)); const t2 = o.svc.saveCatalog({ kind: 'type', item: { name: 'Exercise', duration_min: 30, price: 10000, per_day: 1, min_gap_min: 0 } }, o.A);
+  const d2 = o.svc.saveCatalog({ kind: 'device', item: { name: 'Dev C', typeIds: [t2] } }, o.A);
+  const pattern = { days: [{ off: 0, types: [t2] }, { off: 2, types: [t2] }, { off: 4, types: [t2] }], period: 7 }; // remembered for another type only
+  const r = o.svc.planFromPattern({ pattern, packages: [{ typeId: o.type, count: 30, deviceId: o.devA }, { typeId: t2, count: 30, deviceId: d2 }], startDate: '2026-11-22' });
+  assert.strictEqual(r.unplaced, 0); assert.strictEqual(r.bookings.length, 60); assert.strictEqual(r.adapted, true);
+  const byDay = {}; r.bookings.forEach((b) => { (byDay[b.date] = byDay[b.date] || []).push(b.type_id); });
+  assert.ok(Object.values(byDay).every((ts) => ts.length === 2 && new Set(ts).size === 2), 'both packages on every active day');
+  const same = o.svc.planFromPattern({ pattern: { days: [{ off: 0, types: [o.type, t2] }], period: 2 }, packages: [{ typeId: o.type, count: 4 }, { typeId: t2, count: 4 }], startDate: '2026-11-22' });
+  assert.strictEqual(same.adapted, false); assert.strictEqual(same.unplaced, 0);
+});
+
+test('S5 moveSession: one day or all following days, clashes come back by name and time, locked sessions refuse', () => {
+  const o = setup(at(2026, 11, 22, 8, 0)); const mk = (name, date, dev, time) => o.svc.savePatient({ patient: { name }, bookings: [{ type_id: o.type, device_id: dev, date, time }] }, o.A).id;
+  const days = ['2026-11-23', '2026-11-24', '2026-11-25'];
+  const a = o.svc.savePatient({ patient: { name: 'Mover' }, bookings: days.map((date) => ({ type_id: o.type, device_id: o.devA, date, time: '10:00' })) }, o.A).id;
+  mk('Blocker', '2026-11-24', o.devB, '11:00');
+  const rows = () => o.db.all("SELECT id,date,time,device_id FROM bookings WHERE patient_id=? ORDER BY date", a);
+  const [r1] = rows();
+  const one = o.svc.moveSession({ id: r1.id, time: '11:00', deviceId: o.devB, scope: 'one' }, o.A); assert.strictEqual(one.ok, true); assert.strictEqual(one.moved, 1);
+  assert.deepStrictEqual(rows().map((x) => x.time), ['11:00', '10:00', '10:00']);
+  const clash = o.svc.moveSession({ id: rows()[1].id, time: '11:00', deviceId: o.devB, scope: 'one' }, o.A); assert.strictEqual(clash.ok, false);
+  assert.ok(clash.issues.some((i) => i.kind === 'device' && i.with === 'Blocker' && i.from === '11:00'), 'names who holds the device and when');
+  const back = o.svc.moveSession({ id: r1.id, time: '12:00', scope: 'following' }, o.A); assert.strictEqual(back.moved, 3); assert.deepStrictEqual(rows().map((x) => x.time), ['12:00', '12:00', '12:00']);
+  const mix = o.svc.moveSession({ id: r1.id, time: '12:00', deviceId: o.devA, scope: 'following' }, o.A); assert.strictEqual(mix.moved, 3);
+  o.db.run("UPDATE bookings SET status='in_session' WHERE id=?", r1.id);
+  assert.throws(() => o.svc.moveSession({ id: r1.id, time: '13:00' }, o.A), /LOCKED/);
+  assert.strictEqual(o.svc.dayHours({ date: '2026-11-23' }).closed, false);
+});

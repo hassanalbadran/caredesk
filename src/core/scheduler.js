@@ -118,9 +118,16 @@ function distributePattern(ctx, o) {
   const remain = new Map(); o.packages.forEach((p) => remain.set(p.typeId, { ...p, left: p.count }));
   let left = [...remain.values()].reduce((n, p) => n + p.left, 0); const total = left; const placed = []; let unplaced = 0;
   const isOpen = (d) => !!dayWindow(ctx.settings, d);
-  const useful = new Set(o.pattern.days.flatMap((d) => d.types)); // types the pattern can never place are reported, not looped on
+  let pattern = o.pattern; let adapted = false;
+  // A remembered pattern was made for other session types. Keep its rhythm (which weekdays) but give every active day one session of EVERY package of this patient,
+  // otherwise the whole package would be reported as unplaceable although the days are free.
+  if (o.packages.some((p) => !pattern.days.some((d) => d.types.includes(p.typeId)))) {
+    const slots = o.packages.flatMap((p) => Array(Math.max(1, (ctx.types.get(p.typeId) || {}).per_day || 1)).fill(p.typeId));
+    pattern = { ...pattern, days: pattern.days.map((d) => ({ ...d, types: slots })) }; adapted = true;
+  }
+  const useful = new Set(pattern.days.flatMap((d) => d.types)); // types the pattern can never place are reported, not looped on
   for (const r of remain.values()) if (!useful.has(r.typeId)) { unplaced += r.left; left -= r.left; r.left = 0; }
-  for (const tg of targets(o.pattern, o.startDate, isOpen)) {
+  for (const tg of targets(pattern, o.startDate, isOpen)) {
     if (left <= 0) break;
     let date = tg.date, prevEnd = 0, tries = 0;
     for (const typeId of tg.types) {
@@ -137,14 +144,15 @@ function distributePattern(ctx, o) {
         }
         if (!slot) { date = addDays(date, 1); prevEnd = 0; }
       }
-      if (!slot) { unplaced += r.left; left -= r.left; r.left = 0; continue; }
+      if (!slot) { r.miss = (r.miss || 0) + 1; if (r.miss >= 6) { unplaced += r.left; left -= r.left; r.left = 0; } continue; } // one bad day must not discard the whole package
+      r.miss = 0;
       const row = { id: -(placed.length + 1), patient_id: o.patientId, device_id: r.deviceId || null, therapist_id: r.therapistId || null, type_id: typeId, date, time: slot.time, end_time: slot.end, status: 'booked' };
       ctx.occ.add(row); placed.push(row); r.left--; left--; prevEnd = Math.max(prevEnd, toMin(slot.end) + (type.min_gap_min || 0));
     }
   }
   placed.forEach((p) => ctx.occ.remove(p.id));
   placed.sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : 1));
-  return { placed: placed.map(({ id, ...r }, i) => ({ ...r, seq: i + 1, total })), unplaced };
+  return { placed: placed.map(({ id, ...r }, i) => ({ ...r, seq: i + 1, total })), unplaced, adapted };
 }
 
 // ---- conflicts + suggestions ------------------------------------------------
