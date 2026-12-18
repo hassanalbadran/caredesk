@@ -64,7 +64,7 @@ CD.addDict({
         if (!here.length && !hours.closed) { run = run ? { ...run, to: hr } : { from: hr, to: hr }; } else flush();
         const used = here.reduce((n, b) => n + (m(b.end_time) - m(b.time)), 0);
         const row = h('.tb-hr', { class: (here.length ? '' : 'empty ') + (hr === nowH ? 'now' : ''), 'data-hour': hr }, h('.tb-t', CD.fmtT(String(hr).padStart(2, '0') + ':00'), hr === nowH ? h('i', t('tb.now')) : null),
-          h('.tb-body', here.map(card), !here.length ? h('button.tb-add', { type: 'button', 'aria-label': t('tb.addHere'), onclick: book(ty.id, dv.id, hr) }, h('span', { html: ic('plus', 's') }), t('tb.book')) : (used < 50 && show ? h('button.tb-add.slim', { type: 'button', 'aria-label': t('tb.addHere'), onclick: book(ty.id, dv.id, hr), html: ic('plus', 's') }) : null)));
+          h('.tb-body', here.map(card), !here.length ? h('button.tb-add', { type: 'button', 'aria-label': t('tb.addHere'), onclick: book(ty.id, dv.id, hr) }, h('span', { html: ic('plus', 's') }), h('span.tb-lbl', t('tb.book'))) : (used < 50 && show ? h('button.tb-add.slim', { type: 'button', 'aria-label': t('tb.addHere'), onclick: book(ty.id, dv.id, hr), html: ic('plus', 's') }) : null)));
         col.append(target(row, ty.id, dv.id, hr, dr));
       }
       flush(); return col;
@@ -74,7 +74,7 @@ CD.addDict({
     CD.mount(wrap, h('small.dim.tb-hint', t('tb.dragHint')), types.map((ty) => { const tr = byType.get(ty.id) || []; const dn = tr.filter((b) => b.eff === 'attended').length;
       const devs = cat.devices.filter((d) => (d.typeIds || []).includes(ty.id) && (!st.deviceId || String(d.id) === String(st.deviceId))).map((d) => ({ id: d.id, name: d.name })); if (tr.some((b) => !b.device_id)) devs.push({ id: null, name: t('td.noDev') });
       for (const b of tr) if (b.device_id && !devs.some((d) => d.id === b.device_id)) devs.push({ id: b.device_id, name: b.device_name || '#' + b.device_id });
-      return h('section.tb-type', { 'data-type': ty.id, style: { '--c': hue(ty.id) } }, h('header.tb-th', h('i.tb-dot'), h('b', ty.name), h('span.pill', `${tr.length} ${t('td.sessions')}`), h('span.pill.ok', `${dn} ${t('td.done')}`)), h('.tb-cols', devs.map((dv) => column(ty, dv, tr))));
+      return h('section.tb-type', { 'data-type': ty.id, style: { '--c': hue(ty.id) } }, h('header.tb-th', h('i.tb-dot'), h('b', ty.name), h('span.pill', `${tr.length} ${t('td.sessions')}`), h('span.pill.ok', `${dn} ${t('td.done')}`)), h('.tb-cols', { class: devs.length >= 4 ? 'dense' : '' }, devs.map((dv) => column(ty, dv, tr))));
     }));
   };
 })();

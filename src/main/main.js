@@ -65,10 +65,14 @@ function applyPatch(restart, version) {
   const cmd = path.join(require('os').tmpdir(), 'CareDesk-patch.cmd'); fs.writeFileSync(cmd, patchLib.makeScript({ src: PATCH_FILE(), target, manSrc, manTarget: man, exe: process.execPath, run: !!restart }));
   require('child_process').spawn('cmd.exe', ['/c', cmd], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
 }
-async function fetchInstaller(url, want = {}) {
+async function fetchInstaller(url, want = {}, onProgress = null) {
   if (!/^https:\/\/(github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)\//.test(url || '') || !/\.exe(\?|$)/i.test(url)) throw new Error('BAD_UPDATE_URL');
   const r = await fetch(url, { redirect: 'follow' }); if (!r.ok) throw new Error('HTTP_' + r.status);
-  const buf = Buffer.from(await r.arrayBuffer());
+  let buf; if (onProgress && r.body && r.body.getReader) { // stream so the app can show a percentage while it works in the background
+    const total = Number(r.headers.get('content-length')) || want.size || 0; const parts = []; let got = 0, last = -1; const rd = r.body.getReader();
+    for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; const pct = total ? Math.min(99, Math.floor((got / total) * 100)) : 0; if (pct !== last) { last = pct; onProgress(pct, got, total); } }
+    buf = Buffer.concat(parts);
+  } else buf = Buffer.from(await r.arrayBuffer());
   if (buf.length < 5e6 || buf[0] !== 0x4d || buf[1] !== 0x5a) throw new Error('BAD_INSTALLER'); // a real installer is tens of MB and starts with "MZ"
   if (want.size && buf.length !== want.size) throw new Error('BAD_INSTALLER');
   if (want.digest && crypto.createHash('sha256').update(buf).digest('hex') !== want.digest) throw new Error('BAD_INSTALLER');
@@ -318,7 +322,7 @@ const SYS = {
   license: () => licStatus(),
   autostart: ({ on }) => { if (on !== undefined) app.setLoginItemSettings({ openAtLogin: !!on, args: ['--hidden'] }); return { on: app.getLoginItemSettings().openAtLogin }; },
   checkUpdates: async () => { const r = await queryLatest(); if (r.ok && r.newer && pending && pending.version === r.version) r.ready = true; return r; },
-  downloadUpdate: async ({ url }) => { const f = await fetchInstaller(url); return { file: path.basename(f) }; },
+  downloadUpdate: async ({ url }) => { const f = await fetchInstaller(url, {}, (pct, got, total) => emit('update:progress', { pct, got, total })); emit('update:progress', { pct: 100, done: true }); return { file: path.basename(f) }; },
   installUpdate: () => applyUpdate(true),
   notices: async () => { if (!GAS()) return { ok: false, code: 'NO_SERVER' }; return cloud.post(GAS(), { action: 'notices' }, 10000); },
   edition: () => ({ paid: PAID, version: app.getVersion(), site: cfg.site, repo: cfg.githubRepo || '' }),

@@ -29,6 +29,16 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   await pg.locator('.tb-card').dragTo(pg.locator('.tb-col[data-dev="' + dA + '"] .tb-hr[data-hour="9"]')); await pg.waitForSelector('dialog[open]');
   await pg.locator('dialog[open] button', { hasText: /هذا اليوم فقط|This day only/ }).click(); await pg.waitForTimeout(900);
   const r2 = H.db.all('SELECT date,time,device_id FROM bookings WHERE patient_id=? ORDER BY date', p.id); ok(r2[0].device_id === dA && r2[0].time === '09:00' && r2[1].device_id === dB, 'this-day-only leaves later days alone');
+  // many devices wrap into rows instead of scrolling sideways
+  for (const n of ['Dev C', 'Dev D', 'Dev E']) svc.saveCatalog({ kind: 'device', item: { name: n, typeIds: [tid] } }, A);
+  await pg.evaluate(() => CD.refresh()); await pg.waitForTimeout(700);
+  ok(await pg.locator('.tb-col').count() === 5, 'five device columns'); ok(await pg.evaluate(() => { const c = document.querySelector('.tb-cols'); return c.scrollWidth <= c.clientWidth + 1 && document.scrollingElement.scrollWidth <= document.scrollingElement.clientWidth + 1; }), 'no sideways scrolling with five devices');
+  ok(await pg.locator('.tb-cols.dense').count() === 1, 'dense layout with 4+ devices');
+  await pg.setViewportSize({ width: 900, height: 900 }); await pg.waitForTimeout(300); ok(await pg.evaluate(() => { const c = document.querySelector('.tb-cols'); return c.scrollWidth <= c.clientWidth + 1; }), 'still no sideways scrolling in a narrow window'); await pg.setViewportSize({ width: 1360, height: 900 });
+  // background update download with a live percentage
+  await pg.evaluate(() => { window.__cb = null; window.cd.on = (ch, cb) => { if (ch === 'update:progress') window.__cb = cb; return () => {}; }; CD.sys = (n) => (n === 'downloadUpdate' ? new Promise((r) => { window.__done = r; }) : Promise.resolve({})); CD.bgUpdate({ url: 'https://github.com/x.exe', version: '9.9.9' }); });
+  await pg.evaluate(() => window.__cb({ pct: 42 })); ok(/42/.test(await pg.locator('.upd-chip').innerText()), 'update chip shows the percentage'); ok(await pg.locator('dialog[open]').count() === 0, 'no dialog blocks the screen while downloading');
+  await pg.evaluate(() => window.__done({ file: 'x' })); await pg.waitForTimeout(200); ok(await pg.locator('.upd-chip .btn.pri').isVisible(), 'when done the chip offers restart and update');
   ok(errs.length === 0, 'no page errors ' + errs.join('|'));
   await b.close(); console.log('v19 done'); process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

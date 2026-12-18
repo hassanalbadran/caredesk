@@ -414,3 +414,12 @@ kbd{font:inherit;font-size:12px;padding:2px 8px;border:1px solid var(--line);bor
 .tb-wrap:not(.show-empty):not(.dragging) .tb-hr.empty{display:none}.tb-wrap.show-empty .tb-gap,.tb-wrap.dragging .tb-gap{display:none}
 .tb-hr.drop-ok,.tb-gap.drop-ok{outline:2px dashed var(--acc);outline-offset:-3px;background:var(--f4)}
 @media (prefers-reduced-motion:reduce){.tb-card,.tb-add,.tb-hr{transition:none}}
+/* background update chip */
+.upd-chip{position:fixed;inset-inline-start:16px;bottom:44px;z-index:30;width:min(320px,calc(100vw - 32px));display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:var(--r);background:var(--surf);box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.upd-row{display:flex;align-items:center;gap:8px;justify-content:space-between;font-weight:600}.upd-bar{height:6px;border-radius:6px;background:var(--surf2);overflow:hidden}.upd-bar i{display:block;height:100%;width:0;background:var(--acc);transition:width var(--dur) var(--ease)}
+.upd-chip.done .upd-bar i{background:var(--ok)}
+/* Today board: many devices wrap to new rows instead of scrolling sideways */
+.tb-cols{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}.tb-col,.tb-cols,.tb-type{min-width:0}
+.tb-cols.dense .tb-hr{grid-template-columns:50px 1fr;padding:5px 6px}.tb-cols.dense .tb-card{padding:6px 8px}.tb-cols.dense .tb-name{font-size:13px}
+
+.tb-meta .ltr{white-space:nowrap}.tb-cols.dense .tb-add .tb-lbl{display:none}.tb-cols.dense .tb-add{min-height:30px}
