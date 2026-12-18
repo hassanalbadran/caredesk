@@ -2,7 +2,8 @@ name: Android therapist app
 
 on:
   push:
-    tags: ['therapist-v*']        # e.g. therapist-v1.0.0
+    branches: [main]              # a push that changes the app publishes the release named by android-therapist/version.txt (once per version)
+    paths: ['android-therapist/**', '.github/workflows/android-therapist.yml']
   workflow_dispatch:              # manual run: builds and uploads the APK as an artifact only
 
 permissions:
@@ -29,11 +30,8 @@ jobs:
       - name: Version
         id: ver
         run: |
-          if [[ "${GITHUB_REF}" == refs/tags/therapist-v* ]]; then
-            V="${GITHUB_REF#refs/tags/therapist-v}"
-          else
-            V="0.0.0-dev.${GITHUB_RUN_NUMBER}"
-          fi
+          V="$(tr -d ' \r\n' < version.txt)"
+          if [ "${GITHUB_EVENT_NAME}" != "push" ]; then V="${V}-dev.${GITHUB_RUN_NUMBER}"; fi
           echo "name=$V" >> "$GITHUB_OUTPUT"
           echo "VERSION_NAME=$V" >> "$GITHUB_ENV"
           echo "VERSION_CODE=${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
@@ -74,13 +72,14 @@ jobs:
           name: caredesk-therapist-v${{ steps.ver.outputs.name }}
           path: android-therapist/dist/*
 
-      - name: Publish release (tags only)
-        if: startsWith(github.ref, 'refs/tags/therapist-v')
+      - name: Publish release (push to main; a version is published once, releases are immutable)
+        if: github.event_name == 'push'
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
           NAME: ${{ steps.ver.outputs.name }}
         run: |
-          gh release delete "$GITHUB_REF_NAME" --yes 2>/dev/null || true
-          gh release create "$GITHUB_REF_NAME" android-therapist/dist/* --draft --latest=false --title "CareDesk Therapist (Android) v$NAME" --notes "تطبيق المعالجين للأندرويد v$NAME. حمّل ملف APK وثبّته، ثم سجّل الدخول بحساب المعالج."
-          gh release edit "$GITHUB_REF_NAME" --draft=false --latest=false
+          TAG="therapist-v$NAME"
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "$TAG already published; raise android-therapist/version.txt for a new release"; exit 0; fi
+          gh release create "$TAG" android-therapist/dist/* --draft --target "$GITHUB_SHA" --latest=false --title "CareDesk Therapist (Android) v$NAME" --notes-file android-therapist/RELEASE_NOTES.md
+          gh release edit "$TAG" --draft=false --latest=false
