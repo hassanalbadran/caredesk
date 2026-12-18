@@ -124,7 +124,7 @@ CD.editPatient = (id, done, opts = {}) => CD.try(async () => {
     const paint = () => { if (s.start.value && CD.lvPaint) CD.lvPaint(s.start.value, { type: s.type, dev: s.dev }); }; const paintLv = paint; s.start.addEventListener('change', paint); paint();
     ['count', 'start', 'type', 'dev', 'th', 'time'].forEach((k) => s[k].addEventListener('change', () => { if (typeof autoPlan === 'function') autoPlan(); })); pkgs.push(s); return s;
   };
-  const pkgItem = (s, n) => ({ id: 'p' + n, icon: 'list', title: t('pkg') + ' ' + n, open: true, body: () => [h('.grid.g3', fld(t('type'), s.type), SL ? null : fld(t('count'), s.count), fld(t('startDate'), s.start), fld(t('device'), s.dev), fld(t('therapist'), s.th), fld(t('startTime'), s.time), fld(t('av.dur'), s.dur)), s.eff, s.note, h('details.av-box', h('summary', ic('calendar', 's'), t('av.check')), s.picker)] });
+  const pkgItem = (s, n) => ({ id: 'p' + n, icon: 'list', title: t('pkg') + ' ' + n, open: true, body: () => [h('.grid.g3', fld(t('type'), s.type), fld(t('count'), s.count), fld(t('startDate'), s.start), fld(t('device'), s.dev), fld(t('therapist'), s.th), fld(t('startTime'), s.time), fld(t('av.dur'), s.dur)), s.eff, s.note, h('details.av-box', h('summary', ic('calendar', 's'), t('av.check')), s.picker)] });
   const pkgHost = h('div'); const drawPkgs = () => CD.mount(pkgHost, CD.accordion(pkgs.map((s, i) => pkgItem(s, i + 1))));
   if (!id && act(cat.types).length) { newPkg(SL ? { typeId: SL.typeId, count: 1, date: SL.date, deviceId: SL.deviceId, time: SL.time || (SL.hour != null ? String(SL.hour).padStart(2, '0') + ':00' : '') } : undefined); }
   const plan = () => CD.try(async () => {
@@ -135,7 +135,7 @@ CD.editPatient = (id, done, opts = {}) => CD.try(async () => {
   });
   f.pref.addEventListener('change', () => pkgs.forEach((s) => { s.time.value = f.pref.value; }));
   // choosing a group (فردي / زوجي) lays out the whole package on that group's days right away and shows the table below
-  let apT = null; const autoPlan = () => { if (id || SL || !f.group.value) return; clearTimeout(apT); apT = setTimeout(() => plan(), 250); };
+  let apT = null; const autoPlan = () => { if (id || !f.group.value) return; clearTimeout(apT); apT = setTimeout(() => plan(), 250); };
   f.group.addEventListener('change', autoPlan); f.pref.addEventListener('change', autoPlan); f.sm.addEventListener('change', autoPlan);
   const effectsNow = () => { const ids = tagBox.map((l) => l.querySelector('input')).filter((c) => c.checked).map((c) => Number(c.dataset.id)); return cat.tags.filter((g) => ids.includes(g.id)).map((g) => g.effect); };
   const startNow = () => { const d = pkgs[0] && pkgs[0].start.value; return d && d >= CD.iso() ? d : CD.iso(); };
@@ -154,9 +154,10 @@ CD.editPatient = (id, done, opts = {}) => CD.try(async () => {
   const save = (close) => CD.try(async () => {
     if (!f.name.value.trim() || !f.phone.value.trim()) throw new Error(t('req'));
     if (guard) { await guard.check(); if (!guard.ok()) throw new Error(t('ng.blocked')); }
+    if (SL && !rows.length && pkgs[0] && Number(pkgs[0].count.value) > 1) await plan(); // more than one session from a clicked slot: lay the whole package out like everywhere else
     const tagIds = tagBox.map((l) => l.querySelector('input')).filter((c) => c.checked).map((c) => Number(c.dataset.id));
     const r = await CD.call('savePatient', { patient: { id: id || undefined, name: f.name.value.trim(), age: f.age.value ? Number(f.age.value) : null, gender: f.gender.value, phone: CD.nd(f.phone.value.trim()), phone2: CD.nd(f.phone2.value.trim()), address: f.address.value, notes: f.notes.value, ext_ref: P.ext_ref, group_id: f.group.value ? Number(f.group.value) : null, pref_time: f.pref.value || null, session_min: f.sm.value ? Number(f.sm.value) : null, tagIds }, bookings: rows.length ? rows : null, replaceFuture: replace.checked && rows.length > 0 });
-    if (SL && pkgs[0]) { const q = pkgs[0]; await CD.call('addBooking', { patientId: r.id, typeId: Number(q.type.value), date: q.start.value, hour: Number((q.time.value || '09:00').slice(0, 2)), time: q.time.value || undefined, deviceId: q.dev.value ? Number(q.dev.value) : null, therapistId: q.th.value ? Number(q.th.value) : null, fromSlot: true }); }
+    if (SL && pkgs[0] && !rows.length) { const q = pkgs[0]; await CD.call('addBooking', { patientId: r.id, typeId: Number(q.type.value), date: q.start.value, hour: Number((q.time.value || '09:00').slice(0, 2)), time: q.time.value || undefined, deviceId: q.dev.value ? Number(q.dev.value) : null, therapistId: q.th.value ? Number(q.th.value) : null, fromSlot: true }); }
     CD.toast(t('saved')); close(); done && done(r && r.id); CD.refresh(); return r;
   });
   const retimeRow = h('.row', h('button.btn.sm', { onclick: () => CD.try(async () => { if (!f.pref.value) return CD.toast(t('prefTime'), 'bad'); if (!(await CD.confirm(t('retimeConfirm', { t: CD.fmtT(f.pref.value) })))) return; const r = await CD.call('retimePatient', { id, time: f.pref.value }); CD.toast(t('retimeDone', { n: r.moved }) + (r.failed ? t('retimeFailed', { f: r.failed }) : ''), r.failed ? 'bad' : ''); CD.refresh(); }) }, ic('clock', 's'), t('retimeAll')));
@@ -165,7 +166,7 @@ CD.editPatient = (id, done, opts = {}) => CD.try(async () => {
       const lnk = h('button.btn.flat.sm', { type: 'button', style: { justifySelf: 'start' }, onclick: () => { const on = more.style.display === 'none'; more.style.display = on ? 'grid' : 'none'; lnk.textContent = on ? t('pd.lessDetails') : t('pd.details'); } }, t('pd.details'));
       return h('div', { style: { display: 'grid', gap: '10px' } }, SL ? h('small.dim', t('fl.captured')) : null, h('.grid.g2', fld(t('name'), f.name), fld(t('phoneL'), f.phone), fld(t('group'), f.group), fld(t('prefTime'), f.pref)), guard ? guard.el : null, h('small.dim', t('prefHelp')), (P.pref_hint && !P.pref_time) ? h('.row', { style: { gap: '8px', alignItems: 'center' } }, h('small.dim', t('prefHint', { t: CD.fmtT(P.pref_hint) })), h('button.btn.sm', { onclick: () => { f.pref.value = P.pref_hint; f.pref.dispatchEvent(new Event('change')); } }, t('prefHintUse'))) : null, id ? retimeRow : null, lnk, more); } },
     { id: 'tags', icon: 'star', title: t('tags'), body: () => h('.perm', tagBox) },
-    { id: 'sess', icon: 'calendar', title: t('pat.sessions'), open: true, body: () => h('div', { style: { display: 'grid', gap: '10px' } }, id ? sessEditor(P, cat) : null, id ? h('b', t('se.addNew')) : null, pkgHost, SL ? null : h('.row', h('button.btn.sm', { onclick: () => { newPkg(); drawPkgs(); } }, ic('plus', 's'), t('addPkg')), h('button.btn.pri.sm', { onclick: openPlanner }, ic('calendar', 's'), t('plr.title')), patSel, id ? h('label.chk.row', replace, t('replaceHint')) : null), SL ? null : warn, SL ? null : preview) }
+    { id: 'sess', icon: 'calendar', title: t('pat.sessions'), open: true, body: () => h('div', { style: { display: 'grid', gap: '10px' } }, id ? sessEditor(P, cat) : null, id ? h('b', t('se.addNew')) : null, pkgHost, h('.row', h('button.btn.sm', { onclick: () => { newPkg(); drawPkgs(); } }, ic('plus', 's'), t('addPkg')), h('button.btn.pri.sm', { onclick: openPlanner }, ic('calendar', 's'), t('plr.title')), patSel, id ? h('label.chk.row', replace, t('replaceHint')) : null), warn, preview) }
   ];
   drawPkgs();
   // existing patient: two tabs (data / sessions); both stay mounted so unsaved edits are kept when switching. New patient + slot mode: one unified form.

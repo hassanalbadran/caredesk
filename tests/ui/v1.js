@@ -25,7 +25,7 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   await pg.locator('.tl .hr.work').nth(4).click({ button: 'right' }); await pg.waitForSelector('.cmenu');
   const item = pg.locator('.cmenu .ci', { hasText: /مراجع جديد|New patient/ }); if (!(await item.count())) throw new Error('no "new patient" item in the hour menu'); await item.click();
   await pg.waitForSelector('dialog input'); const ins = pg.locator('dialog input.in'); const quickName = `Quick Patient ${Date.now()}`, quickPhone = `077${String(Date.now()).slice(-8)}`; await ins.nth(0).fill(quickName); await ins.nth(1).fill(quickPhone);
-  await pg.locator('dialog .btn.pri').click();
+  await pg.locator('dialog .btn.pri').last().click();
   const deadline = Date.now() + 5000; let np = null, nb = [];
   while (Date.now() < deadline) {
     np = svc.db.get('SELECT id FROM patients WHERE name=? AND phone=?', quickName, quickPhone);
