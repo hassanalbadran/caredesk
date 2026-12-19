@@ -49,6 +49,7 @@ export default {
         const acc = await (await call('/get?email=' + encodeURIComponent(String((b || {}).email || '')), 'GET')).json().catch(() => null);
         const me = acc && acc.ok && acc.data; if (!me || !me.active) return json({ ok: false, error: 'unauthorized', code: 'INACTIVE' }, 401);
         const link = me.links.find((l) => l.center === String(b.center || '')); if (!link || !centersOf(env).some((c) => c.id === link.center)) return json({ ok: false, error: 'not linked to this centre', code: 'NOT_LINKED' }, 403);
+        if (b.cmd === 'pushRegister' || b.cmd === 'pushUnregister') { const tok = String(((b.args || {}).token) || ''); if (tok.length < 20 || tok.length > 400) return json({ ok: false, error: 'bad token' }, 400); return room(link.center).fetch(new Request('https://room/thpush', { method: 'POST', body: JSON.stringify({ therapistId: link.id, token: tok, off: b.cmd === 'pushUnregister' }) })); }
         if (!TH_CMDS.has(String(b.cmd))) return json({ ok: false, error: 'not allowed' }, 403);
         const args = { ...(b.args && typeof b.args === 'object' ? b.args : {}), therapistId: link.id, who: me.name }; // the profile always comes from the account, never from the request
         return room(link.center).fetch(new Request('https://room/cmd', { method: 'POST', headers: { 'X-Role': 'th' }, body: JSON.stringify({ cmd: String(b.cmd), args }) }));
@@ -90,11 +91,14 @@ export class Room {
       callCenterIds: String(env.CALLCENTER_IDS || '').split(',').map((x) => x.trim()).filter(Boolean), // optional allow-list of call-centre labels; empty = any holder of the call-centre key
     });
   }
-  async push(d) { const toks = (await this.state.storage.get('push')) || []; const dead = await sendAll(this.env, toks, d).catch(() => []); if (dead.length) await this.state.storage.put('push', toks.filter((t) => !dead.includes(t))); }
+  async push(d) { // a message for one therapist goes only to that therapist's phones; everything else goes to the admin/monitor phones
+    const key = d.therapistId != null ? 'thpush:' + d.therapistId : 'push'; const toks = (await this.state.storage.get(key)) || []; const dead = await sendAll(this.env, toks, d).catch(() => []); if (dead.length) await this.state.storage.put(key, toks.filter((t) => !dead.includes(t)));
+  }
   async fetch(req) {
     const u = new URL(req.url); const w = u.pathname.slice(1);
     if (w === 'ws') { const [c, s] = Object.values(new WebSocketPair()); this.state.acceptWebSocket(s); const now = Date.now(); s.serializeAttachment({ connectedAt: now, lastSeen: now, center: u.searchParams.get('c') }); await this.state.storage.deleteAlarm(); return new Response(null, { status: 101, webSocket: c }); }
     if (w === 'push') { const { token } = await req.json(); const l = ((await this.state.storage.get('push')) || []).filter((t) => t !== token); l.push(token); await this.state.storage.put('push', l.slice(-20)); return json({ ok: true }); }
+    if (w === 'thpush') { const { therapistId, token, off } = await req.json(); const k = 'thpush:' + Number(therapistId); const l = ((await this.state.storage.get(k)) || []).filter((t) => t !== token); if (!off) l.push(token); await this.state.storage.put(k, l.slice(-5)); return json({ ok: true }); }
     if (w === 'status') return json({ ok: true, data: await this.core.status() });
     if (w === 'queue' && req.method === 'GET') { if (req.headers.get('X-Role') !== 'cc') return json({ ok: false, error: 'not allowed' }, 403); return json({ ok: true, data: await this.core.queueSnapshot() }); }
     if (w === 'events') return json({ ok: true, data: await this.core.events(Number(u.searchParams.get('since')) || 0) });

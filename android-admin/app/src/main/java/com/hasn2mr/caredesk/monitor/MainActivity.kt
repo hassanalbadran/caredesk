@@ -21,6 +21,6 @@ class MainActivity : ComponentActivity() {
         setContent { App(vm) }
     }
 
-    override fun onStart() { super.onStart(); vm.foreground = true; vm.onResume() }
-    override fun onStop() { vm.foreground = false; super.onStop() }
+    override fun onStart() { super.onStart(); vm.foreground = true; Push.appOpen = true; vm.onResume() }
+    override fun onStop() { vm.foreground = false; Push.appOpen = false; super.onStop() }
 }

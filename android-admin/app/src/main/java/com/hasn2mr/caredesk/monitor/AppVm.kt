@@ -52,7 +52,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     }
 
     fun centerName(): String = centers.firstOrNull { it.id == center }?.name ?: center ?: ""
-    fun onResume() { if (key != null && center != null) viewModelScope.launch { reload(false) } }
+    fun onResume() { val k = key; if (k != null) Push.sync(ctx, k); if (k != null && center != null) viewModelScope.launch { reload(false) } }
 
     // ---- sign-in ----
     fun login(k: String) {
@@ -63,6 +63,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             try {
                 val cs = Parse.centers(Api.centers(v))
                 store.key = v; key = v; centers = cs
+                Push.sync(ctx, v)
                 if (cs.size == 1) pick(cs[0].id) else if (center != null && cs.none { it.id == center }) { store.center = null; center = null }
             } catch (e: AuthException) { loginError = T.badKey }
             catch (e: OfflineException) { loginError = T.offlineMsg }

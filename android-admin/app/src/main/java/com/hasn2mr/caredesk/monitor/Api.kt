@@ -51,5 +51,8 @@ object Api {
         r.optJSONObject("data") ?: JSONObject()
     }
 
+    /** Gives the hub this phone's push token (the hub sends clinic alerts to it). */
+    suspend fun registerPush(key: String, token: String) { withContext(Dispatchers.IO) { call("POST", "/v1/push/register", JSONObject().put("token", token), key) } }
+
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 }

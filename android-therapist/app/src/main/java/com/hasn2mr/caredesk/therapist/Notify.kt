@@ -46,4 +46,20 @@ object Notify {
             .build()
         NotificationManagerCompat.from(ctx).notify(2000 + (id % 1000).toInt(), n)
     }
+
+    /** A push that arrived while the app was closed. */
+    @SuppressLint("MissingPermission")
+    fun push(ctx: Context, title: String, text: String) {
+        if (!canPost(ctx)) return
+        val n = NotificationCompat.Builder(ctx, CH_ARRIVE)
+            .setSmallIcon(R.drawable.ic_stat_timer)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setContentIntent(openApp(ctx))
+            .build()
+        NotificationManagerCompat.from(ctx).notify(5000 + (text.hashCode() and 0x3ff), n)
+    }
 }

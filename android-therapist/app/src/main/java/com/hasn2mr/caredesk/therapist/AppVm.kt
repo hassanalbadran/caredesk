@@ -59,7 +59,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     /** The clinic's clock, so the timer reads the same here as on the secretary's screen. */
     fun nowMs(): Long = System.currentTimeMillis() + skew
     fun centerName(): String = centers.firstOrNull { it.id == center }?.name ?: ""
-    fun onResume() { if (token != null && center != null) reloadAll(false) }
+    fun onResume() { val t = token; val c = center; if (t != null && c != null) { reloadAll(false); Push.sync(ctx, t, c) } }
 
     // ---- sign-in ----
     fun login(mail: String, password: String) {
@@ -108,12 +108,14 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         store.center = id; center = id
         week = null; today = null; waiting = null; finished = null
         loadCache(id); reloadAll(false)
+        token?.let { Push.sync(ctx, it, id) }
     }
 
     fun switchCenter() { store.center = null; center = null; closeSessionQuiet() }
 
     fun signOut(expired: Boolean) {
         TimerService.stop(ctx)
+        val t0 = token; val c0 = center; if (!expired && t0 != null && c0 != null) Push.unregister(t0, c0)
         store.signOut()
         token = null; center = null; centers = emptyList(); name = ""; email = ""
         week = null; today = null; waiting = null; finished = null; closeSessionQuiet()

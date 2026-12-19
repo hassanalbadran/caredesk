@@ -160,7 +160,7 @@ export class RoomCore {
   addEvent(e) { return this.mutex(() => this.addEvent_(e)); }
   async addEvent_(e) {
     const list = ((await this.storage.get('ev')) || []); list.push({ ts: this.now(), name: e.name, data: e.data }); await this.storage.put('ev', list.slice(-EV_MAX));
-    if (e.push) await this.push({ type: e.data.type || e.name, title: e.data.title || e.name, body: e.data.body || '' });
+    if (e.push) await this.push({ type: e.data.type || e.name, title: e.data.title || e.name, body: e.data.body || '', ...(e.data.therapistId != null ? { therapistId: e.data.therapistId } : {}) });
   }
   async events(since = 0) { return ((await this.storage.get('ev')) || []).filter((e) => e.ts > since); }
   // Delivers the queue strictly in the order it was received (so queue numbers follow the order agents pressed "save"); stops at the first

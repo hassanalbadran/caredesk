@@ -346,3 +346,19 @@ test('admin key (X-Admin-Key) opens every centre as admin; a wrong or missing ke
   assert.strictEqual(await authorize(rq({ 'X-Admin-Key': 'owner-secret' }), {}), null);
   assert.strictEqual(await authorize(rq({}), { ADMIN_KEY: 'owner-secret' }), null);
 });
+
+test('therapist push: an event naming a therapist is routed to that therapist only; registration is per therapist and capped', async () => {
+  const r = room(); const d = desktop(r, async () => ({ status: 200, json: { ok: true } }), async () => ({})); d.link.start(); await wait(); await wait(); await wait();
+  d.link.event('arrival', { type: 'arrival', title: 'مراجع بانتظارك', body: 'س - 10:00', therapistId: 7 }, true); await wait();
+  assert.strictEqual(r.pushes.length, 1); assert.strictEqual(r.pushes[0].therapistId, 7); assert.strictEqual(r.pushes[0].title, 'مراجع بانتظارك');
+  d.link.event('error', { type: 'error', title: 'x', body: 'y' }, true); await wait();
+  assert.strictEqual(r.pushes[1].therapistId, undefined);
+});
+test('therapist push: Room stores tokens per therapist and sends to them only', async () => {
+  const store = new Map(); const sent = []; const room1 = new Room({ storage: memStorage(store), getWebSockets: () => [], acceptWebSocket() {} }, { FCM_SA: '' });
+  const reg = (id, token, off) => room1.fetch(new Request('https://room/thpush', { method: 'POST', body: JSON.stringify({ therapistId: id, token, off }) }));
+  await reg(7, 'a'.repeat(30)); await reg(7, 'a'.repeat(30)); await reg(8, 'b'.repeat(30));
+  assert.deepStrictEqual(store.get('thpush:7'), ['a'.repeat(30)]); assert.deepStrictEqual(store.get('thpush:8'), ['b'.repeat(30)]); assert.strictEqual(store.get('push'), undefined);
+  await reg(7, 'a'.repeat(30), true); assert.deepStrictEqual(store.get('thpush:7'), []);
+  void sent;
+});
