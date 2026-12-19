@@ -1,8 +1,8 @@
 'use strict';
 // "Floor" view logic: month home, type page, device timeline (hour slots), arrival, per-device session timers, auto tags.
 // Mixed into Service.prototype (uses this.db, this.now, this.getSettings, ...).
-const { toMin, fromMin, todayISO } = require('./util');
-const { dayWindow } = require('./scheduler');
+const { toMin, fromMin, todayISO, addDays } = require('./util');
+const { dayWindow, findSlot } = require('./scheduler');
 const ACTIVE = "('booked','arrived','in_session')";
 const monthRange = (ym) => { const [y, m] = ym.split('-').map(Number); const pad = (n) => String(n).padStart(2, '0'); return [`${y}-${pad(m)}-01`, `${y}-${pad(m)}-${pad(new Date(y, m, 0).getDate())}`]; };
 const RANK = { vip: 0, late_slots: 2, dropout: 3 }; // normal = 1; lower number = served first inside an hour
@@ -101,6 +101,12 @@ module.exports = {
   dayHours({ date }) { const w = dayWindow(this.getSettings(), date); return w ? { closed: false, open: fromMin(w.open), close: fromMin(w.close) } : { closed: true, open: '09:00', close: '17:00' }; },
   // Drag & drop on the Today board. scope 'one' = this session only; 'following' = this one and the same patient's later sessions of the same series/type
   // (same device change and/or same new start time, each on its own day). Never moves silently into a clash: the reason comes back by name and time.
+  // a patient's own length (e.g. 80 min) or a length set when planning beats the device average and the type default; null = nothing custom
+  sessionMinutes(b) {
+    const p = this.db.get('SELECT session_min m FROM patients WHERE id=?', b.patient_id); if (p && p.m > 0) return p.m;
+    const type = this.db.get('SELECT duration_min FROM session_types WHERE id=?', b.type_id); const own = b.end_time && b.time ? toMin(b.end_time) - toMin(b.time) : 0;
+    return own > 0 && type && own !== type.duration_min ? own : null;
+  },
   moveSession({ id, time, deviceId, scope = 'one' }, actor) {
     const { conflictsFor } = require('./scheduler'); const b = this.db.get('SELECT * FROM bookings WHERE id=?', id); if (!b) throw new Error('not found');
     if (b.status === 'attended' || b.status === 'in_session') { const e = new Error('LOCKED_BOOKING'); e.code = 'LOCKED_BOOKING'; throw e; }
@@ -159,7 +165,24 @@ module.exports = {
     this.db.run("UPDATE patients SET status='active' WHERE id=? AND status='completed'", pid); if (fromSlot) this.db.run('UPDATE patients SET pref_hint=? WHERE id=?', fromMin(t), pid); // remember the hour the secretary keeps choosing for this patient (shown as a suggestion in the profile)
     this._log(actor, 'booking.add', 'booking', id, { date, hour }); return { id, time: fromMin(t) };
   },
-  setMaintenance({ id, on }, actor) { this.db.run('UPDATE patients SET status=?,status_at=? WHERE id=?', on ? 'maintenance' : 'active', this.now(), id); const t = this._sysTag('maintenance'); if (t) on ? this.db.run('INSERT OR IGNORE INTO patient_tags(patient_id,tag_id) VALUES(?,?)', id, t) : this.db.run('DELETE FROM patient_tags WHERE patient_id=? AND tag_id=?', id, t); this._log(actor, 'patient.maintenance', 'patient', id, { on }); return true; },
+  // maintenance (إدامة): the patient's remaining booked sessions become 1 (or 2) visits per month, keeping each one's time, device and therapist where possible
+  _toMaintenance(id, actor) {
+    const per = Number(this.getSettings().maintenancePerMonth) === 2 ? 2 : 1; const today = this.today();
+    const rows = this.db.all("SELECT * FROM bookings WHERE patient_id=? AND status='booked' AND date>=? ORDER BY date,time", id, today);
+    const days = [...new Set(rows.map((r) => r.date))]; if (days.length < 2) return { moved: 0, failed: 0 };
+    const addMonths = (iso, n) => { const [y, m, d] = iso.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1 + n, 1)); const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate(); t.setUTCDate(Math.min(d, last)); return t.toISOString().slice(0, 10); };
+    const target = new Map(); days.forEach((d, i) => { const base = addMonths(days[0], Math.floor(i / per)); target.set(d, per === 2 && i % 2 === 1 ? addDays(base, 14) : base); });
+    const ctx = this._ctx(today); let moved = 0, failed = 0;
+    for (const b of rows) {
+      const to = target.get(b.date); if (to === b.date) continue;
+      const dur = toMin(b.end_time) - toMin(b.time); const type = ctx.types.get(b.type_id); const pad = type ? type.min_gap_min || 0 : 0; let hit = null;
+      for (let k = 0; k < 10 && !hit; k++) { const date = addDays(to, k); const win = dayWindow(ctx.settings, date); if (!win) continue; const slot = findSlot(ctx, { date, duration: dur, deviceId: b.device_id, therapistId: b.therapist_id, patientId: id, target: toMin(b.time), patientPad: pad, ignore: [b.id] }, win); if (slot) hit = { date, slot }; }
+      if (!hit) { failed++; continue; }
+      this.db.run('UPDATE bookings SET date=?,time=?,end_time=? WHERE id=?', hit.date, hit.slot.time, hit.slot.end, b.id); ctx.occ.move(b.id, hit.date, hit.slot.time, hit.slot.end); moved++;
+    }
+    this._log(actor, 'patient.maintenance.plan', 'patient', id, { per, moved, failed }); return { moved, failed };
+  },
+  setMaintenance({ id, on }, actor) { this.db.run('UPDATE patients SET status=?,status_at=? WHERE id=?', on ? 'maintenance' : 'active', this.now(), id); if (on) this._toMaintenance(id, actor); const t = this._sysTag('maintenance'); if (t) on ? this.db.run('INSERT OR IGNORE INTO patient_tags(patient_id,tag_id) VALUES(?,?)', id, t) : this.db.run('DELETE FROM patient_tags WHERE patient_id=? AND tag_id=?', id, t); this._log(actor, 'patient.maintenance', 'patient', id, { on }); return true; },
 
   // ---- arrival + timers (persisted in the DB so navigating away / restarting never loses them)
   markArrived({ id, arrived = true }, actor) { const b = this._bk(id); if (b.status === 'attended' || b.status === 'in_session') return true; this.db.run('UPDATE bookings SET status=?,arrived_at=? WHERE id=?', arrived ? 'arrived' : 'booked', arrived ? this.now() : null, id); this._log(actor, arrived ? 'arrive' : 'unarrive', 'booking', id); return true; },
@@ -169,7 +192,7 @@ module.exports = {
     if (b.date !== this.today()) { const e = new Error(b.date > this.today() ? 'TIMER_FUTURE' : 'TIMER_NOT_TODAY'); e.code = e.message; throw e; } // timers run only for today's sessions
     if (b.patient_id && this.db.get("SELECT 1 x FROM bookings WHERE patient_id=? AND status='in_session' AND id!=? AND COALESCE(device_id,0)!=COALESCE(?,0)", b.patient_id, id, b.device_id)) { const e = new Error('PATIENT_BUSY'); e.code = 'PATIENT_BUSY'; throw e; } // already in a session on another device
     const type = this.db.get('SELECT duration_min FROM session_types WHERE id=?', b.type_id); const dev = b.device_id && this.db.get('SELECT avg_min FROM devices WHERE id=?', b.device_id);
-    const min = Math.max(1, Math.round(Number(minutes) || (dev && dev.avg_min) || (type && type.duration_min) || 30)); const finished = [];
+    const min = Math.max(1, Math.round(Number(minutes) || this.sessionMinutes(b) || (dev && dev.avg_min) || (type && type.duration_min) || 30)); const finished = [];
     if (b.device_id) for (const o of this.db.all("SELECT id FROM bookings WHERE device_id=? AND status='in_session' AND id!=?", b.device_id, id)) { this.finishSession({ id: o.id }, actor); finished.push(o.id); } // one patient per device: starting another auto-confirms the previous
     this.db.run("UPDATE bookings SET status='in_session',timer_start=?,timer_min=?,arrived_at=COALESCE(arrived_at,?) WHERE id=?", this.now(), min, this.now(), id);
     this._log(actor, 'timer.start', 'booking', id, { min }); return { minutes: min, finished };

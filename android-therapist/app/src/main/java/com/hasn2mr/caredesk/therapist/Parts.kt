@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,6 +25,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -67,7 +71,7 @@ fun SessionRow(s: Session, trailingTime: String? = null, onClick: (() -> Unit)? 
         modifier = Modifier.fillMaxWidth().clip(shape).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         shape = shape, color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     ) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(trailingTime ?: s.time, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(52.dp), textAlign = TextAlign.Center)
             Column(Modifier.weight(1f)) {
                 Text(s.patient, fontWeight = FontWeight.Bold, fontSize = 17.sp)
@@ -117,5 +121,29 @@ fun BigButton(label: String, icon: ImageVector, container: Color, content: Color
         colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = container, contentColor = content),
     ) {
         Icon(icon, null, Modifier.size(26.dp)); Spacer(Modifier.width(10.dp)); Text(label, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+fun UpdateBanner(vm: AppVm) {
+    val u = vm.upd
+    val info = u.info ?: return
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(Icons.Filled.Download, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+        Column(Modifier.weight(1f)) {
+            Text(T.updTitle + " " + info.version, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            when {
+                u.percent >= 0 -> {
+                    Text(T.updDownloading + " " + u.percent + "%", fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    LinearProgressIndicator(progress = { u.percent / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                }
+                u.ready != null -> Text(T.updReady, fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                u.failed -> Text(T.updFailed, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+            }
+        }
+        if (u.percent < 0) TextButton(onClick = { vm.installUpdate() }) { Text(if (u.ready != null) T.updInstall else T.updRetry, fontWeight = FontWeight.Bold) }
     }
 }

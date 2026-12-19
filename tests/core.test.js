@@ -406,3 +406,42 @@ test('S5 moveSession: one day or all following days, clashes come back by name a
   assert.throws(() => o.svc.moveSession({ id: r1.id, time: '13:00' }, o.A), /LOCKED/);
   assert.strictEqual(o.svc.dayHours({ date: '2026-11-23' }).closed, false);
 });
+
+test('timer uses the patient\'s own session length (80 min) instead of the device average', () => {
+  const o = setup(); const today = o.svc.today();
+  const p = o.svc.savePatient({ patient: { name: 'Long Session', phone: '07700000088', gender: 'M', session_min: 80 } }, o.A);
+  const b = o.svc.addBooking({ patientId: p.id, typeId: o.type, date: today, hour: 10, deviceId: o.devA }, o.A);
+  assert.strictEqual(o.svc.sessionMinutes(o.db.get('SELECT * FROM bookings WHERE id=?', b.id)), 80);
+  o.svc.startTimer({ id: b.id }, o.A);
+  assert.strictEqual(o.db.get('SELECT timer_min m FROM bookings WHERE id=?', b.id).m, 80);
+  const q = o.svc.savePatient({ patient: { name: 'Normal', phone: '07700000089', gender: 'M' } }, o.A);
+  const c = o.svc.addBooking({ patientId: q.id, typeId: o.type, date: today, hour: 12, deviceId: o.devB }, o.A);
+  assert.strictEqual(o.svc.sessionMinutes(o.db.get('SELECT * FROM bookings WHERE id=?', c.id)), null);
+});
+
+test('maintenance label: remaining sessions become one visit a month (or two); the daily group exists', () => {
+  const o = setup(); const today = o.svc.today(); const { addDays } = require('../src/core/util');
+  assert.ok(o.svc.getCatalog().groups.some((g) => g.name === 'يومي' && JSON.parse(JSON.stringify(g.days)).length === 7));
+  const dates = [1, 2, 3, 4, 5, 6].map((n) => addDays(today, n));
+  const p = o.svc.savePatient({ patient: { name: 'Maint Patient', phone: '07700000099', gender: 'F' }, bookings: dates.map((d) => ({ type_id: o.type, device_id: o.devA, date: d, time: '09:00' })) }, o.A).id;
+  const mt = o.db.get("SELECT id FROM tags WHERE effect='maintenance' AND system=1").id;
+  o.svc.setPatientTags({ id: p, tagIds: [mt] }, o.A);
+  assert.strictEqual(o.db.get('SELECT status s FROM patients WHERE id=?', p).s, 'maintenance');
+  const got = o.db.all("SELECT date FROM bookings WHERE patient_id=? AND status='booked' ORDER BY date", p).map((r) => r.date);
+  assert.strictEqual(got.length, 6); assert.strictEqual(got[0], dates[0]);
+  for (let i = 1; i < got.length; i++) { const gap = (new Date(got[i]) - new Date(got[i - 1])) / 864e5; assert.ok(gap >= 25 && gap <= 40, 'one visit a month: gap ' + gap); }
+});
+
+test('doctor booking enters the person into the system: found by name+number or created; note is saved; profile link works', () => {
+  const o = setup(); const did = o.svc.saveCatalog({ kind: 'doctor', item: { name: 'Dr Test', start: '09:00', end: '13:00' } }, o.A);
+  const first = o.svc.addDoctorAppt({ doctorId: did, patientName: 'Zahra Ali Hasan', phone: '07712345678', note: 'يفضل الصباح' }, o.A);
+  const a1 = o.svc.getDoctorAppt({ id: first.id }); assert.ok(a1.patient_id, 'a patient record was made'); assert.strictEqual(a1.note, 'يفضل الصباح');
+  assert.strictEqual(o.db.get('SELECT COUNT(*) c FROM bookings WHERE patient_id=?', a1.patient_id).c, 0);
+  const again = o.svc.addDoctorAppt({ doctorId: did, patientName: 'Zahra Ali Hasan', phone: '07712345678' }, o.A);
+  assert.strictEqual(o.svc.getDoctorAppt({ id: again.id }).patient_id, a1.patient_id, 'same person, same record');
+  assert.strictEqual(o.db.get('SELECT COUNT(*) c FROM patients WHERE name=?', 'Zahra Ali Hasan').c, 1);
+  o.svc.updateDoctorAppt({ id: first.id, note: 'تغيير' }, o.A); assert.strictEqual(o.svc.getDoctorAppt({ id: first.id }).note, 'تغيير');
+  o.db.run('UPDATE doctor_appointments SET patient_id=NULL WHERE id=?', first.id);
+  assert.strictEqual(o.svc.doctorApptPatient({ id: first.id }, o.A).patientId, a1.patient_id);
+  assert.ok(o.svc.matchPatient({ name: 'Zahra Ali Hasan', phone: '07712345678' }).auto, 'adding her as a new patient now finds her');
+});

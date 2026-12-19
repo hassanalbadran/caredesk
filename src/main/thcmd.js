@@ -27,7 +27,7 @@ function create(svc) {
       const running = rows(therapistId, "b.date=? AND b.status='in_session'", t).map((r) => ({ ...slim(r), timerStart: r.timerStart, timerMin: r.timerMin }));
       return { now: n, next: list[0] || null, others: list.slice(1), running }; },
     thFinished({ therapistId } = {}) { const t = svc.today(); return { date: t, sessions: rows(therapistId, "b.date=? AND b.status='attended'", t).sort((a, b) => (b.attendedAt || 0) - (a.attendedAt || 0)).map((r) => ({ ...slim(r), attendedAt: r.attendedAt })) }; },
-    thSession({ therapistId, id } = {}) { const b = need(therapistId, id); const r = rows(therapistId, 'b.id=?', b.id)[0]; const type = db.get('SELECT duration_min FROM session_types WHERE id=?', b.type_id); return { ...slim(r), plannedMin: b.timer_min || (type && type.duration_min) || 30, ...timer(b) }; },
+    thSession({ therapistId, id } = {}) { const b = need(therapistId, id); const r = rows(therapistId, 'b.id=?', b.id)[0]; const type = db.get('SELECT duration_min FROM session_types WHERE id=?', b.type_id); return { ...slim(r), plannedMin: b.timer_min || svc.sessionMinutes(b) || (type && type.duration_min) || 30, ...timer(b) }; },
     // start | finish | reset | add (minutes) — the timer lives in the clinic database, so the secretary's screen and the therapist's phone always agree
     thAct({ therapistId, id, action, minutes, who } = {}) { const b = need(therapistId, id); const A = { id: 0, name: 'Therapist: ' + String(who || therapistId).slice(0, 40) };
       if (action === 'start') { if (b.status === 'attended') throw new Error('already finished'); svc.startTimer({ id: b.id, minutes: Number(minutes) || undefined }, A); }

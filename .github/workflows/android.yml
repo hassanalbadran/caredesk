@@ -1,8 +1,7 @@
 name: Android admin app
 
 on:
-  push:
-    tags: ['android-v*']        # e.g. android-v0.1.0-beta.1
+  # retired: the only admin app is android-admin/ (CareDesk Admin); this older one is no longer released
   workflow_dispatch:            # manual run: builds and uploads the APK as an artifact only
 
 permissions:

@@ -59,7 +59,30 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     /** The clinic's clock, so the timer reads the same here as on the secretary's screen. */
     fun nowMs(): Long = System.currentTimeMillis() + skew
     fun centerName(): String = centers.firstOrNull { it.id == center }?.name ?: ""
-    fun onResume() { val t = token; val c = center; if (t != null && c != null) { reloadAll(false); Push.sync(ctx, t, c) } }
+    // ---- self-update (GitHub releases); at most one automatic check every 6 hours, the download starts by itself, Android asks to confirm the install ----
+    val upd = UpdateUi()
+    fun checkUpdate(manual: Boolean = false) {
+        if (upd.checking || upd.percent >= 0) return
+        val now = System.currentTimeMillis()
+        if (!manual && now - store.lastUpd < 6 * 3600_000L) return
+        upd.checking = true; upd.failed = false
+        viewModelScope.launch {
+            try {
+                val info = Updater.check(BuildConfig.VERSION_NAME)
+                store.lastUpd = now; upd.info = info
+                if (info == null) { upd.ready = null; if (manual) toast = T.upToDate }
+                else {
+                    upd.percent = 0
+                    try { upd.ready = Updater.download(ctx, info) { p -> upd.percent = p } } catch (e: Exception) { upd.failed = true }
+                    upd.percent = -1
+                }
+            } catch (e: Exception) { if (manual) toast = T.updFail }
+            upd.checking = false
+        }
+    }
+    fun installUpdate() { val f = upd.ready; if (f != null) Updater.install(ctx, f) else checkUpdate(true) }
+
+    fun onResume() { checkUpdate(); val t = token; val c = center; if (t != null && c != null) { reloadAll(false); Push.sync(ctx, t, c) } }
 
     // ---- sign-in ----
     fun login(mail: String, password: String) {

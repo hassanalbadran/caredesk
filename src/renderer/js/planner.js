@@ -13,12 +13,16 @@ CD.addDict({
 });
 const hue = (i) => `hsl(${(i * 67 + 150) % 360} 48% 36%)`;
 
-CD.packagesOf = (pkgs) => { const m = new Map(); pkgs.forEach((s) => { const k = Number(s.type.value); const c = Number(s.count.value) || 1; const dev = s.dev.value ? Number(s.dev.value) : null, th = s.th.value ? Number(s.th.value) : null; const st = s.time && s.time.value ? s.time.value : undefined; if (m.has(k)) m.get(k).count += c; else m.set(k, { typeId: k, count: c, deviceId: dev, therapistId: th, startTime: st, duration: s.dur && Number(s.dur.value) > 0 ? Number(s.dur.value) : undefined }); }); return [...m.values()]; };
+// One package per row of the form. Rows that are exactly alike are merged; two of the same type with a different time/device/therapist/length stay separate,
+// each with its own code (typeId + lane*100000) so the manual planner and the pattern can tell them apart.
+CD.packagesOf = (pkgs) => { const out = []; const lanes = new Map(); pkgs.forEach((s) => { const k = Number(s.type.value); const c = Number(s.count.value) || 1; const dev = s.dev.value ? Number(s.dev.value) : null, th = s.th.value ? Number(s.th.value) : null; const st = s.time && s.time.value ? s.time.value : undefined; const du = s.dur && Number(s.dur.value) > 0 ? Number(s.dur.value) : undefined;
+  const same = out.find((x) => x.typeId === k && x.deviceId === dev && x.therapistId === th && x.startTime === st && x.duration === du); if (same) { same.count += c; return; }
+  const lane = lanes.get(k) || 0; lanes.set(k, lane + 1); out.push({ typeId: k, code: k + lane * 100000, lane, count: c, deviceId: dev, therapistId: th, startTime: st, duration: du }); }); out.forEach((p) => { p.multi = (lanes.get(p.typeId) || 0) > 1; }); return out; };
 
 CD.sessionPlanner = async ({ packages, startDate, tags = [], patientId = null, onApply }) => {
   if (!packages.length) return CD.toast(t('pl.noPkg'), 'bad');
   const cat = await CD.call('getCatalog'); const S = CD.S; const today = CD.iso();
-  const typeIdx = new Map(packages.map((p, i) => [p.typeId, i])); const tname = (id) => (cat.types.find((x) => x.id === id) || {}).name || '?';
+  const typeIdx = new Map(packages.map((p, i) => [p.code ?? p.typeId, i])); const pkgOf = (code) => packages.find((p) => (p.code ?? p.typeId) === code); const tname = (code) => { const base = (cat.types.find((x) => x.id === code % 100000) || {}).name || '?'; const p = pkgOf(code); return p && p.multi ? base + ' ' + (p.lane + 1) + (p.startTime ? ' · ' + CD.fmtT(p.startTime) : '') : base; };
   const ex = new Map(); let ghost = []; let result = null; let pick = null; let timer = 0;
   const first = startDate && startDate >= today ? startDate : today; let cur = new Date(first + 'T12:00:00'); cur.setDate(1);
   const isOpen = (iso) => { const hr = S.hours && S.hours[new Date(iso + 'T12:00:00').getDay()]; return !!(hr && hr.on); };
@@ -30,7 +34,7 @@ CD.sessionPlanner = async ({ packages, startDate, tags = [], patientId = null, o
   const drop = (date) => (e) => { e.preventDefault(); e.currentTarget.classList.remove('over'); let d; try { d = JSON.parse(e.dataTransfer.getData('text/plain')); } catch { return; }
     if (d.kind === 'new') add(date, d.typeId); else if (d.kind === 'move') { const l = ex.get(d.date) || []; const [tid] = l.splice(d.idx, 1); if (!l.length) ex.delete(d.date); if (tid != null) add(date, tid); changed(); } };
   let selDay = ''; const durIn = h('input.in', { type: 'number', min: 5, max: 480, step: 5, style: { width: '110px' } });
-  const target = () => (pick != null ? packages.filter((p) => p.typeId === pick) : packages);
+  const target = () => (pick != null ? packages.filter((p) => (p.code ?? p.typeId) === pick) : packages);
   const stdOf = () => { const p = target()[0]; return p ? ((cat.types.find((x) => x.id === p.typeId) || {}).duration_min || 30) : 30; };
   const picker = CD.availPicker({ calendar: false, get: () => { const p = target()[0] || packages[0]; return { typeId: p.typeId, deviceId: p.deviceId, therapistId: p.therapistId, patientId, duration: Number(durIn.value) > 0 ? Number(durIn.value) : undefined }; },
     onPick: ({ time }) => { if (!time) return; target().forEach((p) => { p.startTime = time; if (Number(durIn.value) > 0) p.duration = Number(durIn.value); }); picked.textContent = `${t('startTime')}: ${CD.fmtT(time)}`; changed(); } });
@@ -42,7 +46,7 @@ CD.sessionPlanner = async ({ packages, startDate, tags = [], patientId = null, o
   const loads = new Map(); const loadMonth = () => { const y = cur.getFullYear(), m = cur.getMonth(), n = new Date(y, m + 1, 0).getDate(); const ds = []; for (let d = 1; d <= n; d++) { const iso = CD.iso(new Date(y, m, d, 12)); if (iso >= today && !loads.has(iso)) ds.push(iso); } if (ds.length) { ds.forEach((d) => loads.set(d, 'green')); CD.call('dayLoads', { dates: ds }).then((r) => { ds.forEach((d) => loads.set(d, (r[d] || {}).level || 'green')); draw(); }).catch(() => {}); } };
   const draw = () => {
     loadMonth(); durIn.placeholder = String(stdOf()); title.textContent = cur.toLocaleDateString(CD.lang === 'ar' ? 'ar-IQ-u-nu-latn' : 'en-GB', { month: 'long', year: 'numeric' });
-    CD.mount(palette, packages.map((p) => { const el = chip(p.typeId); el.append(h('small', '×' + p.count)); el.addEventListener('click', () => { pick = pick === p.typeId ? null : p.typeId; draw(); }); if (pick === p.typeId) el.classList.add('pick'); return el; }));
+    CD.mount(palette, packages.map((p) => { const el = chip(p.code ?? p.typeId); el.append(h('small', '×' + p.count)); el.addEventListener('click', () => { const c = p.code ?? p.typeId; pick = pick === c ? null : c; draw(); }); if (pick === (p.code ?? p.typeId)) el.classList.add('pick'); return el; }));
     const y = cur.getFullYear(), m = cur.getMonth(), lead = new Date(y, m, 1).getDay(), n = new Date(y, m + 1, 0).getDate(); const cells = [];
     for (let i = 0; i < 7; i++) cells.push(h('.pl-dn', new Date(2023, 0, 1 + i).toLocaleDateString(CD.lang === 'ar' ? 'ar-IQ' : 'en-GB', { weekday: 'short' })));
     for (let i = 0; i < lead; i++) cells.push(h('.pl-day.void'));
@@ -53,7 +57,7 @@ CD.sessionPlanner = async ({ packages, startDate, tags = [], patientId = null, o
       if (!off) cell.append(h('i.av-dot.pl-dot', { class: 'lv-' + (loads.get(date) || 'green') }));
       if (date === selDay) cell.classList.add('sel');
       (ex.get(date) || []).forEach((tid, idx) => cell.append(chip(tid, { from: { date, idx } })));
-      if (!ex.has(date)) (gh.get(date) || []).forEach((b) => cell.append(chip(b.type_id, { ghost: true, time: CD.fmtT(b.time) })));
+      if (!ex.has(date)) (gh.get(date) || []).forEach((b) => cell.append(chip(b.pkg ?? b.type_id, { ghost: true, time: CD.fmtT(b.time) })));
       if (!off) { cell.addEventListener('dragover', (e) => { e.preventDefault(); cell.classList.add('over'); }); cell.addEventListener('dragleave', () => cell.classList.remove('over')); cell.addEventListener('drop', drop(date)); cell.addEventListener('click', () => { selDay = date; picker.setDate(date); if (pick != null) add(date, pick); else draw(); }); }
       cells.push(cell);
     }

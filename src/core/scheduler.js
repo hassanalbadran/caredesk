@@ -115,24 +115,25 @@ function distribute(ctx, o) {
 // o: { pattern, startDate, packages:[{typeId,count,deviceId,therapistId}], patientId, prefer }
 function distributePattern(ctx, o) {
   const { targets } = require('./pattern');
-  const remain = new Map(); o.packages.forEach((p) => remain.set(p.typeId, { ...p, left: p.count }));
+  const T = (c) => c % 100000, codeOf = (p) => (p.code != null ? p.code : p.typeId); // two packages of one type keep their own identity: code = typeId + lane*100000
+  const remain = new Map(); o.packages.forEach((p) => remain.set(codeOf(p), { ...p, left: p.count }));
   let left = [...remain.values()].reduce((n, p) => n + p.left, 0); const total = left; const placed = []; let unplaced = 0;
   const isOpen = (d) => !!dayWindow(ctx.settings, d);
   let pattern = o.pattern; let adapted = false;
   // A remembered pattern was made for other session types. Keep its rhythm (which weekdays) but give every active day one session of EVERY package of this patient,
   // otherwise the whole package would be reported as unplaceable although the days are free.
-  if (o.packages.some((p) => !pattern.days.some((d) => d.types.includes(p.typeId)))) {
-    const slots = o.packages.flatMap((p) => Array(Math.max(1, (ctx.types.get(p.typeId) || {}).per_day || 1)).fill(p.typeId));
+  if (o.packages.some((p) => !pattern.days.some((d) => d.types.includes(codeOf(p))))) {
+    const slots = o.packages.flatMap((p) => Array(Math.max(1, (ctx.types.get(p.typeId) || {}).per_day || 1)).fill(codeOf(p)));
     pattern = { ...pattern, days: pattern.days.map((d) => ({ ...d, types: slots })) }; adapted = true;
   }
   const useful = new Set(pattern.days.flatMap((d) => d.types)); // types the pattern can never place are reported, not looped on
-  for (const r of remain.values()) if (!useful.has(r.typeId)) { unplaced += r.left; left -= r.left; r.left = 0; }
+  for (const r of remain.values()) if (!useful.has(codeOf(r))) { unplaced += r.left; left -= r.left; r.left = 0; }
   for (const tg of targets(pattern, o.startDate, isOpen)) {
     if (left <= 0) break;
     let date = tg.date, prevEnd = 0, tries = 0;
-    for (const typeId of tg.types) {
-      const r = remain.get(typeId); if (!r || r.left <= 0) continue;
-      const type = ctx.types.get(typeId); const dur = Number(r.duration) > 0 ? Number(r.duration) : type.duration_min;
+    for (const code of tg.types) {
+      const r = remain.get(code); if (!r || r.left <= 0) continue;
+      const typeId = T(code); const type = ctx.types.get(typeId); const dur = Number(r.duration) > 0 ? Number(r.duration) : type.duration_min;
       let slot = null; const fixed = r.startTime || o.startTime; const gap = type.min_gap_min || 0;
       while (!slot && tries++ < 60) {
         const win = dayWindow(ctx.settings, date);
@@ -146,7 +147,7 @@ function distributePattern(ctx, o) {
       }
       if (!slot) { r.miss = (r.miss || 0) + 1; if (r.miss >= 6) { unplaced += r.left; left -= r.left; r.left = 0; } continue; } // one bad day must not discard the whole package
       r.miss = 0;
-      const row = { id: -(placed.length + 1), patient_id: o.patientId, device_id: r.deviceId || null, therapist_id: r.therapistId || null, type_id: typeId, date, time: slot.time, end_time: slot.end, status: 'booked' };
+      const row = { id: -(placed.length + 1), patient_id: o.patientId, device_id: r.deviceId || null, therapist_id: r.therapistId || null, type_id: typeId, pkg: code, date, time: slot.time, end_time: slot.end, status: 'booked' };
       ctx.occ.add(row); placed.push(row); r.left--; left--; prevEnd = Math.max(prevEnd, toMin(slot.end) + (type.min_gap_min || 0));
     }
   }

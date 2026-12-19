@@ -24,7 +24,7 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   ok(pos.toastTop >= pos.cardBottom - 1, 'toast is below the persistent card, no overlap');
   await pg.waitForTimeout(3400); ok(await pg.locator('.toast').count() === 0, 'toast auto-dismissed after 3 s'); ok(await pg.locator('.ns-card').count() === 1, 'card still there');
   // 3) second alert stacks below the first (older one pushed up); no match -> create button; several phone matches -> dropdown
-  const r2 = svc.addDoctorAppt({ patientName: 'Nobody Known', phone: '07999000111', kind: 'therapy', date: day, ccAlert: true }, A);
+  const r2 = svc.addDoctorAppt({ patientName: 'Nobody Known', phone: '07999000111', kind: 'therapy', date: day, ccAlert: true, source: 'callcenter' }, A);
   await pg.evaluate((id) => CD.alerts.arrived({ id }), r2.id); await pg.waitForFunction(() => document.querySelectorAll('.ns-card').length === 2);
   const order = await pg.evaluate(() => [...document.querySelectorAll('.ns-card')].map((c) => c.dataset.id)); ok(order[0] === String(r1.id) && order[1] === String(r2.id), 'newest card is at the bottom, older pushed up');
   ok((await pg.locator('.ns-card').nth(1).innerText()).includes('7') && await pg.locator('.ns-card').nth(1).locator('button', { hasText: /مراجع جديد|new patient/i }).count() === 1, 'no match -> create-new-patient button');

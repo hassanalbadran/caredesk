@@ -95,6 +95,10 @@ class DB {
       }
       this.setSetting('seed.groupsV1', true);
     }
+    if (!this.getSetting('seed.groupsV2', false)) { // يومي = every working day (closed days are skipped by the planner)
+      if (!this.get('SELECT id FROM patient_groups WHERE name=?', 'يومي')) this.run('INSERT INTO patient_groups(name,days,gap_days,per_day,repeat_weeks,color,active,system) VALUES(?,?,1,NULL,1,?,1,1)', 'يومي', JSON.stringify([0, 1, 2, 3, 4, 5, 6]), '#3f8f6b');
+      this.setSetting('seed.groupsV2', true);
+    }
     if (this.h.prepare('SELECT COUNT(*) c FROM tags').get().c === 0) {
       const ins = this.h.prepare('INSERT INTO tags(name,name_en,tone,effect,system,color,mode) VALUES(?,?,?,?,?,?,?)');
       for (const t of DEFAULT_TAGS) ins.run(t.name, t.name_en, t.tone, t.effect, t.system, t.color, t.mode || 'both');

@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -124,3 +126,27 @@ fun Banner(text: String, icon: ImageVector = Icons.Filled.WifiOff, tint: Color =
 
 @Composable
 fun Gap(h: Int) = Spacer(Modifier.height(h.dp))
+
+@Composable
+fun UpdateBanner(vm: AppVm) {
+    val u = vm.upd
+    val info = u.info ?: return
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(Icons.Filled.Download, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+        Column(Modifier.weight(1f)) {
+            Text(T.updTitle + " " + info.version, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            when {
+                u.percent >= 0 -> {
+                    Text(T.updDownloading + " " + u.percent + "%", fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    LinearProgressIndicator(progress = { u.percent / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                }
+                u.ready != null -> Text(T.updReady, fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                u.failed -> Text(T.updFailed, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+            }
+        }
+        if (u.percent < 0) TextButton(onClick = { vm.installUpdate() }) { Text(if (u.ready != null) T.updInstall else T.updRetry, fontWeight = FontWeight.Bold) }
+    }
+}

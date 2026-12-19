@@ -2,6 +2,16 @@ package com.hasn2mr.caredesk.therapist
 
 /** All screen text (Arabic only, like the web app). */
 object T {
+    const val updTitle = "تحديث جديد"
+    const val updDownloading = "جارٍ تنزيل التحديث"
+    const val updReady = "جاهز للتثبيت"
+    const val updFailed = "تعذّر تنزيل التحديث"
+    const val updInstall = "تثبيت"
+    const val updRetry = "إعادة المحاولة"
+    const val checkUpd = "التحقق من التحديثات"
+    const val upToDate = "أنت على آخر إصدار"
+    const val updFail = "تعذّر التحقق من التحديثات"
+    const val versionLbl = "الإصدار"
     const val app = "CareDesk"
     const val email = "البريد الإلكتروني"
     const val password = "كلمة المرور"

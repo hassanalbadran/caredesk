@@ -23,6 +23,7 @@ const DEFAULTS = {
   scanEnabled: true,          // barcode scans (keyboard-wedge) open the floating patient card
   scanGlobal: false,          // also listen while CareDesk is in the background (needs the optional rustcatch module)
   autoCheckinTherapyOnAssign: true, // assigning a therapist to a THERAPY session of today marks the patient as arrived (doctor visits are never affected; off = the secretary marks attendance by hand)
+  maintenancePerMonth: 1,     // a patient set to maintenance (إدامة) keeps this many visits per month (1 or 2)
   lateAlertMin: 30,           // a booked patient who has not arrived this many minutes after the start gets an urgent alert
   absenceWarnAfter: 3,        // consecutive missed sessions => flagged as "dropped-out risk" (منقطع)
   absenceRemoveAfter: 5,      // consecutive missed sessions => remove future bookings

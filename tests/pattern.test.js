@@ -57,3 +57,14 @@ test('weekly class names win and weekly patterns keep their weekdays when reused
   assert.deepStrictEqual(out, ['2026-12-10', '2026-12-13', '2026-12-15']);
   const m = inferPattern([{ date: '2026-11-19', types: [1] }, { date: '2026-12-19', types: [1] }]); const o2 = []; for (const tg of targets(m, '2027-01-02', () => true)) { o2.push(tg.date); if (o2.length === 3) break; } assert.deepStrictEqual(o2, ['2027-01-19', '2027-02-19', '2027-03-19']);
 });
+
+test('two packages of the same type stay separate: each keeps its own count, start time and device', () => {
+  const { svc, a } = mk(); const start = '2027-03-01';
+  const r = svc.planFromExamples({ examples: [{ date: start, types: [a.id, a.id + 100000] }, { date: '2027-03-02', types: [a.id, a.id + 100000] }], packages: [{ typeId: a.id, code: a.id, count: 4, startTime: '10:00' }, { typeId: a.id, code: a.id + 100000, count: 2, startTime: '15:00' }] });
+  assert.strictEqual(r.unplaced, 0); assert.strictEqual(r.bookings.length, 6);
+  const morning = r.bookings.filter((x) => x.pkg === a.id), later = r.bookings.filter((x) => x.pkg === a.id + 100000);
+  assert.strictEqual(morning.length, 4); assert.strictEqual(later.length, 2);
+  morning.forEach((x) => assert.strictEqual(x.time, '10:00')); later.forEach((x) => assert.strictEqual(x.time, '15:00'));
+  r.bookings.forEach((x) => assert.strictEqual(x.type_id, a.id));
+  assert.ok(/2/.test(r.name), 'the second package is named apart: ' + r.name);
+});

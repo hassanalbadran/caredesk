@@ -204,6 +204,7 @@ fun HomeScreen(vm: AppVm) {
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
+            UpdateBanner(vm)
             if (vm.offline) OfflineBanner()
             when (vm.tab) {
                 0 -> WeekTab(vm)
@@ -245,7 +246,7 @@ fun WeekTab(vm: AppVm) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     val fg = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                    Text(if (d == todayStr) T.today else LocalDate.parse(d).dayOfWeek.getDisplayName(DayStyle.SHORT, Locale("ar")), fontSize = 11.sp, color = fg, maxLines = 1)
+                    Text(if (d == todayStr) T.today else LocalDate.parse(d).dayOfWeek.getDisplayName(DayStyle.SHORT, Locale("ar")), fontSize = 12.sp, color = fg, maxLines = 1)
                     Text(LocalDate.parse(d).dayOfMonth.toString(), fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = fg)
                     Text(if (n > 0) n.toString() else " ", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (on) fg else MaterialTheme.colorScheme.primary)
                 }
@@ -350,13 +351,16 @@ fun SettingsDialog(vm: AppVm, onClose: () -> Unit) {
                     Switch(checked = vm.alertOn, onCheckedChange = { vm.setAlert(it) })
                 }
                 Text(T.notifHint, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = { vm.checkUpdate(true) }, modifier = Modifier.fillMaxWidth(), enabled = !vm.upd.checking && vm.upd.percent < 0) {
+                    Text(T.checkUpd + "  (" + T.versionLbl + " " + BuildConfig.VERSION_NAME + ")")
+                }
                 if (vm.centers.size > 1) OutlinedButton(onClick = { onClose(); vm.switchCenter() }, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Filled.SwapHoriz, null); Spacer(Modifier.width(8.dp)); Text(T.switchCenter)
                 }
                 OutlinedButton(onClick = { onClose(); vm.signOut(false) }, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.AutoMirrored.Filled.Logout, null); Spacer(Modifier.width(8.dp)); Text(T.logout)
                 }
-                Text(vm.centerName() + " - " + vm.email, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(T.versionLbl + " " + BuildConfig.VERSION_NAME + "  |  " + vm.centerName() + " - " + vm.email, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
         confirmButton = { TextButton(onClick = onClose) { Text(T.close) } },

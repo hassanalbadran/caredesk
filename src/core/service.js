@@ -17,7 +17,7 @@ const PERM_OF = { // method -> permission needed (others need no permission)
   payrollPolicy: 'view_payroll', savePayrollPolicy: 'manage_payroll', staffPayGet: 'view_payroll', staffPaySave: 'manage_payroll', payAdjustSave: 'manage_payroll', payAdjustDelete: 'manage_payroll', leaveSave: 'manage_payroll', leaveDelete: 'manage_payroll', payrollCycle: 'view_payroll', payrollStaff: 'view_payroll', payrollMonth: 'view_payroll', payrollClose: 'manage_payroll', payrollReopen: 'manage_payroll',
   bioList: 'manage_staff', bioLink: 'manage_staff', bioUnlink: 'manage_staff', bioIngest: 'manage_staff', bioUnknown: 'manage_staff', bioReplay: 'manage_staff',
   staffCheck: 'mark_attendance', staffDay: 'view_calendar', staffMonth: 'view_calendar', staffList: 'view_calendar', historyMonth: 'view_audit', historyDay: 'view_audit',
-  addDoctorAppt: 'add_patient', duplicateGroups: 'edit_patient', conflictAlerts: 'view_calendar', scanLookup: 'view_today', resolveConflicts: 'edit_patient', ignoreDuplicates: 'edit_patient', mergePatients: 'delete_patient', mergeDuplicates: 'delete_patient', resetTags: 'manage_settings', resetNotifications: 'manage_settings', resetAutomation: 'manage_settings', lateAlerts: 'view_today', noShow: 'mark_attendance', listTagRules: 'manage_settings', saveTagRule: 'manage_settings', deleteTagRule: 'manage_settings', applyTagRules: 'manage_settings', dayReminders: 'use_tools', suggestTime: 'view_calendar', similarPatients: 'add_patient', addSessionToday: 'reschedule', pullToToday: 'reschedule', setCcAlert: 'edit_patient', updateDoctorAppt: 'edit_patient', setDoctorApptStatus: 'mark_attendance', archiveDoctorAppt: 'edit_patient', deleteDoctorAppt: 'delete_patient'
+  addDoctorAppt: 'add_patient', doctorApptPatient: 'add_patient', duplicateGroups: 'edit_patient', conflictAlerts: 'view_calendar', scanLookup: 'view_today', resolveConflicts: 'edit_patient', ignoreDuplicates: 'edit_patient', mergePatients: 'delete_patient', mergeDuplicates: 'delete_patient', resetTags: 'manage_settings', resetNotifications: 'manage_settings', resetAutomation: 'manage_settings', lateAlerts: 'view_today', noShow: 'mark_attendance', listTagRules: 'manage_settings', saveTagRule: 'manage_settings', deleteTagRule: 'manage_settings', applyTagRules: 'manage_settings', dayReminders: 'use_tools', suggestTime: 'view_calendar', similarPatients: 'add_patient', addSessionToday: 'reschedule', pullToToday: 'reschedule', setCcAlert: 'edit_patient', updateDoctorAppt: 'edit_patient', setDoctorApptStatus: 'mark_attendance', archiveDoctorAppt: 'edit_patient', deleteDoctorAppt: 'delete_patient'
 };
 const MONEY = new Set(['price', 'income', 'loss', 'revenue', 'paid', 'fee']);
 function redactMoney(v) { // users without view_income never receive amounts
@@ -163,6 +163,19 @@ class Service {
     return p;
   }
   // doctorId 0/empty = not chosen yet (flagged "doctor" in missing). Numbering starts after the configured blank rows.
+  // a doctor booking puts the person into the system (no sessions yet): an existing patient is found by name + number, otherwise a new record is made.
+  // Several possible matches are left alone (the secretary picks from the profile link) so duplicates are never created by accident.
+  _ensureApptPatient({ name, phone, age, address }, actor) {
+    const m = this.matchPatient({ name, phone }); if (m.auto) return m.auto; if (m.matches && m.matches.length) return null;
+    try { return this.savePatient({ patient: { name, phone: phone || '', age: age ?? null, address: address || '' } }, actor).id; } catch (e) { return null; }
+  }
+  doctorApptPatient({ id }, actor) {
+    const r = this.db.get('SELECT * FROM doctor_appointments WHERE id=?', id); if (!r) throw new Error('not found');
+    if (r.patient_id && this.db.get('SELECT 1 x FROM patients WHERE id=?', r.patient_id)) return { patientId: r.patient_id };
+    const pid = this._ensureApptPatient({ name: r.patient_name, phone: r.phone, age: r.age, address: r.address }, actor);
+    if (pid) this.db.run('UPDATE doctor_appointments SET patient_id=? WHERE id=?', pid, id);
+    return { patientId: pid || null };
+  }
   addDoctorAppt({ doctorId = 0, patientName, phone = '', age = null, address = '', date = null, patientId = null, addedBy = null, kind = 'doctor', time = null, clientId = null, source = 'clinic', preferredSeq = null, note = null, ccAlert = false }, actor) {
     const cid = clientId ? String(clientId).slice(0, 40) : null; if (cid) { const dup = this.db.get('SELECT id,seq,missing m FROM doctor_appointments WHERE client_id=?', cid); if (dup) return { id: dup.id, seq: dup.seq, missing: (dup.m || '').split(',').filter(Boolean), dayOff: false, duplicate: true }; } // same request sent twice (double tap, retry, queue redelivery) = same booking
     if (!['doctor', 'therapy'].includes(kind)) throw new Error('bad kind'); const did = kind === 'therapy' ? 0 : Number(doctorId) || 0; const doc = did ? this.db.get('SELECT * FROM doctors WHERE id=? AND active=1', did) : null; if (did && !doc) throw new Error('doctor not found');
@@ -171,6 +184,7 @@ class Service {
     const ag = age === '' || age == null ? null : Number(age); if (ag !== null && !(ag >= 0 && ag <= 120)) throw new Error('bad age');
     const tm = time ? String(time) : null; if (tm && !/^([01]\d|2[0-3]):[0-5]\d$/.test(tm)) throw new Error('bad time');
     if (tm && doc && doc.start && doc.end && (tm < doc.start || tm >= doc.end)) throw new Error('time outside the doctor hours');
+    if (!patientId && source === 'clinic') patientId = this._ensureApptPatient({ name, phone: String(phone || '').trim(), age: ag, address: String(address || '').trim() }, actor);
     let id; let seq;
     this.db.tx(() => {
       seq = (kind === 'doctor' && source === 'callcenter' && this._claimSeq(did, d, preferredSeq)) || this._nextSeq(did, d);
@@ -205,7 +219,7 @@ class Service {
     return { matches };
   }
   matchPatient({ name = '', phone = '' }) { return matchPatients(this.db.all('SELECT id,name,phone,phone2,age,status FROM patients'), { name, phone }); }
-  updateDoctorAppt({ id, patientName, phone, age, address, date, doctorId, time }, actor) {
+  updateDoctorAppt({ id, patientName, phone, age, address, date, doctorId, time, note }, actor) {
     const r = this.db.get('SELECT * FROM doctor_appointments WHERE id=?', id); if (!r) throw new Error('not found');
     const n = { patient_name: patientName ?? r.patient_name, phone: phone ?? r.phone, age: age === undefined ? r.age : (age === '' || age === null ? null : Number(age)), address: address ?? r.address, date: date ?? r.date, doctor_id: doctorId === undefined ? r.doctor_id : Number(doctorId) || 0 };
     if (!String(n.patient_name).trim()) throw new Error('name required');
@@ -213,7 +227,7 @@ class Service {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(n.date)) throw new Error('bad date');
     if (n.doctor_id && !this.db.get('SELECT 1 x FROM doctors WHERE id=? AND active=1', n.doctor_id)) throw new Error('doctor not found');
     const seq = n.date !== r.date || n.doctor_id !== r.doctor_id ? this._nextSeq(n.doctor_id, n.date) : r.seq; // moved to another day/doctor: goes to the end of that queue
-    this.db.run('UPDATE doctor_appointments SET patient_name=?,phone=?,age=?,address=?,date=?,doctor_id=?,seq=?,missing=?,time=? WHERE id=?', String(n.patient_name).trim(), n.phone || null, n.age, n.address || null, n.date, n.doctor_id, seq, this._missing(n.doctor_id, n.age, n.address, n.phone, r.kind), time === undefined ? r.time : (time || null), id);
+    this.db.run('UPDATE doctor_appointments SET patient_name=?,phone=?,age=?,address=?,date=?,doctor_id=?,seq=?,missing=?,time=?,note=? WHERE id=?', String(n.patient_name).trim(), n.phone || null, n.age, n.address || null, n.date, n.doctor_id, seq, this._missing(n.doctor_id, n.age, n.address, n.phone, r.kind), time === undefined ? r.time : (time || null), note === undefined ? r.note : (String(note || '').trim().slice(0, 500) || null), id);
     this._log(actor, 'doctor.appt.update', 'doctor_appointment', id);
     return true;
   }
@@ -314,7 +328,7 @@ class Service {
     const list = [{ sig, pattern, at: this.now() }, ...(s.sessionPatterns || []).filter((x) => x.sig !== sig)].slice(0, 12);
     this.db.saveSettings({ sessionPatterns: list }); return this.patternList();
   }
-  _describe(pattern) { const { describe } = require('./pattern'); const c = this.getCatalog(); const names = new Map(c.types.map((t) => [t.id, t.name])); return describe(pattern, (id) => names.get(id) || '?', { lang: this.getSettings().lang, classes: c.groups }); }
+  _describe(pattern) { const { describe } = require('./pattern'); const c = this.getCatalog(); const names = new Map(c.types.map((t) => [t.id, t.name])); return describe(pattern, (id) => (names.get(id % 100000) || '?') + (id >= 100000 ? ' ' + (Math.floor(id / 100000) + 1) : ''), { lang: this.getSettings().lang, classes: c.groups }); }
   patternList() {
     const { nameOf } = require('./pattern'); const c = this.getCatalog(); const names = new Map(c.types.map((t) => [t.id, t.name]));
     return (this.getSettings().sessionPatterns || []).filter((x) => x.pattern.days.every((d) => d.types.every((id) => names.has(id)))).map((x) => ({ sig: x.sig, pattern: x.pattern, name: this._describe(x.pattern).text, info: this._describe(x.pattern) }));
@@ -397,6 +411,7 @@ class Service {
     if (changed.some((x) => mode.get(x) === 'auto')) { const e = new Error('auto-only tag'); e.code = 'TAG_AUTO_ONLY'; throw e; }
     if (changed.length && actor && !this._perms(actor).includes('manual_tags')) { const e = new Error('no permission to edit tags by hand'); e.code = 'TAG_NO_PERM'; throw e; }
     for (const x of changed) { if (next.has(x)) this.db.run('INSERT OR IGNORE INTO patient_tags(patient_id,tag_id,auto) VALUES(?,?,0)', id, x); else this.db.run('DELETE FROM patient_tags WHERE patient_id=? AND tag_id=?', id, x); }
+    const mt = this._sysTag('maintenance'); if (mt && changed.includes(mt)) this.setMaintenance({ id, on: next.has(mt) }, actor); // the إدامة label = maintenance status + monthly visits
   }
   setPatientTags({ id, tagIds }, actor) { this.db.tx(() => this._applyTags(id, tagIds, actor)); this._log(actor, 'patient.tags', 'patient', id, { tagIds }); return true; }
   _cancelFuture(id) { return this.db.run("UPDATE bookings SET status='cancelled' WHERE patient_id=? AND status IN ('booked','arrived','in_session') AND date>=?", id, this.today()).changes; }
@@ -670,7 +685,7 @@ class Service {
   resetNotifications(_, actor) { const a = this.db.run("UPDATE doctor_appointments SET cc_alert=0 WHERE cc_alert=1").changes; const w = this.db.run("UPDATE bookings SET wa_status='none' WHERE wa_status IS NOT NULL AND wa_status!='none'").changes; this._log(actor, 'reset.notifications', 'notifications', null, { alerts: a, reminders: w }); return { alerts: a, reminders: w }; }
   // automation settings back to the defaults (patients, sessions, catalog, clinic profile and working hours are untouched)
   resetAutomation(_, actor) {
-    const { DEFAULTS } = require('./defaults'); const keys = ['autoTags', 'laggardMisses', 'committedStreak', 'absenceWarnAfter', 'absenceRemoveAfter', 'earlyArrivalMin', 'lateAlertMin', 'msg', 'sessionLine'];
+    const { DEFAULTS } = require('./defaults'); const keys = ['autoTags', 'laggardMisses', 'committedStreak', 'absenceWarnAfter', 'absenceRemoveAfter', 'earlyArrivalMin', 'lateAlertMin', 'maintenancePerMonth', 'msg', 'sessionLine'];
     const patch = {}; for (const k of keys) if (k in DEFAULTS) patch[k] = JSON.parse(JSON.stringify(DEFAULTS[k])); patch.tagsResetAt = null;
     this.db.saveSettings(patch); this.db.run('DELETE FROM tag_rules'); this.db.run("DELETE FROM settings WHERE key='seed.rulesV1'"); this.db._seed(); this._log(actor, 'reset.automation', 'settings', null, Object.keys(patch)); return { ok: true };
   }

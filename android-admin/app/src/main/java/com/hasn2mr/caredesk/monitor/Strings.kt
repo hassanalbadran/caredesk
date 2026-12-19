@@ -2,6 +2,17 @@ package com.hasn2mr.caredesk.monitor
 
 /** All screen text (Arabic only). */
 object T {
+    const val totalLbl = "الإجمالي"
+    const val updTitle = "تحديث جديد"
+    const val updDownloading = "جارٍ تنزيل التحديث"
+    const val updReady = "جاهز للتثبيت"
+    const val updFailed = "تعذّر تنزيل التحديث"
+    const val updInstall = "تثبيت"
+    const val updRetry = "إعادة المحاولة"
+    const val checkUpd = "التحقق من التحديثات"
+    const val upToDate = "أنت على آخر إصدار"
+    const val updFail = "تعذّر التحقق من التحديثات"
+    const val versionLbl = "الإصدار"
     const val app = "CareDesk للمدير"
     const val key = "مفتاح المدير"
     const val keyHint = "يُدخل مرة واحدة ويُحفظ على هذا الهاتف فقط"

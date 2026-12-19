@@ -21,6 +21,8 @@ android {
         versionName = versionNameEnv
         // The hub (Cloudflare Worker). The owner key is typed on the phone, never put in the code. 
         buildConfigField("String", "HUB_URL", "\"${System.getenv("HUB_URL")?.takeIf { it.isNotBlank() } ?: "https://caredesk-link.hassanalbadrab.workers.dev"}\"")
+        buildConfigField("String", "GITHUB_REPO", "\"hassanalbadran/caredesk\"")
+        buildConfigField("String", "TAG_PREFIX", "\"admin-v\"")
     }
 
     signingConfigs {

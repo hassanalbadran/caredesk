@@ -423,3 +423,7 @@ kbd{font:inherit;font-size:12px;padding:2px 8px;border:1px solid var(--line);bor
 .tb-cols.dense .tb-hr{grid-template-columns:50px 1fr;padding:5px 6px}.tb-cols.dense .tb-card{padding:6px 8px}.tb-cols.dense .tb-name{font-size:13px}
 
 .tb-meta .ltr{white-space:nowrap}.tb-cols.dense .tb-add .tb-lbl{display:none}.tb-cols.dense .tb-add{min-height:30px}
+
+/* doctor queue: patient name opens the profile, note under the name */
+button.dq-name.lnk{all:unset;cursor:pointer;font-weight:700;color:inherit}button.dq-name.lnk:hover{text-decoration:underline}button.dq-name.lnk:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:3px}
+.dq-note{display:flex;gap:6px;align-items:flex-start;margin-top:3px;font-size:12px;color:var(--dim);max-width:34ch;white-space:pre-wrap}.dq-note svg{flex:none;margin-top:2px}

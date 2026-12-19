@@ -21,6 +21,8 @@ android {
         versionName = versionNameEnv
         // The therapist site (Cloudflare Pages). The phone talks only to it; the hub key never leaves Cloudflare.
         buildConfigField("String", "BASE_URL", "\"${System.getenv("THERAPIST_URL")?.takeIf { it.isNotBlank() } ?: "https://caredesk-therapist.pages.dev"}\"")
+        buildConfigField("String", "GITHUB_REPO", "\"hassanalbadran/caredesk\"")
+        buildConfigField("String", "TAG_PREFIX", "\"therapist-v\"")
     }
 
     signingConfigs {

@@ -12,6 +12,7 @@ class Store(ctx: Context) {
     var name: String get() = p.getString("n", "") ?: ""; set(v) = p.edit().putString("n", v).apply()
     var email: String get() = p.getString("e", "") ?: ""; set(v) = p.edit().putString("e", v).apply()
     var center: String? get() = p.getString("c", null); set(v) = p.edit().putString("c", v).apply()
+    var lastUpd: Long get() = p.getLong("lu", 0L); set(v) = p.edit().putLong("lu", v).apply()
     var pushSig: String get() = p.getString("ps", "") ?: ""; set(v) = p.edit().putString("ps", v).apply()
     var alertOn: Boolean get() = p.getBoolean("alert", true); set(v) = p.edit().putBoolean("alert", v).apply()
 

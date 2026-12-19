@@ -185,6 +185,7 @@ fun HomeScreen(vm: AppVm) {
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
+            UpdateBanner(vm)
             if (vm.offline) Banner(T.offlineMsg)
             else if (vm.pc?.online == false) Banner(T.pcOffline)
             when (vm.tab) {
@@ -220,7 +221,7 @@ fun LiveTab(vm: AppVm) {
                     Stat(T.waiting, c.waiting, sem.warn, Modifier.weight(1f)); Stat(T.running, c.running, MaterialTheme.colorScheme.primary, Modifier.weight(1f)); Stat(T.done, c.done, sem.ok, Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Stat(T.late, c.late, MaterialTheme.colorScheme.error, Modifier.weight(1f)); Stat(T.booked, c.booked, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f)); Stat(T.sessions, c.total, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+                    Stat(T.late, c.late, MaterialTheme.colorScheme.error, Modifier.weight(1f)); Stat(T.booked, c.booked, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f)); Stat(T.totalLbl, c.total, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
                 }
             }
         }
@@ -344,6 +345,9 @@ fun SettingsDialog(vm: AppVm, onClose: () -> Unit) {
                     Switch(checked = vm.alertsOn, onCheckedChange = { vm.setAlerts(it) })
                 }
                 Text(T.alertsHint, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = { vm.checkUpdate(true) }, modifier = Modifier.fillMaxWidth(), enabled = !vm.upd.checking && vm.upd.percent < 0) {
+                    Text(T.checkUpd + "  (" + T.versionLbl + " " + BuildConfig.VERSION_NAME + ")")
+                }
                 if (vm.centers.size > 1) OutlinedButton(onClick = { onClose(); vm.switchCenter() }, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Filled.SwapHoriz, null); Spacer(Modifier.width(8.dp)); Text(T.switchCenter)
                 }
