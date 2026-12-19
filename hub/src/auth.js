@@ -12,6 +12,7 @@ export async function verify(secret, token) {
 // who may touch which centre:  kind 'dev' (desktop) -> own centre only (socket) · 'own' (clinic owner phone) -> own centre · 'adm' (Hasn) -> all · call-centre key -> api calls only
 export async function authorize(req, env, center) {
   const key = req.headers.get('X-Hub-Key'); if (key && env.HUB_KEY && safeEq(key, env.HUB_KEY)) return { role: 'cc' };
+  const ak = req.headers.get('X-Admin-Key'); if (ak && env.ADMIN_KEY && safeEq(ak, env.ADMIN_KEY)) return { role: 'adm' }; // the owner's key (typed once on the admin phone, never stored in code)
   const h = req.headers.get('Authorization') || ''; const t = h.startsWith('Bearer ') ? await verify(env.LINK_SECRET, h.slice(7).trim()) : null; if (!t) return null;
   if (t.k === 'adm') return { role: 'adm' };
   if (t.k === 'own' && (!center || t.c === center)) return { role: 'own', center: t.c };

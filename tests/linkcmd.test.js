@@ -26,3 +26,17 @@ test('manager phone: staff attendance, doctor queue timers and the day journal',
   const q = c.doctors({ date: '2026-12-07' }); assert.strictEqual(q.items[0].doctor, 'د. زيد'); assert.strictEqual(q.items[0].status, 'arrived'); assert.ok(q.items[0].wait >= 125);
   const h = c.history({ date: '2026-12-07' }); assert.ok(h.events.length >= 2); assert.strictEqual(c.history({ date: 'bad' }).date, '2026-12-07');
 });
+
+test('admin monitor: live board, clashes found, one-tap fix moves only the later session, call-centre list', () => {
+  const T = new Date(2026, 11, 7, 10, 0).getTime(); const db = new DB(':memory:'); const svc = new Service(db, { now: () => T }); const A = { id: svc.saveSecretary({ name: 'A', role: 'god' }), name: 'A' };
+  const ty = svc.saveCatalog({ kind: 'type', item: { name: 'ليزر', duration_min: 30 } }, A); const dv = svc.saveCatalog({ kind: 'device', item: { name: 'جهاز 1', typeIds: [ty] } }, A);
+  const mk = (n, time, end, status) => { const p = db.run('INSERT INTO patients(name,phone,updated_at) VALUES(?,?,1)', n, '0770').lastInsertRowid; return db.run("INSERT INTO bookings(patient_id,type_id,device_id,date,time,end_time,seq,total,status) VALUES(?,?,?,?,?,?,1,1,?)", p, ty, dv, '2026-12-07', time, end, status).lastInsertRowid; };
+  const a = mk('علي', '09:00', '09:30', 'booked'); const b = mk('سعد', '11:00', '11:30', 'booked'); const c2 = mk('حسن', '11:15', '11:45', 'booked'); mk('نور', '09:30', '10:00', 'arrived');
+  const c = create(svc); const l = c.live({ date: '2026-12-07' });
+  assert.strictEqual(l.counts.total, 4); assert.strictEqual(l.counts.waiting, 1); assert.strictEqual(l.counts.late, 1); assert.strictEqual(l.late[0].patient, 'علي'); assert.ok(l.devices[0].total === 4);
+  const k = c.conflicts({ date: '2026-12-07' }); assert.strictEqual(k.items.length, 1); assert.strictEqual(k.items[0].kind, 'device'); assert.strictEqual(k.items[0].b.id, c2);
+  const fx = c.fixConflict({ id: c2 }); assert.strictEqual(fx.ok, true); assert.strictEqual(c.conflicts({ date: '2026-12-07' }).items.length, 0);
+  assert.strictEqual(db.get('SELECT time FROM bookings WHERE id=?', b).time, '11:00'); assert.notStrictEqual(db.get('SELECT time FROM bookings WHERE id=?', c2).time, '11:15');
+  db.run("UPDATE bookings SET status='in_session' WHERE id=?", a); assert.throws(() => c.fixConflict({ id: a }), /LOCKED/);
+  assert.deepStrictEqual(c.ccnotes().items, []);
+});

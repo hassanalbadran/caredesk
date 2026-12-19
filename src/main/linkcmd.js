@@ -1,6 +1,7 @@
 'use strict';
-// Read-only views for the manager's phone (via CareDesk Link). Nothing here writes. A phone can only reach the centre its account is assigned to (the hub enforces that).
+// Views for the manager phone (via CareDesk Link). Read-only, except fixConflict (admin monitor: moves one booked session to a free time). A phone can only reach the centre its account is assigned to (the hub enforces that).
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const { toMin, fromMin } = require('../core/util');
 const lim = (n, d, max) => Math.max(1, Math.min(max, Number(n) || d));
 
 function create(svc) {
@@ -9,6 +10,27 @@ function create(svc) {
       p.id patientId,p.name patient,p.phone,t.name type,d.name device,th.name therapist FROM bookings b JOIN patients p ON p.id=b.patient_id
       LEFT JOIN session_types t ON t.id=b.type_id LEFT JOIN devices d ON d.id=b.device_id LEFT JOIN therapists th ON th.id=b.therapist_id WHERE b.date=? AND b.status!='cancelled' ORDER BY b.time,b.id`, date);
   return {
+    // ---- admin monitor (the owner's phone): live board, conflicts with a one-tap fix, call-centre bookings that need attention ----
+    live({ date } = {}) { const d = DATE.test(date || '') ? date : svc.today(); const now = svc.now(); const rows = dayRows(d); const nowMin = d === svc.today() ? (() => { const x = new Date(now); return x.getHours() * 60 + x.getMinutes(); })() : -1;
+      const late = rows.filter((r) => r.status === 'booked' && nowMin >= 0 && toMin(r.time) + 10 <= nowMin);
+      const waiting = rows.filter((r) => r.status === 'arrived').map((r) => ({ ...r, waitMin: r.arrivedAt ? Math.max(0, Math.round((now - r.arrivedAt) / 60000)) : 0 }));
+      const running = rows.filter((r) => r.status === 'in_session').map((r) => { const planned = (r.timerMin || (toMin(r.end) - toMin(r.time))) * 60; const left = r.timerStart ? planned - Math.floor((now - r.timerStart) / 1000) : null; return { ...r, leftSec: left }; });
+      const by = (k) => { const m = new Map(); for (const r of rows) { const n = r[k] || '-'; const o = m.get(n) || { name: n, total: 0, done: 0, running: 0 }; o.total++; if (r.status === 'attended') o.done++; if (r.status === 'in_session') o.running++; m.set(n, o); } return [...m.values()].sort((a, b) => b.total - a.total); };
+      const dq = db.all("SELECT status,COUNT(*) n FROM doctor_appointments WHERE date=? AND archived=0 GROUP BY status", d);
+      return { date: d, now, counts: { total: rows.length, booked: rows.filter((r) => r.status === 'booked').length, waiting: waiting.length, running: running.length, done: rows.filter((r) => r.status === 'attended').length, late: late.length }, waiting, running, late, therapists: by('therapist'), devices: by('device'), doctorQueue: dq }; },
+    conflicts({ date } = {}) { const d = DATE.test(date || '') ? date : svc.today(); const days = DATE.test(date || '') ? [d] : Array.from({ length: 7 }, (_, i) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + i); return x.toISOString().slice(0, 10); });
+      const out = [];
+      for (const day of days) { const rows = dayRows(day).filter((r) => r.status !== 'attended').map((r) => ({ ...r, s: toMin(r.time), e: toMin(r.end) }));
+        for (const [key, label] of [['device', 'device'], ['therapist', 'therapist'], ['patientId', 'patient']]) {
+          const g = new Map(); for (const r of rows) { const k = r[key]; if (!k) continue; (g.get(k) || g.set(k, []).get(k)).push(r); }
+          for (const list of g.values()) { list.sort((a, b) => a.s - b.s); for (let i = 1; i < list.length; i++) { const a = list[i - 1], b = list[i]; if (b.s < a.e) out.push({ date: day, kind: label, name: key === 'patientId' ? a.patient : a[key], a: { id: a.id, patient: a.patient, time: a.time, end: a.end, device: a.device, status: a.status }, b: { id: b.id, patient: b.patient, time: b.time, end: b.end, device: b.device, status: b.status } }); } } } }
+      return { date: d, items: out.slice(0, 100) }; },
+    // one-tap fix: move the later session of a clash to the nearest free time the same day (never touches a session that already started)
+    fixConflict({ id } = {}) { const b = db.get('SELECT * FROM bookings WHERE id=?', Number(id)); if (!b) throw new Error('not found'); if (b.status === 'attended' || b.status === 'in_session') throw new Error('LOCKED_BOOKING');
+      const { findSlot } = require('../core/scheduler'); const dur = toMin(b.end_time) - toMin(b.time); const slot = findSlot(svc._ctx(b.date), { date: b.date, duration: dur, deviceId: b.device_id, therapistId: b.therapist_id, patientId: b.patient_id, target: toMin(b.time), ignore: [b.id] });
+      if (!slot) return { ok: false, error: 'NO_SLOT' }; const r = svc.moveSession({ id: b.id, time: slot.time, scope: 'one' }, { name: 'Admin app' }); return r.ok === false ? { ok: false, error: 'STILL_CLASHES', issues: r.issues } : { ok: true, time: slot.time }; },
+    ccnotes() { const today = svc.today(); const rows = db.all("SELECT a.*,dr.name doctor FROM doctor_appointments a LEFT JOIN doctors dr ON dr.id=a.doctor_id WHERE a.archived=0 AND a.date>=? AND (a.source='callcenter' OR a.missing IS NOT NULL AND a.missing!='') ORDER BY a.date,a.id LIMIT 100", today).map((r) => ({ ...svc._dappt(r), doctor: r.doctor }));
+      return { items: rows.map((r) => ({ id: r.id, date: r.date, patient: r.patient_name, phone: r.phone, doctor: r.doctor || '', source: r.source, status: r.status, missing: r.missing })) }; },
     day({ date } = {}) { const d = DATE.test(date || '') ? date : svc.today(); const rows = dayRows(d); const doc = db.all('SELECT a.id,a.patient_name patient,a.phone,a.status,a.seq,dr.name doctor FROM doctor_appointments a JOIN doctors dr ON dr.id=a.doctor_id WHERE a.date=? AND a.archived=0 ORDER BY dr.name,a.seq', d);
       return { date: d, now: svc.now(), sessions: rows, doctorQueue: doc, counts: { total: rows.length, arrived: rows.filter((r) => r.status !== 'booked').length, done: rows.filter((r) => r.status === 'attended').length } }; },
     month({ ym } = {}) { const m = /^\d{4}-\d{2}$/.test(ym || '') ? ym : svc.today().slice(0, 7); return { ym: m, days: db.all("SELECT date,COUNT(*) n,SUM(status='attended') done FROM bookings WHERE date LIKE ? AND status!='cancelled' GROUP BY date", m + '-%') }; },

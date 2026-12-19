@@ -1,0 +1,85 @@
+name: Android admin app
+
+on:
+  push:
+    branches: [main]              # a push that changes the app publishes the release named by android-admin/version.txt (once per version)
+    paths: ['android-admin/**', '.github/workflows/android-admin.yml']
+  workflow_dispatch:              # manual run: builds and uploads the APK as an artifact only
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android-admin
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Version
+        id: ver
+        run: |
+          V="$(tr -d ' \r\n' < version.txt)"
+          if [ "${GITHUB_EVENT_NAME}" != "push" ]; then V="${V}-dev.${GITHUB_RUN_NUMBER}"; fi
+          echo "name=$V" >> "$GITHUB_OUTPUT"
+          echo "VERSION_NAME=$V" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+
+      - name: Decode and verify keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          # No keystore secrets: the APK is signed with the debug key (still installable).
+          if [ -z "$KEYSTORE_BASE64" ]; then echo "no keystore secret, using the debug key"; exit 0; fi
+          python3 ../android/scripts/decode-keystore.py "$RUNNER_TEMP/release.jks"
+          if ! keytool -list -keystore "$RUNNER_TEMP/release.jks" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" > "$RUNNER_TEMP/kt.txt" 2>&1; then
+            echo "::error::keytool cannot open the keystore: wrong KEYSTORE_PASSWORD / KEY_ALIAS, or the file is damaged"
+            exit 1
+          fi
+          if [ "$(head -c4 "$RUNNER_TEMP/release.jks" | od -An -tx1 | tr -d " \n")" = "feedfeed" ]; then TYPE=jks; else TYPE=pkcs12; fi
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          echo "KEYSTORE_TYPE=$TYPE" >> "$GITHUB_ENV"
+
+      - name: Build signed release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          HUB_URL: ${{ vars.HUB_URL }}   # optional repo variable: the hub address
+        run: gradle testDebugUnitTest assembleRelease --stacktrace
+
+      - name: Name the APK
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/caredesk-admin-v${{ steps.ver.outputs.name }}.apk"
+          sha256sum dist/*.apk > dist/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: caredesk-admin-v${{ steps.ver.outputs.name }}
+          path: android-admin/dist/*
+
+      - name: Publish release (push to main; a version is published once, releases are immutable)
+        if: github.event_name == 'push'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ steps.ver.outputs.name }}
+        run: |
+          TAG="admin-v$NAME"
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "$TAG already published; raise android-admin/version.txt for a new release"; exit 0; fi
+          gh release create "$TAG" android-admin/dist/* --draft --target "$GITHUB_SHA" --latest=false --title "CareDesk Admin (Android) v$NAME" --notes-file android-admin/RELEASE_NOTES.md
+          gh release edit "$TAG" --draft=false --latest=false

@@ -338,3 +338,11 @@ test('access: the call-centre key reaches only doctors/appointments/queue; the P
   const own = (c, p) => worker.fetch(new Request('https://hub.test/v1/c/' + c + p, { headers: { Authorization: 'Bearer ' + tok('babil') } }), env);
   assert.strictEqual((await own('babil', '/sync?since=0')).status, 200); assert.strictEqual((await own('najaf', '/sync?since=0')).status, 401); assert.strictEqual((await own('babil', '/status')).status, 401);
 });
+
+test('admin key (X-Admin-Key) opens every centre as admin; a wrong or missing key and an unset ADMIN_KEY do not', async () => {
+  const rq = (h) => new Request('https://x/v1/centers', { headers: h });
+  assert.deepStrictEqual(await authorize(rq({ 'X-Admin-Key': 'owner-secret' }), { ADMIN_KEY: 'owner-secret' }), { role: 'adm' });
+  assert.strictEqual(await authorize(rq({ 'X-Admin-Key': 'nope' }), { ADMIN_KEY: 'owner-secret' }), null);
+  assert.strictEqual(await authorize(rq({ 'X-Admin-Key': 'owner-secret' }), {}), null);
+  assert.strictEqual(await authorize(rq({}), { ADMIN_KEY: 'owner-secret' }), null);
+});

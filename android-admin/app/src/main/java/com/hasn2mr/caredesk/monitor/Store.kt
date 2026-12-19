@@ -1,0 +1,12 @@
+package com.hasn2mr.caredesk.monitor
+
+import android.content.Context
+
+/** The owner key and the chosen centre stay on this phone only (private app storage, excluded from backups). */
+class Store(ctx: Context) {
+    private val p = ctx.getSharedPreferences("caredesk_monitor", Context.MODE_PRIVATE)
+    var key: String? get() = p.getString("k", null); set(v) = p.edit().putString("k", v).apply()
+    var center: String? get() = p.getString("c", null); set(v) = p.edit().putString("c", v).apply()
+    var alerts: Boolean get() = p.getBoolean("alerts", true); set(v) = p.edit().putBoolean("alerts", v).apply()
+    fun clear() = p.edit().clear().apply()
+}
