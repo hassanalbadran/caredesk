@@ -73,6 +73,7 @@ dependencies {
 
     implementation(platform("com.google.firebase:firebase-bom:33.3.0"))
     implementation("com.google.firebase:firebase-messaging")
+    implementation("androidx.fragment:fragment:1.8.3") // Firebase pulls an old Fragment that lint rejects for the permission launcher
 
     testImplementation("junit:junit:4.13.2")
 }
