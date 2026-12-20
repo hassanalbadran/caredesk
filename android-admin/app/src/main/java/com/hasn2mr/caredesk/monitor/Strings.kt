@@ -22,7 +22,7 @@ object T {
     const val hideKey = "إخفاء الرمز"
     const val enterKey = "أدخل البريد الإلكتروني ورمز المركز"
     const val badKey = "البريد أو رمز المركز غير صحيح"
-    const val locked = "محاولات كثيرة، حاول بعد 15 دقيقة"
+    const val tooMany = "محاولات كثيرة، حاول بعد 15 دقيقة"
     const val offlineMsg = "لا يوجد اتصال بالإنترنت. تظهر آخر بيانات محفوظة."
     const val signedOut = "انتهت الجلسة، سجّل الدخول من جديد"
     const val pickCenter = "اختر المركز"

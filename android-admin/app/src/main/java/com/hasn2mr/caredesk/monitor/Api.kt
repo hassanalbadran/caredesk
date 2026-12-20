@@ -33,7 +33,7 @@ object Api {
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
             val json = try { JSONObject(text) } catch (e: Exception) { JSONObject() }
             if (code == 401) throw AuthException()
-            if (code == 429) throw ApiException("LOCKED")
+            if (code == 429) throw ApiException("TOO_MANY")
             if (code !in 200..299 || !json.optBoolean("ok")) throw ApiException(json.optString("error", "HTTP_$code"))
             return json
         } catch (e: IOException) {

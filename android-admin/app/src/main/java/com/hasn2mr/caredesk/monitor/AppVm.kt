@@ -90,7 +90,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 Push.sync(ctx, tok)
                 if (cs.size == 1) pick(cs[0].id) else if (center != null && cs.none { it.id == center }) { store.center = null; center = null }
             } catch (e: AuthException) { loginError = T.badKey }
-            catch (e: ApiException) { loginError = if (e.code == "LOCKED") T.locked else T.bad }
+            catch (e: ApiException) { loginError = if (e.code == "TOO_MANY") T.tooMany else T.bad }
             catch (e: OfflineException) { loginError = T.offlineMsg }
             catch (e: Exception) { loginError = T.bad }
             loginBusy = false
