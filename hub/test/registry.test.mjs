@@ -139,3 +139,24 @@ test('/v1/therapists/staff: admin only, known centre only, asks the centre\'s cl
   assert.strictEqual((await rq('/v1/therapists/staff?center=nope', { 'X-Admin-Key': 'adm-key' })).status, 404);
   assert.strictEqual((await rq('/v1/therapists/staff?center=babil', { 'X-Admin-Key': 'adm-key' })).status, 200); assert.deepStrictEqual(seen, [['babil', '/cmd', 'adm', '{"cmd":"thStaff","args":{}}']]);
 });
+
+test('centre manager login: e-mail + the centre code gives a token for that centre only; wrong codes lock out', async () => {
+  const state = { storage: mem() }; const reg = new Registry(state, {}); const sent = [];
+  const env = { HUB_KEY: 'cc-key', ADMIN_KEY: 'adm-key', LINK_SECRET: 's', CENTERS: 'babil:B,najaf:N', CENTER_CODES: 'babil:BAB-1234,najaf:NAJ-9876', CENTER_ADMINS: 'najaf:boss@x.com', REGISTRY: { idFromName: (n) => n, get: () => ({ fetch: (r) => reg.fetch(r) }) },
+    ROOM: { idFromName: (n) => n, get: (id) => ({ fetch: async (r) => { sent.push([id, new URL(r.url).pathname, r.headers.get('X-Role')]); return new Response(JSON.stringify({ ok: true, data: {} }), { headers: { 'Content-Type': 'application/json' } }); } }) } };
+  const rq = (path, method, headers, body, ip = '1.1.1.1') => worker.fetch(new Request('https://hub.test' + path, { method, headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip, ...headers }, body: body === undefined ? undefined : JSON.stringify(body) }), env);
+  const ok = await rq('/v1/admin/login', 'POST', {}, { email: 'Mgr@X.com', code: 'BAB-1234' }); assert.strictEqual(ok.status, 200); const j = await ok.json(); assert.strictEqual(j.center, 'babil');
+  const B = { Authorization: 'Bearer ' + j.token };
+  const cs = await (await rq('/v1/centers', 'GET', B)).json(); assert.deepStrictEqual(cs.data.map((c) => c.id), ['babil']); // only its own centre
+  assert.strictEqual((await rq('/v1/c/babil/cmd', 'POST', B, { cmd: 'live', args: {} })).status, 200);
+  assert.strictEqual((await rq('/v1/c/najaf/cmd', 'POST', B, { cmd: 'live', args: {} })).status, 401); // never another centre
+  assert.strictEqual((await rq('/v1/agents', 'GET', B)).status, 401); // and not the staff accounts
+  assert.strictEqual((await rq('/v1/admin/login', 'POST', {}, { email: 'a@x.com', code: 'NAJ-9876' })).status, 401); // allow-list for najaf: this e-mail is not on it
+  assert.strictEqual((await rq('/v1/admin/login', 'POST', {}, { email: 'BOSS@x.com', code: 'NAJ-9876' })).status, 200);
+  assert.strictEqual((await rq('/v1/admin/login', 'POST', {}, { email: 'a@x.com', code: 'nope-nope' }, '9.9.9.9')).status, 401);
+  assert.strictEqual((await rq('/v1/admin/login', 'POST', {}, { email: 'not-an-email', code: 'BAB-1234' })).status, 400);
+  for (let i = 0; i < 8; i++) await rq('/v1/admin/login', 'POST', {}, { email: 'a@x.com', code: 'wrong-' + i }, '8.8.8.8');
+  assert.strictEqual((await rq('/v1/admin/login', 'POST', {}, { email: 'a@x.com', code: 'BAB-1234' }, '8.8.8.8')).status, 429); // that address is locked even with the right code
+  assert.strictEqual((await rq('/v1/admin/login', 'POST', {}, { email: 'a@x.com', code: 'BAB-1234' }, '2.2.2.2')).status, 200); // others are not
+  env.CENTER_CODES = ''; assert.strictEqual((await rq('/v1/admin/login', 'POST', {}, { email: 'a@x.com', code: 'BAB-1234' })).status, 503);
+});

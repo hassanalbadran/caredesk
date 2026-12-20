@@ -36,4 +36,5 @@ Tests: `npm test` (room logic + the real desktop client over fake sockets + toke
 
 ## Agents + archive (v1.2.6)
 - `Registry` Durable Object (migration v2): `/v1/agents/login|check|password` (X-Hub-Key = call-centre key), `/v1/agents` GET/POST/DELETE (X-Admin-Key = secret `ADMIN_KEY`, or an admin token).
+- `POST /v1/admin/login` {email, code}: centre manager sign-in for the admin Android app. Secret `CENTER_CODES` = `babil:CODE,najaf:CODE` (unique codes); optional `CENTER_ADMINS` = `babil:a@x.com|b@y.com` (if a centre is listed, only those e-mails). Returns a 30-day token valid for that centre only; 8 wrong tries per address (40 overall) lock for 15 min.
 - Room archive: live `GET api/appointments?date|from|to` results are mirrored (`ap:<date>:<id>`, changed rows only, 400 days); offline reads return pending + archive (`offline:true, archive:true`). Filtered queries are never mirrored.

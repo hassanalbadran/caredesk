@@ -78,17 +78,19 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     fun onResume() { checkUpdate(); val k = key; if (k != null) Push.sync(ctx, k); if (k != null && center != null) viewModelScope.launch { reload(false) } }
 
     // ---- sign-in ----
-    fun login(k: String) {
-        val v = k.trim()
-        if (v.isEmpty()) { loginError = T.enterKey; return }
+    fun login(email: String, code: String) {
+        val em = email.trim(); val v = code.trim()
+        if (em.isEmpty() || v.isEmpty()) { loginError = T.enterKey; return }
         loginBusy = true; loginError = ""
         viewModelScope.launch {
             try {
-                val cs = Parse.centers(Api.centers(v))
-                store.key = v; key = v; centers = cs
-                Push.sync(ctx, v)
+                val tok = Api.login(em, v).optString("token")
+                val cs = Parse.centers(Api.centers(tok))
+                store.key = tok; store.email = em; key = tok; centers = cs
+                Push.sync(ctx, tok)
                 if (cs.size == 1) pick(cs[0].id) else if (center != null && cs.none { it.id == center }) { store.center = null; center = null }
             } catch (e: AuthException) { loginError = T.badKey }
+            catch (e: ApiException) { loginError = if (e.code == "LOCKED") T.locked else T.bad }
             catch (e: OfflineException) { loginError = T.offlineMsg }
             catch (e: Exception) { loginError = T.bad }
             loginBusy = false

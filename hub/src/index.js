@@ -1,5 +1,5 @@
 import { RoomCore, hmacOk } from './core.js';
-import { authorize, verify, safeEq } from './auth.js';
+import { authorize, verify, sign, safeEq } from './auth.js';
 import { sendAll } from './fcm.js';
 import { AgentsCore } from './agents.js';
 
@@ -17,6 +17,19 @@ export default {
       const t = await verify(env.LINK_SECRET, url.searchParams.get('t')); if (!t || t.k !== 'dev' || !SLUG.test(String(t.c))) return json({ ok: false, error: 'unauthorized' }, 401);
       if (req.headers.get('Upgrade') !== 'websocket') return json({ ok: false, error: 'websocket only' }, 426);
       return room(t.c).fetch(new Request('https://room/ws?c=' + t.c, req));
+    }
+    if (p === '/v1/admin/login' && req.method === 'POST') { // centre manager: e-mail + the centre's own code -> a 30-day token for THAT centre only
+      if (!env.LINK_SECRET || !env.CENTER_CODES) return json({ ok: false, error: 'CENTER_CODES is not set on the hub' }, 503);
+      const b = await req.json().catch(() => ({})), email = String(b.email || '').trim().toLowerCase(), code = String(b.code || '').trim();
+      if (!/^[^\s@]{1,64}@[^\s@]{1,120}$/.test(email) || code.length < 4 || code.length > 80) return json({ ok: false, error: 'bad input' }, 400);
+      const ip = req.headers.get('CF-Connecting-IP') || '?', reg = env.REGISTRY.get(env.REGISTRY.idFromName('agents')), gate = async (op, key, max) => (await reg.fetch(new Request('https://reg/gate', { method: 'POST', body: JSON.stringify({ op, key, max }) }))).json();
+      if ((await gate('check', 'ip:' + ip, 8)).locked || (await gate('check', 'all', 40)).locked) return json({ ok: false, error: 'too many attempts, try again later' }, 429);
+      let hit = null; for (const e of String(env.CENTER_CODES).split(',')) { const i = e.indexOf(':'), id = e.slice(0, i).trim(), c = e.slice(i + 1).trim(); if (i > 0 && c && safeEq(c, code) && !hit) hit = id; } // compares against every code, no early exit
+      const ctr = hit && centersOf(env).find((c) => c.id === hit);
+      const list = ctr && String(env.CENTER_ADMINS || '').split(',').map((e) => e.split(':')).find((x) => x[0].trim() === hit); // optional allow-list "babil:a@x.com|b@y.com"
+      if (!ctr || (list && !list[1].split('|').map((x) => x.trim().toLowerCase()).includes(email))) { await gate('fail', 'ip:' + ip, 8); await gate('fail', 'all', 40); return json({ ok: false, error: 'wrong email or centre code' }, 401); }
+      await gate('ok', 'ip:' + ip, 8);
+      return json({ ok: true, token: await sign(env.LINK_SECRET, { k: 'own', c: ctr.id, e: email, exp: Date.now() + 30 * 86400000 }), center: ctr.id, name: ctr.name });
     }
     if (p === '/v1/centers') { const thk = req.headers.get('X-Hub-Key'); const a = (await authorize(req, env)) || (thk && env.TH_KEY && safeEq(thk, env.TH_KEY) ? { role: 'th' } : null); if (!a) return json({ ok: false, error: 'unauthorized' }, 401); const all = centersOf(env); return json({ ok: true, data: a.role === 'own' ? all.filter((c) => c.id === a.center) : all }); }
     if (p === '/v1/push/register' && req.method === 'POST') { // Android registers its FCM token for the centres it may see
@@ -135,6 +148,10 @@ export class Registry {
     if (w === 'list') return json({ ok: true, data: await this.core.list() });
     if (w === 'get') return json({ ok: true, data: await this.core.get(u.searchParams.get('email')) });
     return this.mutex(async () => {
+      if (w === 'gate') { const k = 'gt:' + String(b.key || '').slice(0, 60), g = (await this.state.storage.get(k)) || { n: 0, until: 0 }, now = Date.now(); // failed-attempt counter for the admin login
+        if (b.op === 'check') return json({ locked: g.until > now });
+        if (b.op === 'ok') { await this.state.storage.delete(k); return json({ ok: true }); }
+        g.n = g.until > now ? g.n : g.n + 1; if (g.n >= Math.max(3, Number(b.max) || 8)) { g.until = now + 15 * 60000; g.n = 0; } await this.state.storage.put(k, g); return json({ locked: g.until > now }); }
       if (w === 'login') return out(await this.core.login(b.email, b.password));
       if (w === 'password') return out(await this.core.changePassword(b.email, b.oldPassword, b.newPassword));
       if (w === 'upsert') return out(await this.core.upsert(b));

@@ -94,6 +94,7 @@ fun App(vm: AppVm) {
 
 @Composable
 fun LoginScreen(vm: AppVm) {
+    var em by remember { mutableStateOf("") }
     var k by remember { mutableStateOf("") }
     var show by remember { mutableStateOf(false) }
     val ltr = TextStyle(textDirection = TextDirection.Ltr, textAlign = TextAlign.Start, fontSize = 17.sp)
@@ -106,15 +107,19 @@ fun LoginScreen(vm: AppVm) {
                 Text(T.app, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
             }
             OutlinedTextField(
-                value = k, onValueChange = { k = it }, label = { Text(T.key) }, singleLine = true, textStyle = ltr, modifier = Modifier.fillMaxWidth(),
+                value = em, onValueChange = { em = it }, label = { Text(T.email) }, singleLine = true, textStyle = ltr, modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+            )
+            OutlinedTextField(
+                value = k, onValueChange = { k = it }, label = { Text(T.code) }, singleLine = true, textStyle = ltr, modifier = Modifier.fillMaxWidth(),
                 supportingText = { Text(T.keyHint) },
                 visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { vm.login(k) }),
+                keyboardActions = KeyboardActions(onGo = { vm.login(em, k) }),
                 trailingIcon = { IconButton(onClick = { show = !show }) { Icon(if (show) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, if (show) T.hideKey else T.showKey) } },
             )
             Text(vm.loginError, color = MaterialTheme.colorScheme.error, fontSize = 15.sp, modifier = Modifier.height(22.dp))
-            Button(onClick = { vm.login(k) }, enabled = !vm.loginBusy, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(12.dp)) {
+            Button(onClick = { vm.login(em, k) }, enabled = !vm.loginBusy, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(12.dp)) {
                 if (vm.loginBusy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                 else Text(T.login, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
