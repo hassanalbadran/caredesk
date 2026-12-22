@@ -1,7 +1,12 @@
 <resources>
     <style name="Theme.CareDeskTherapist" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#051F20</item>
+        <item name="android:windowBackground">#0F151B</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <style name="Theme.CareDeskTherapist.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+        <item name="postSplashScreenTheme">@style/Theme.CareDeskTherapist</item>
     </style>
 </resources>

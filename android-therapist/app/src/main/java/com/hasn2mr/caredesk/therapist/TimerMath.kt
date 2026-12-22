@@ -17,5 +17,16 @@ object TimerMath {
 
     fun elapsedSec(timerStart: Long, nowMs: Long): Long = maxOf(0L, (nowMs - timerStart) / 1000)
 
+    /** 0 = plenty of time, 1 = last 5 minutes or last fifth of the session, 2 = over time. */
+    fun phase(leftSec: Long, plannedSec: Long): Int = when {
+        leftSec < 0 -> 2
+        leftSec <= 300 || leftSec * 5 <= plannedSec -> 1
+        else -> 0
+    }
+
+    /** Share of the session still left, 0..1 (what the ring shows). */
+    fun fraction(leftSec: Long, plannedSec: Long): Float =
+        if (plannedSec <= 0) 0f else leftSec.coerceIn(0L, plannedSec).toFloat() / plannedSec
+
     fun endAtMs(timerStart: Long, plannedSec: Long): Long = timerStart + plannedSec * 1000
 }

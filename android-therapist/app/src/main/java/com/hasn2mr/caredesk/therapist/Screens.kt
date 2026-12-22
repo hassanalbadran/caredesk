@@ -33,6 +33,14 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import android.view.HapticFeedbackConstants
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -66,6 +74,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.ui.draw.alpha
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,6 +92,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -103,8 +119,11 @@ fun App(vm: AppVm) {
                 else -> Box(Modifier.fillMaxSize()) {
                     HomeScreen(vm)
                     if (vm.sessionOpen) SessionScreen(vm)
+                    if (vm.notifOpen) NotifScreen(vm)
                 }
             }
+            var intro by remember { mutableStateOf(!IntroGate.played) }
+            if (intro) FolderIntro { IntroGate.played = true; intro = false }
         }
     }
 }
@@ -123,10 +142,11 @@ fun LoginScreen(vm: AppVm) {
     ) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.CalendarMonth, null, tint = MaterialTheme.colorScheme.onPrimary)
+                BrandMark(Modifier.size(64.dp))
+                Column {
+                    Text(T.app, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(T.forTherapists, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(T.app, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
             }
             OutlinedTextField(
                 value = mail, onValueChange = { mail = it }, label = { Text(T.email) }, singleLine = true, textStyle = ltr,
@@ -179,18 +199,23 @@ fun HomeScreen(vm: AppVm) {
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snack) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(vm.name, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
-                        Text(vm.centerName(), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { vm.reloadAll(true) }) { Icon(Icons.Filled.Refresh, T.refresh) }
-                    IconButton(onClick = { settings = true }) { Icon(Icons.Filled.Settings, T.settings) }
-                },
-            )
+            Row(
+                Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(Modifier.size(44.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(Ink.Top, Ink.Bottom))), contentAlignment = Alignment.Center) {
+                    Text(vm.name.trim().take(1), color = Ink.Silver, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(vm.name, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, maxLines = 1)
+                    Text(vm.centerName(), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
+                IconButton(onClick = { vm.reloadAll(true) }) { Icon(Icons.Filled.Refresh, T.refresh) }
+                IconButton(onClick = { vm.openNotifications() }) {
+                    BadgedBox(badge = { if (vm.unread > 0) Badge { Text(vm.unread.toString()) } }) { Icon(Icons.Filled.Notifications, T.notifTitle) }
+                }
+                IconButton(onClick = { settings = true }) { Icon(Icons.Filled.Settings, T.settings) }
+            }
         },
         bottomBar = {
             NavigationBar {
@@ -206,6 +231,7 @@ fun HomeScreen(vm: AppVm) {
         Column(Modifier.padding(pad).fillMaxSize()) {
             UpdateBanner(vm)
             if (vm.offline) OfflineBanner()
+            LiveCard(vm)
             when (vm.tab) {
                 0 -> WeekTab(vm)
                 1 -> WaitingTab(vm)
@@ -351,6 +377,9 @@ fun SettingsDialog(vm: AppVm, onClose: () -> Unit) {
                     Switch(checked = vm.alertOn, onCheckedChange = { vm.setAlert(it) })
                 }
                 Text(T.notifHint, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = { onClose(); vm.openNotifications() }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.Notifications, null); Spacer(Modifier.width(8.dp)); Text(T.goNotif)
+                }
                 OutlinedButton(onClick = { vm.checkUpdate(true) }, modifier = Modifier.fillMaxWidth(), enabled = !vm.upd.checking && vm.upd.percent < 0) {
                     Text(T.checkUpd + "  (" + T.versionLbl + " " + BuildConfig.VERSION_NAME + ")")
                 }
@@ -380,21 +409,27 @@ fun SessionScreen(vm: AppVm) {
 
 @Composable
 private fun SessionBody(vm: AppVm, s: SessionDetail) {
+    val ctx = LocalContext.current
+    val view = LocalView.current
     var now by remember { mutableLongStateOf(vm.nowMs()) }
     var down by remember { mutableStateOf(true) }
     var ring by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     var edit by remember { mutableStateOf(false) }
+    val hx = { k: Haptics.Kind -> Haptics.play(ctx, k) }
     LaunchedEffect(Unit) { while (true) { now = vm.nowMs(); ring = TimerService.ringing; delay(250) } }
     LaunchedEffect(s.id) { while (true) { delay(20_000); vm.syncSession() } }
-    val view = LocalView.current
-    DisposableEffect(Unit) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
+    DisposableEffect(vm.keepAwake) { view.keepScreenOn = vm.keepAwake; onDispose { view.keepScreenOn = false } }
 
     val sem = LocalSemantic.current
     val planned = s.plannedSec
     val elapsed = if (s.running) TimerMath.elapsedSec(s.timerStart, now) else 0L
     val left = planned - elapsed
     val over = s.running && left < 0
+    val phase = if (s.running) TimerMath.phase(left, planned) else 0
+    // the last ten seconds tick under the finger, like a watch
+    LaunchedEffect(left / 1) { if (s.running && left in 1..10 && vm.vibrate) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
+
     val text = when {
         s.finished -> TimerMath.mmss(0)
         !s.running -> TimerMath.mmss(planned)
@@ -403,45 +438,69 @@ private fun SessionBody(vm: AppVm, s: SessionDetail) {
         else -> TimerMath.mmss(left)
     }
     val label = when {
-        !s.running || s.finished -> if (s.finished) "" else T.planned
+        !s.running || s.finished -> if (s.finished) T.ended else T.planned
         !down -> T.elapsed
         over -> T.over
         else -> T.remaining
     }
+    val ringColor = when {
+        s.finished -> sem.ok
+        !s.running -> MaterialTheme.colorScheme.outline
+        phase == 2 -> MaterialTheme.colorScheme.error
+        phase == 1 -> sem.warn
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val rawFrac = when {
+        s.finished -> 1f
+        !s.running -> 1f
+        over -> 1f
+        down -> TimerMath.fraction(left, planned)
+        else -> 1f - TimerMath.fraction(left, planned)
+    }
+    val frac by animateFloatAsState(rawFrac, tween(300), label = "ringFrac")
+    val textColor = when { phase == 2 -> MaterialTheme.colorScheme.error; !s.running -> MaterialTheme.colorScheme.onSurfaceVariant; phase == 1 -> sem.warn; else -> MaterialTheme.colorScheme.onBackground }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            IconButton(onClick = { vm.closeSession() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, T.back) }
+            IconButton(onClick = { hx(Haptics.Kind.TICK); vm.closeSession() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, T.back) }
             Spacer(Modifier.weight(1f))
             Text(T.planned + " " + (planned / 60) + " د", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             StatusPill(s.status)
         }
-        Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(s.patient, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
-            if (s.detail.isNotBlank()) Text(s.detail, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Gap(16)
-            Text(
-                text, fontSize = 88.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp,
-                color = when { over -> MaterialTheme.colorScheme.error; !s.running -> MaterialTheme.colorScheme.onSurfaceVariant; else -> MaterialTheme.colorScheme.onBackground },
-                modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable(enabled = s.running) { down = !down }.padding(horizontal = 12.dp),
-            )
-            Text(label, fontSize = 16.sp, color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-            if (s.running) Text(T.tapToSwitch, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(s.patient, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, maxLines = 2)
+            if (s.detail.isNotBlank()) Text(s.detail, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+        }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            val side = minOf(maxWidth, maxHeight).coerceAtMost(340.dp)
+            TimerRing(frac, ringColor, over, Modifier.size(side)) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clip(RoundedCornerShape(24.dp)).clickable(enabled = s.running) { hx(Haptics.Kind.TICK); down = !down }.padding(16.dp)) {
+                    Text(
+                        text, fontSize = 62.sp, fontWeight = FontWeight.ExtraBold, color = textColor,
+                        style = TextStyle(fontFeatureSettings = "tnum", fontSize = 62.sp, fontWeight = FontWeight.ExtraBold, color = textColor),
+                    )
+                    Text(label, fontSize = 15.sp, color = if (phase == 2) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (s.running) Text(T.tapToSwitch, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp).widthIn(max = 160.dp).alpha(0.8f))
+                }
+            }
         }
         if (s.finished) {
             EmptyState(Icons.Filled.CheckCircle, T.ended + if (s.attendedAt > 0) " " + T.at + " " + clock(s.attendedAt) else "")
         } else {
-            if (s.running) BigButton(T.finish, Icons.Filled.Stop, MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.onError, !vm.sessionBusy) { confirm = true }
-            else BigButton(T.start, Icons.Filled.PlayArrow, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, !vm.sessionBusy) { vm.act("start", 0) }
-            if (ring) BigButton(T.stopAlarm, Icons.Filled.NotificationsOff, sem.warn, Color.White) { vm.stopAlarm(); ring = false }
+            if (s.running) BigButton(T.finish, Icons.Filled.Stop, MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.onError, !vm.sessionBusy) { hx(Haptics.Kind.CLICK); confirm = true }
+            else BigButton(T.start, Icons.Filled.PlayArrow, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, !vm.sessionBusy) { hx(Haptics.Kind.HEAVY); vm.act("start", 0) }
+            if (ring) BigButton(T.stopAlarm, Icons.Filled.NotificationsOff, sem.warn, Color.White) { hx(Haptics.Kind.CLICK); vm.stopAlarm(); ring = false }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Square("+5 " + T.minutes, Icons.Filled.Add, s.running, Modifier.weight(1f)) { vm.act("add", 5) }
-                Square("-5 " + T.minutes, Icons.Filled.Remove, s.running, Modifier.weight(1f)) { vm.act("add", -5) }
-                Square(T.editTime, Icons.Filled.Schedule, s.running, Modifier.weight(1f)) { edit = true }
+                Square("+5 " + T.minutes, Icons.Filled.Add, s.running, Modifier.weight(1f)) { hx(Haptics.Kind.CLICK); vm.act("add", 5) }
+                Square("-5 " + T.minutes, Icons.Filled.Remove, s.running, Modifier.weight(1f)) { hx(Haptics.Kind.CLICK); vm.act("add", -5) }
+                Square(T.editTime, Icons.Filled.Schedule, s.running, Modifier.weight(1f)) { hx(Haptics.Kind.TICK); edit = true }
+                Square(T.reset, Icons.Filled.Replay, s.running, Modifier.weight(1f)) { hx(Haptics.Kind.CLICK); vm.act("reset", 0) }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Square(T.reset, Icons.Filled.Replay, s.running, Modifier.weight(1f)) { vm.act("reset", 0) }
-                Square(if (vm.alertOn) T.alertOn else T.alertOff, if (vm.alertOn) Icons.Filled.NotificationsActive else Icons.Filled.NotificationsOff, true, Modifier.weight(1f)) { vm.setAlert(!vm.alertOn) }
+            Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (vm.alertOn) Icons.Filled.NotificationsActive else Icons.Filled.NotificationsOff, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(8.dp))
+                Text(if (vm.alertOn) T.alertOn else T.alertOff, Modifier.weight(1f), fontSize = 14.sp)
+                Switch(checked = vm.alertOn, onCheckedChange = { hx(Haptics.Kind.TICK); vm.setAlert(it) })
             }
         }
     }
@@ -449,7 +508,7 @@ private fun SessionBody(vm: AppVm, s: SessionDetail) {
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false },
         title = { Text(T.finishQ) }, text = { Text(T.finishQ2) },
-        confirmButton = { TextButton(onClick = { confirm = false; vm.act("finish", 0) }) { Text(T.yesFinish, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold) } },
+        confirmButton = { TextButton(onClick = { confirm = false; hx(Haptics.Kind.DONE); vm.act("finish", 0) }) { Text(T.yesFinish, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold) } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text(T.back) } },
     )
     if (edit) {
@@ -470,7 +529,7 @@ private fun SessionBody(vm: AppVm, s: SessionDetail) {
                     if (m != null && m in 1..240) {
                         val d = (m - (planned / 60).toInt()).coerceIn(-60, 120)
                         edit = false
-                        if (d != 0) vm.act("add", d)
+                        if (d != 0) { hx(Haptics.Kind.CLICK); vm.act("add", d) }
                     }
                 }) { Text(T.saveDur, fontWeight = FontWeight.Bold) }
             },
@@ -481,10 +540,13 @@ private fun SessionBody(vm: AppVm, s: SessionDetail) {
 
 @Composable
 private fun Square(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, enabled = enabled, modifier = modifier.height(72.dp), shape = RoundedCornerShape(14.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
+    androidx.compose.material3.FilledTonalButton(
+        onClick = onClick, enabled = enabled, modifier = modifier.height(72.dp), shape = RoundedCornerShape(18.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(2.dp),
+    ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, null, Modifier.size(22.dp))
-            Text(label, fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
+            Text(label, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
         }
     }
 }

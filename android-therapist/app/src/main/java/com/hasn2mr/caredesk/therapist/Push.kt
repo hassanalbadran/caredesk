@@ -59,5 +59,13 @@ class PushService : FirebaseMessagingService() {
         val title = msg.data["title"] ?: return
         Notify.channels(this)
         Notify.push(this, title, msg.data["body"].orEmpty())
+        // keep the permanent "next patient" card in step even though the app is closed
+        val t = st.token; val c = st.center
+        if (t != null && c != null && st.persistent) {
+            val app = applicationContext
+            CoroutineScope(Dispatchers.IO).launch {
+                try { val w = Parse.waiting(Api.cmd(t, c, "thWaiting")); Notify.waiting(app, w.next, w.others.size) } catch (e: Exception) { /* the old card times out by itself */ }
+            }
+        }
     }
 }

@@ -2,6 +2,8 @@
     <string name="app_name">CareDesk للمعالجين</string>
     <string name="ch_timer">مؤقت الجلسة</string>
     <string name="ch_arrive">وصول المرضى</string>
+    <string name="ch_end">نهاية الجلسة</string>
+    <string name="ch_wait">المراجع التالي</string>
     <string name="timer_running">الجلسة جارية: الوقت المتبقي</string>
     <string name="timer_over">انتهى وقت الجلسة: الوقت المتجاوز</string>
     <string name="stop_alarm">إيقاف المنبه</string>

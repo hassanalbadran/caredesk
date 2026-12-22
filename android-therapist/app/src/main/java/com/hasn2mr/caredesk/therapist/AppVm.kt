@@ -35,6 +35,18 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     var toast by mutableStateOf<String?>(null)
     var alertOn by mutableStateOf(store.alertOn); private set
 
+    // ---- device settings (kept in the phone, never sent anywhere) ----
+    var vibrate by mutableStateOf(store.vibrate); private set
+    var vibStrength by mutableIntStateOf(store.vibStrength); private set
+    var ringtone by mutableStateOf(store.ringtone); private set
+    var warn5 by mutableStateOf(store.warn5); private set
+    var warn1 by mutableStateOf(store.warn1); private set
+    var persistent by mutableStateOf(store.persistent); private set
+    var keepAwake by mutableStateOf(store.keepAwake); private set
+    var notifOpen by mutableStateOf(false)
+    var unread by mutableIntStateOf(0); private set
+    var log by mutableStateOf<List<NotifItem>>(emptyList()); private set
+
     var loginBusy by mutableStateOf(false); private set
     var loginError by mutableStateOf(""); private set
 
@@ -82,7 +94,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     }
     fun installUpdate() { val f = upd.ready; if (f != null) Updater.install(ctx, f) else checkUpdate(true) }
 
-    fun onResume() { checkUpdate(); val t = token; val c = center; if (t != null && c != null) { reloadAll(false); Push.sync(ctx, t, c) } }
+    fun onResume() { refreshLog(); checkUpdate(); val t = token; val c = center; if (t != null && c != null) { reloadAll(false); Push.sync(ctx, t, c) } }
 
     // ---- sign-in ----
     fun login(mail: String, password: String) {
@@ -138,6 +150,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     fun signOut(expired: Boolean) {
         TimerService.stop(ctx)
+        Notify.waiting(ctx, null, 0)
         val t0 = token; val c0 = center; if (!expired && t0 != null && c0 != null) Push.unregister(t0, c0)
         store.signOut()
         token = null; center = null; centers = emptyList(); name = ""; email = ""
@@ -146,6 +159,22 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     }
 
     fun setAlert(on: Boolean) { alertOn = on; store.alertOn = on; if (!on) TimerService.stopAlarm(ctx) }
+    fun setVibrate(on: Boolean) { vibrate = on; store.vibrate = on }
+    fun setVibStrength(v: Int) { vibStrength = v; store.vibStrength = v }
+    fun setRingtone(uri: String?) { ringtone = uri; store.ringtone = uri }
+    fun setWarn5(on: Boolean) { warn5 = on; store.warn5 = on }
+    fun setWarn1(on: Boolean) { warn1 = on; store.warn1 = on }
+    fun setKeepAwake(on: Boolean) { keepAwake = on; store.keepAwake = on }
+    fun setPersistent(on: Boolean) {
+        persistent = on; store.persistent = on
+        val w = waiting
+        Notify.waiting(ctx, if (on) w?.next else null, w?.others?.size ?: 0)
+    }
+
+    /** The notification list (and the red dot on the bell) is read from the phone's own log. */
+    fun refreshLog() { log = store.log(); unread = log.count { it.ms > store.logSeen } }
+    fun openNotifications() { refreshLog(); notifOpen = true; store.logSeen = System.currentTimeMillis(); unread = 0 }
+    fun clearLog() { store.clearLog(); refreshLog() }
 
     // ---- data ----
     private fun loadCache(c: String) {
@@ -188,11 +217,13 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             (listOfNotNull(w.next) + w.others).filter { it.id !in known }.forEach { Notify.arrival(ctx, it.patient, it.id) }
         }
         waiting = w
+        Notify.waiting(ctx, w.next, w.others.size)
+        refreshLog()
         // a session already running (started here earlier, or from the clinic PC) keeps its lock-screen countdown
         val r = w.running.firstOrNull { it.timerStart > 0 }
         if (r != null && TimerService.activeId != r.id && foreground) {
             val end = TimerMath.endAtMs(r.timerStart, TimerMath.plannedSec(r.timerMin, 0))
-            TimerService.start(ctx, r.id, r.patient, end, alertOn)
+            TimerService.start(ctx, r.id, r.patient, r.timerStart, end, alertOn)
         }
     }
 
@@ -251,7 +282,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     private fun syncService(s: SessionDetail) {
         if (s.running) {
-            TimerService.start(ctx, s.id, s.patient, TimerMath.endAtMs(s.timerStart, s.plannedSec), alertOn)
+            TimerService.start(ctx, s.id, s.patient, s.timerStart, TimerMath.endAtMs(s.timerStart, s.plannedSec), alertOn)
         } else if (TimerService.activeId == s.id) TimerService.stop(ctx)
     }
 
