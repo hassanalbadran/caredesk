@@ -159,13 +159,13 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     }
 
     fun setAlert(on: Boolean) { alertOn = on; store.alertOn = on; if (!on) TimerService.stopAlarm(ctx) }
-    fun setVibrate(on: Boolean) { vibrate = on; store.vibrate = on }
-    fun setVibStrength(v: Int) { vibStrength = v; store.vibStrength = v }
-    fun setRingtone(uri: String?) { ringtone = uri; store.ringtone = uri }
-    fun setWarn5(on: Boolean) { warn5 = on; store.warn5 = on }
-    fun setWarn1(on: Boolean) { warn1 = on; store.warn1 = on }
-    fun setKeepAwake(on: Boolean) { keepAwake = on; store.keepAwake = on }
-    fun setPersistent(on: Boolean) {
+    fun putVibrate(on: Boolean) { vibrate = on; store.vibrate = on }
+    fun putVibStrength(v: Int) { vibStrength = v; store.vibStrength = v }
+    fun putRingtone(uri: String?) { ringtone = uri; store.ringtone = uri }
+    fun putWarn5(on: Boolean) { warn5 = on; store.warn5 = on }
+    fun putWarn1(on: Boolean) { warn1 = on; store.warn1 = on }
+    fun putKeepAwake(on: Boolean) { keepAwake = on; store.keepAwake = on }
+    fun putPersistent(on: Boolean) {
         persistent = on; store.persistent = on
         val w = waiting
         Notify.waiting(ctx, if (on) w?.next else null, w?.others?.size ?: 0)

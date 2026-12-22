@@ -96,7 +96,7 @@ fun NotifScreen(vm: AppVm) {
         if (r.resultCode == Activity.RESULT_OK) {
             val u: Uri? = if (Build.VERSION.SDK_INT >= 33) r.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
             else @Suppress("DEPRECATION") r.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
-            vm.setRingtone(u?.toString() ?: "")
+            vm.putRingtone(u?.toString() ?: "")
         }
     }
 
@@ -177,7 +177,7 @@ fun NotifScreen(vm: AppVm) {
                 Card {
                     Column {
                         Line(Icons.Filled.Vibration, T.vibOn, null) {
-                            Switch(checked = vm.vibrate, onCheckedChange = { vm.setVibrate(it); if (it) hx(Haptics.Kind.CLICK) })
+                            Switch(checked = vm.vibrate, onCheckedChange = { vm.putVibrate(it); if (it) hx(Haptics.Kind.CLICK) })
                         }
                         if (vm.vibrate) {
                             Divider()
@@ -188,7 +188,7 @@ fun NotifScreen(vm: AppVm) {
                                     names.forEachIndexed { i, nm ->
                                         SegmentedButton(
                                             selected = vm.vibStrength == i + 1,
-                                            onClick = { vm.setVibStrength(i + 1); hx(Haptics.Kind.HEAVY) },
+                                            onClick = { vm.putVibStrength(i + 1); hx(Haptics.Kind.HEAVY) },
                                             shape = SegmentedButtonDefaults.itemShape(i, names.size),
                                         ) { Text(nm) }
                                     }
@@ -204,9 +204,9 @@ fun NotifScreen(vm: AppVm) {
             item {
                 Card {
                     Column {
-                        Line(Icons.Filled.NotificationsActive, T.warn5, null) { Switch(checked = vm.warn5, onCheckedChange = { hx(Haptics.Kind.TICK); vm.setWarn5(it) }) }
+                        Line(Icons.Filled.NotificationsActive, T.warn5, null) { Switch(checked = vm.warn5, onCheckedChange = { hx(Haptics.Kind.TICK); vm.putWarn5(it) }) }
                         Divider()
-                        Line(Icons.Filled.NotificationsActive, T.warn1, null) { Switch(checked = vm.warn1, onCheckedChange = { hx(Haptics.Kind.TICK); vm.setWarn1(it) }) }
+                        Line(Icons.Filled.NotificationsActive, T.warn1, null) { Switch(checked = vm.warn1, onCheckedChange = { hx(Haptics.Kind.TICK); vm.putWarn1(it) }) }
                     }
                 }
             }
@@ -216,9 +216,9 @@ fun NotifScreen(vm: AppVm) {
             item {
                 Card {
                     Column {
-                        Line(Icons.Filled.Notifications, T.persistent, T.persistentHint) { Switch(checked = vm.persistent, onCheckedChange = { hx(Haptics.Kind.TICK); vm.setPersistent(it) }) }
+                        Line(Icons.Filled.Notifications, T.persistent, T.persistentHint) { Switch(checked = vm.persistent, onCheckedChange = { hx(Haptics.Kind.TICK); vm.putPersistent(it) }) }
                         Divider()
-                        Line(Icons.Filled.Settings, T.keepAwake, null) { Switch(checked = vm.keepAwake, onCheckedChange = { hx(Haptics.Kind.TICK); vm.setKeepAwake(it) }) }
+                        Line(Icons.Filled.Settings, T.keepAwake, null) { Switch(checked = vm.keepAwake, onCheckedChange = { hx(Haptics.Kind.TICK); vm.putKeepAwake(it) }) }
                         Divider()
                         Text(T.liveHint, Modifier.padding(14.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
