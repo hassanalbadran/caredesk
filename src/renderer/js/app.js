@@ -2,11 +2,11 @@
 (() => {
 const { h, t, ic, $ } = CD;
 CD.addDict({
-  'nav.today': 'اليوم', 'nav.whatsapp': 'واتساب', 'nav.patients': 'سجل المراجعين', 'nav.calendar': 'الكالندر', 'nav.tools': 'الأدوات', 'nav.alerts': 'التنبيهات', 'nav.settings': 'الإعدادات',
+  'nav.newBooking': 'حجز جديد', 'nav.today': 'اليوم', 'nav.whatsapp': 'واتساب', 'nav.patients': 'سجل المراجعين', 'nav.calendar': 'الكالندر', 'nav.tools': 'الأدوات', 'nav.alerts': 'التنبيهات', 'nav.settings': 'الإعدادات',
   welcomeUser: 'أهلاً {name}', logout: 'تسجيل الخروج', daysLeft: 'متبقٍ {n} يوم', lifetime: 'شكراً لك — ترخيص مدى الحياة', trial: 'تجربة مجانية', trialLeft: 'تجربة: متبقٍ {n} يوم', expSoon: 'ينتهي اشتراكك قريباً ({n} يوم) — جدّد لتجنب التوقف.', noUpdate: 'أنت على أحدث إصدار', checkUpdate: 'التحقق من التحديثات', confirmEmailHint: 'بريدك غير مؤكَّد — أكّده لحماية حسابك.', 
   minimize: 'تصغير', maximize: 'تكبير', closeApp: 'إغلاق', syncBusy: 'جارٍ المزامنة…', syncDone: 'متزامن', syncOffline: 'المزامنة متوقفة مؤقتاً'
 }, {
-  'nav.today': 'Today', 'nav.whatsapp': 'WhatsApp', 'nav.patients': 'Patient records', 'nav.calendar': 'Calendar', 'nav.tools': 'Tools', 'nav.alerts': 'Alerts', 'nav.settings': 'Settings',
+  'nav.newBooking': 'New booking', 'nav.today': 'Today', 'nav.whatsapp': 'WhatsApp', 'nav.patients': 'Patient records', 'nav.calendar': 'Calendar', 'nav.tools': 'Tools', 'nav.alerts': 'Alerts', 'nav.settings': 'Settings',
   welcomeUser: 'Welcome {name}', logout: 'Sign out', daysLeft: '{n} days left', lifetime: 'Thank you — lifetime licence', trial: 'Free trial', trialLeft: 'Trial: {n} days left', expSoon: 'Your subscription ends soon ({n} days) — renew to avoid interruption.', noUpdate: 'You are up to date', checkUpdate: 'Check for updates', confirmEmailHint: 'Your email is not confirmed — confirm it to secure your account.', 
   minimize: 'Minimize', maximize: 'Maximize', closeApp: 'Close', syncBusy: 'Syncing…', syncDone: 'Up to date', syncOffline: 'Sync paused offline'
 });
@@ -23,8 +23,8 @@ CD.layout = () => {
       h('button.wb', { 'data-tip': t('minimize'), onclick: () => CD.sys('win', { op: 'min' }), html: ic('minus', 's') }),
       h('button.wb', { 'data-tip': t('maximize'), onclick: () => CD.sys('win', { op: 'max' }), html: ic('max', 's') }),
       h('button.wb.x', { 'data-tip': t('closeApp'), onclick: () => CD.sys('win', { op: 'close' }), html: ic('x', 's') })),
-    h('.body', h('nav.rail#rail', NAV.filter(([, , p]) => !p || CD.perms.includes(p)).map(([k, i]) => h('button', { id: 'nav-' + k, 'data-tip': t('nav.' + k), onclick: () => CD.go(k), html: ic(i) })), h('.sp'),
-      h('button', { 'data-tip': t('logout'), onclick: CD.logout, html: ic('logout') })), h('main#main')),
+    h('.body', h('nav.rail#rail', CD.perms.includes('edit_patient') && CD.addSessionDialog ? h('button.rail-new', { type: 'button', 'data-act': 'new-booking', onclick: () => CD.addSessionDialog({ date: CD.iso(), hour: new Date().getHours(), quick: true, onDone: () => CD.refresh() }) }, ic('plus'), h('span', t('nav.newBooking'))) : null, NAV.filter(([, , p]) => !p || CD.perms.includes(p)).map(([k, i]) => h('button', { id: 'nav-' + k, 'data-tip': t('nav.' + k), 'data-label': t('nav.' + k), onclick: () => CD.go(k), html: ic(i) })), h('.sp'),
+      h('button#nav-logout-btn', { 'data-tip': t('logout'), 'data-label': t('logout'), onclick: CD.logout, html: ic('logout') })), h('main#main')),
     h('.foot', h('span#foot-user'), h('.sp'), h('span#foot-note'), h('span#foot-ver', 'CareDesk')));
   CD.renderMeta();
 };
@@ -64,6 +64,7 @@ CD.afterAuth = async (target) => {
 CD.showScreen = () => { const app = $('#app'); app.classList.add('locked'); app.replaceChildren(h('.title', h('b', 'CareDesk'), h('.sp'), h('button.wb.x', { onclick: () => CD.sys('win', { op: 'close' }), html: ic('x', 's') })), h('div#screen', { style: { overflow: 'auto' } })); };
 CD.onLocked = () => { CD.showScreen(); CD.sys('license').then((st) => CD.Auth.lock(st)); };
 CD.boot = async () => {
+  if (CD.popoutKind) return CD.popoutBoot();
   CD.showScreen(); const st = await CD.sys('license'); CD.lic = st; CD.edition = await CD.sys('edition').catch(() => ({ paid: false })); CD.PAID = !!CD.edition.paid;
   if (!st.canUse) { CD.applyLook(); return CD.Auth.lock(st); }
   CD.S = await CD.call('getSettings').catch(() => ({ lang: 'ar', theme: 'system', customCursor: true })); CD.applyLook();
@@ -74,6 +75,7 @@ CD.boot = async () => {
 window.addEventListener('DOMContentLoaded', () => {
   CD.applyLook = CD.applyLook || (() => {}); CD.setLang('ar'); CD.applyCursor(true);
   window.cd.on('sync:state', (s) => { const el = $('#sync-state'); if (!el) return; el.hidden = false; el.classList.toggle('busy', s.state === 'syncing'); el.classList.toggle('offline', s.state === 'offline'); el.textContent = s.state === 'syncing' ? t('syncBusy') : s.state === 'offline' ? t('syncOffline') : t('syncDone'); });
+  window.cd.on('data:changed', (e) => { if (!CD.user) return; if (e && e.profile) CD.openProfile(e.profile); else if (!document.querySelector('dialog[open]')) CD.refresh(); CD.badge(); }); // saved in a detached window
   window.cd.on('call:incoming', (r) => { if (CD.incomingCall) CD.incomingCall(r); });
   window.cd.on('cfg:applied', () => { CD.toast('تم تحديث إعدادات المركز من جهاز آخر'); CD.refresh(); });
   window.cd.on('scan:act', (r) => { if (!CD.user || !r) return; if (r.act === 'profile') CD.openProfile(r.patientId); else if (r.act === 'session') CD.addSessionDialog({ date: CD.iso(), patientId: r.patientId }); else if (r.act === 'doctor') CD.try(async () => { const p = await CD.call('getPatient', { id: r.patientId }); const pt = p.patient || p; CD.doctorApptForm({ name: pt.name, phone: pt.phone }); }); });

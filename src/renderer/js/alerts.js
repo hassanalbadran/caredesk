@@ -70,7 +70,7 @@ async function matchBlock(a) {
     CD.mount(box, h('.row', h('span.pill.ok', ic('check', 's'), `${t('al.bound')}: ${nm}`), h('.sp'), h('button.btn.sm.flat', { type: 'button', onclick: () => CD.openProfile(a.patient_id) }, t('al.open'))));
     return box;
   }
-  if (m.mode === 'none') { CD.mount(box, h('button.btn.sm', { type: 'button', onclick: () => CD.quickPatient({ name: a.patient_name, phone: a.phone || '', onDone: (pid) => pid && bind(a, pid) }) }, ic('plus', 's'), t('al.create'))); return box; }
+  if (m.mode === 'none') { CD.mount(box, h('button.btn.sm', { type: 'button', onclick: () => CD.quickPatient({ name: a.patient_name, phone: a.phone || '', noPopout: true, onDone: (pid) => pid && bind(a, pid) }) }, ic('plus', 's'), t('al.create'))); return box; }
   const sel = h('select.in', h('option', { value: '' }, t('al.pick')), m.matches.map((x) => h('option', { value: x.id }, `${x.name}${x.phone ? ' · ' + x.phone : ''}${x.age != null ? ' · ' + x.age : ''}`)));
   sel.addEventListener('change', () => { if (sel.value) bind(a, Number(sel.value)); });
   CD.mount(box, h('small.dim', m.mode === 'phone' ? t('al.pickPhone') : t('al.pickName')), sel, m.mode === 'name' ? h('button.btn.sm.flat', { type: 'button', onclick: () => CD.quickPatient({ name: a.patient_name, phone: a.phone || '', onDone: (pid) => pid && bind(a, pid) }) }, ic('plus', 's'), t('al.create')) : null);

@@ -210,7 +210,7 @@ const scan = () => scanInst || (scanInst = require('./scanwin').create({ Browser
 ipcMain.handle('cd:call', wrap((method, args) => {
   gate();
   if (method === 'loginSecretary') { const r = svc.loginSecretary(args || {}); if (r.ok) actor = { id: r.secretary.id, name: r.secretary.name }; return r; }
-  if (method === 'logout') { actor = null; return true; }
+  if (method === 'logout') { actor = null; if (popInst) popInst.closeAll(); return true; }
   if (method === 'autoLogin') { // first run / single staff without PIN => straight in; otherwise renderer shows the picker
     const list = db.all('SELECT id,name,code_hash FROM secretaries WHERE active=1 ORDER BY id');
     if (!list.length) { actor = localActor('Admin', 'admin'); return { ok: true }; }
@@ -249,11 +249,17 @@ ipcMain.handle('cd:cloud', wrap(async (action, args = {}) => {
 // ---- system helpers ----------------------------------------------------------------------
 const FONT_EXT = /\.(ttf|otf|woff2?)$/i;
 const fontsDir = () => { const d = path.join(dataDir(), 'fonts'); try { fs.mkdirSync(d, { recursive: true }); } catch { /* ignore */ } return d; };
+// forms detached into their own windows (see popout.js)
+let popInst = null;
+const popouts = () => popInst || (popInst = require('./popout').create({ BrowserWindow, preload: path.join(__dirname, 'preload.js'), page: path.join(__dirname, '../renderer/index.html'), icon: path.join(__dirname, '../../build/icon.png'),
+  onChanged: (c) => { emit('data:changed', c); if (c.profile && win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } } }));
 const SYS = {
+  popOpen: (a) => { if (!actor) throw Object.assign(new Error('NOT_SIGNED_IN'), { code: 'AUTH' }); return popouts().open(a); },
+  popData: (_a, sender) => popouts().data(sender), popPin: (a, sender) => popouts().pin(a, sender), popClose: (_a, sender) => popouts().close(sender), popChanged: (a, sender) => popouts().changed(a, sender),
   // user fonts (e.g. Zanjabeel.ttf, WastedVindey.otf): drop them in <data>/fonts, the file name is the font name
   customFonts: () => { const out = []; try { for (const f of fs.readdirSync(fontsDir()).filter((x) => FONT_EXT.test(x)).slice(0, 12)) { const fp = path.join(fontsDir(), f); if (fs.statSync(fp).size > 6 * 1024 * 1024) continue; const ext = f.split('.').pop().toLowerCase(); const mime = ext === 'woff2' ? 'font/woff2' : ext === 'woff' ? 'font/woff' : ext === 'otf' ? 'font/otf' : 'font/ttf'; out.push({ family: f.replace(FONT_EXT, '').replace(/[_-]+/g, ' ').trim(), url: `data:${mime};base64,` + fs.readFileSync(fp).toString('base64') }); } } catch { /* ignore */ } return out; },
   openFontsDir: () => { shell.openPath(fontsDir()); return true; },
-  zoom: ({ f }) => { const z = Math.max(0.5, Math.min(2, Number(f) || 1)); if (win && !win.isDestroyed()) win.webContents.setZoomFactor(z); return z; },
+  zoom: ({ f }, sender) => { if (!win || sender !== win.webContents) return 1; const z = Math.max(0.5, Math.min(2, Number(f) || 1)); if (win && !win.isDestroyed()) win.webContents.setZoomFactor(z); return z; },
   oauthAvailable: () => { const o = cfg.oauth || {}; return { google: !!o.googleClientId, microsoft: !!o.microsoftClientId }; },
   oauthToken: ({ provider }) => { const o = cfg.oauth || {}; return require('./oauth').getAccessToken({ provider, clientId: provider === 'google' ? o.googleClientId : o.microsoftClientId, clientSecret: provider === 'google' ? (o.googleClientSecret || '') : '', openExternal: (u) => shell.openExternal(u) }); },
   apiStatus: () => { needAdmin(); return { ...callApi().status(), ...apiCfg(), keys: apiKeys().map((k) => ({ id: k.id, name: k.name, scopes: k.scopes, created: k.created, last: k.last || null })) }; },
@@ -330,7 +336,7 @@ const SYS = {
   edition: () => ({ paid: PAID, version: app.getVersion(), site: cfg.site, repo: cfg.githubRepo || '' }),
   heartbeat: async () => { await heartbeat(true); return licStatus(); },
   account: () => cache.account && { username: cache.account.username, email: cache.account.email, emailVerified: cache.account.emailVerified, sub: cache.account.sub },
-  signOut: () => { if (linkInst) { link().stop(); linkInst = null; dataSync = null; } cache.account = null; actor = null; db.run("DELETE FROM settings WHERE key='account'"); return true; },
+  signOut: () => { if (linkInst) { link().stop(); linkInst = null; dataSync = null; } cache.account = null; if (popInst) popInst.closeAll(); actor = null; db.run("DELETE FROM settings WHERE key='account'"); return true; },
   devNet: ({ offline }) => { if (Date.now() > devUntil) { report('E802', 'devNet without unlock'); throw new Error('FORBIDDEN'); } cloud.setOffline(offline); return { offline: cloud.isOffline() }; },
   devState: () => ({ offline: cloud.isOffline() }),
   devtools: () => { if (Date.now() > devUntil) { report('E802', 'devtools requested without unlock'); throw new Error('FORBIDDEN'); } if (win && !win.isDestroyed()) win.webContents.openDevTools({ mode: 'detach' }); return true; },
@@ -375,7 +381,7 @@ const SYS = {
   win: ({ op }) => { if (op === 'min') win.minimize(); else if (op === 'max') win.isMaximized() ? win.unmaximize() : win.maximize(); else if (op === 'close') win.close(); return win.isMaximized(); }
 };
 const NEED_LICENSE = new Set(['whatsapp', 'print', 'exportBackup', 'importBackup', 'eclinicQuery', 'eclinicProbe', 'pickImage']);
-ipcMain.handle('cd:sys', wrap((name, args) => { if (!SYS[name]) throw new Error('unknown sys ' + name); if (NEED_LICENSE.has(name)) gate(); return SYS[name](args || {}); }));
+ipcMain.handle('cd:sys', (e, ...a) => wrap((name, args) => { if (!SYS[name]) throw new Error('unknown sys ' + name); if (NEED_LICENSE.has(name)) gate(); return SYS[name](args || {}, e.sender); })(e, ...a));
 
 let tray = null; let quitting = false;
 function makeTray() {
@@ -401,6 +407,7 @@ function createWindow() {
   });
   const hiddenStart = process.argv.includes('--hidden'); win.once('ready-to-show', () => { if (!hiddenStart) win.show(); });
   setTimeout(() => { if (!hiddenStart && win && !win.isDestroyed() && !win.isVisible()) win.show(); }, 3000); // never stay invisible, even if the first paint is late
+  win.on('closed', () => { if (popInst) popInst.closeAll(); }); // detached forms never outlive the app
   win.on('session-end', () => { sessionEnding = true; }); // Windows is shutting down: never start an installer now
   win.on('minimize', () => { try { if (svc.getSettings().backgroundOnMinimize) { win.hide(); makeTray(); } } catch { /* ignore */ } });
   win.on('close', (e) => { try { if (!quitting && svc.getSettings().backgroundOnClose) { e.preventDefault(); win.hide(); makeTray(); } } catch { /* ignore */ } });

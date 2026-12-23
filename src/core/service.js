@@ -13,11 +13,11 @@ const PERM_OF = { // method -> permission needed (others need no permission)
   deletePatient: 'delete_patient', setAttendance: 'mark_attendance', updateBooking: 'edit_patient', updateBookings: 'edit_patient', cancelBooking: 'cancel_session',
   saveSettings: 'manage_settings', saveAlertSettings: 'alert_settings', saveLook: 'settings_look', importPatients: 'import_export', exportPatients: 'import_export', saveCatalog: 'manage_settings', deleteCatalog: 'manage_settings', saveSecretary: 'manage_staff',
   monthCalendar: 'view_calendar', dayStats: 'view_stats', absentees: 'view_stats', listAudit: 'view_audit',
-  compactionApply: 'edit_patient', homeMonth: 'view_calendar', managerStats: 'view_stats', typePage: 'view_calendar', deviceDay: 'view_calendar', dayLoad: 'view_calendar', dayLoads: 'view_calendar', moveBooking: 'reschedule', moveSession: 'reschedule', dayHours: 'view_today', addHoliday: 'reschedule', removeHoliday: 'reschedule', addBlock: 'reschedule', removeBlock: 'reschedule', addBooking: 'edit_patient', retimePatient: 'edit_patient', markArrived: 'mark_attendance', startTimer: 'mark_attendance', restartTimer: 'mark_attendance', setTimerMinutes: 'mark_attendance', finishSession: 'mark_attendance', listTimers: 'view_today', setMaintenance: 'edit_patient', patientList: 'view_today', planFromExamples: 'add_patient', planFromClass: 'add_patient', planFromPattern: 'add_patient', rememberPattern: 'add_patient', patternList: 'add_patient', reminderList: 'use_tools', reminderUpcoming: 'use_tools', callScript: 'use_tools', createRatingLinks: 'use_tools', setWaStatus: 'use_tools',
+  compactionApply: 'edit_patient', homeMonth: 'view_calendar', managerStats: 'view_stats', typePage: 'view_calendar', deviceDay: 'view_calendar', dayLoad: 'view_calendar', dayLoads: 'view_calendar', moveBooking: 'reschedule', moveSession: 'reschedule', dayHours: 'view_today', addHoliday: 'reschedule', removeHoliday: 'reschedule', addBlock: 'reschedule', removeBlock: 'reschedule', addBooking: 'edit_patient', retimePatient: 'edit_patient', markArrived: 'mark_attendance', startTimer: 'mark_attendance', cancelTimer: 'mark_attendance', restartTimer: 'mark_attendance', setTimerMinutes: 'mark_attendance', finishSession: 'mark_attendance', listTimers: 'view_today', setMaintenance: 'edit_patient', patientList: 'view_today', planFromExamples: 'add_patient', planFromClass: 'add_patient', planFromPattern: 'add_patient', rememberPattern: 'add_patient', patternList: 'add_patient', reminderList: 'use_tools', reminderUpcoming: 'use_tools', callScript: 'use_tools', createRatingLinks: 'use_tools', setWaStatus: 'use_tools',
   payrollPolicy: 'view_payroll', savePayrollPolicy: 'manage_payroll', staffPayGet: 'view_payroll', staffPaySave: 'manage_payroll', payAdjustSave: 'manage_payroll', payAdjustDelete: 'manage_payroll', leaveSave: 'manage_payroll', leaveDelete: 'manage_payroll', payrollCycle: 'view_payroll', payrollStaff: 'view_payroll', payrollMonth: 'view_payroll', payrollClose: 'manage_payroll', payrollReopen: 'manage_payroll',
   bioList: 'manage_staff', bioLink: 'manage_staff', bioUnlink: 'manage_staff', bioIngest: 'manage_staff', bioUnknown: 'manage_staff', bioReplay: 'manage_staff',
   staffCheck: 'mark_attendance', staffDay: 'view_calendar', staffMonth: 'view_calendar', staffList: 'view_calendar', historyMonth: 'view_audit', historyDay: 'view_audit',
-  addDoctorAppt: 'add_patient', doctorApptPatient: 'add_patient', duplicateGroups: 'edit_patient', conflictAlerts: 'view_calendar', scanLookup: 'view_today', resolveConflicts: 'edit_patient', ignoreDuplicates: 'edit_patient', mergePatients: 'delete_patient', mergeDuplicates: 'delete_patient', resetTags: 'manage_settings', resetNotifications: 'manage_settings', resetAutomation: 'manage_settings', lateAlerts: 'view_today', noShow: 'mark_attendance', listTagRules: 'manage_settings', saveTagRule: 'manage_settings', deleteTagRule: 'manage_settings', applyTagRules: 'manage_settings', dayReminders: 'use_tools', suggestTime: 'view_calendar', similarPatients: 'add_patient', addSessionToday: 'reschedule', pullToToday: 'reschedule', setCcAlert: 'edit_patient', updateDoctorAppt: 'edit_patient', setDoctorApptStatus: 'mark_attendance', archiveDoctorAppt: 'edit_patient', deleteDoctorAppt: 'delete_patient'
+  addDoctorAppt: 'add_patient', moveDoctorAppt: 'edit_patient', setDoctorApptSeq: 'edit_patient', doctorApptPatient: 'add_patient', duplicateGroups: 'edit_patient', conflictAlerts: 'view_calendar', scanLookup: 'view_today', resolveConflicts: 'edit_patient', ignoreDuplicates: 'edit_patient', mergePatients: 'delete_patient', mergeDuplicates: 'delete_patient', resetTags: 'manage_settings', resetNotifications: 'manage_settings', resetAutomation: 'manage_settings', lateAlerts: 'view_today', noShow: 'mark_attendance', listTagRules: 'manage_settings', saveTagRule: 'manage_settings', deleteTagRule: 'manage_settings', applyTagRules: 'manage_settings', dayReminders: 'use_tools', suggestTime: 'view_calendar', similarPatients: 'add_patient', addSessionToday: 'reschedule', pullToToday: 'reschedule', setCcAlert: 'edit_patient', updateDoctorAppt: 'edit_patient', setDoctorApptStatus: 'mark_attendance', archiveDoctorAppt: 'edit_patient', deleteDoctorAppt: 'delete_patient'
 };
 const MONEY = new Set(['price', 'income', 'loss', 'revenue', 'paid', 'fee']);
 function redactMoney(v) { // users without view_income never receive amounts
@@ -153,6 +153,8 @@ class Service {
     return [!doctorId && 'doctor', (age === null || age === undefined || age === '') && 'age', !String(address || '').trim() && 'address', !String(phone || '').trim() && 'phone'].filter(Boolean).join(',') || null;
   }
   _nextSeq(doctorId, date) { const blank = Math.max(0, Number(this.db.settings().doctorQueue?.blankSlots) || 0); return Math.max(blank, this.db.get('SELECT COALESCE(MAX(seq),0) m FROM doctor_appointments WHERE doctor_id=? AND date=?', doctorId, date).m) + 1; }
+  // the clinic typed a name straight into a chosen (usually reserved blank) number: take it when nobody holds it
+  _freeSeq(did, d, want) { const n = Number(want); return Number.isInteger(n) && n >= 1 && n <= 999 && !this.db.get('SELECT 1 x FROM doctor_appointments WHERE doctor_id=? AND date=? AND seq=? AND archived=0', did, d, n) ? n : 0; }
   // A booking the call-centre took while the clinic PC was off already has a number (told to the patient). Keep it: call-centre numbers have priority, so clinic rows
   // that sit on/after it move down to the next free numbers (never another call-centre row). Returns the number, or 0 when it cannot be honoured.
   _claimSeq(did, d, pref) {
@@ -176,7 +178,7 @@ class Service {
     if (pid) this.db.run('UPDATE doctor_appointments SET patient_id=? WHERE id=?', pid, id);
     return { patientId: pid || null };
   }
-  addDoctorAppt({ doctorId = 0, patientName, phone = '', age = null, address = '', date = null, patientId = null, addedBy = null, kind = 'doctor', time = null, clientId = null, source = 'clinic', preferredSeq = null, note = null, ccAlert = false }, actor) {
+  addDoctorAppt({ doctorId = 0, patientName, phone = '', age = null, address = '', date = null, patientId = null, addedBy = null, kind = 'doctor', time = null, clientId = null, source = 'clinic', preferredSeq = null, atSeq = null, note = null, ccAlert = false }, actor) {
     const cid = clientId ? String(clientId).slice(0, 40) : null; if (cid) { const dup = this.db.get('SELECT id,seq,missing m FROM doctor_appointments WHERE client_id=?', cid); if (dup) return { id: dup.id, seq: dup.seq, missing: (dup.m || '').split(',').filter(Boolean), dayOff: false, duplicate: true }; } // same request sent twice (double tap, retry, queue redelivery) = same booking
     if (!['doctor', 'therapy'].includes(kind)) throw new Error('bad kind'); const did = kind === 'therapy' ? 0 : Number(doctorId) || 0; const doc = did ? this.db.get('SELECT * FROM doctors WHERE id=? AND active=1', did) : null; if (did && !doc) throw new Error('doctor not found');
     const name = String(patientName || '').trim(); if (!name) throw new Error('name required'); source = source === 'callcenter' ? 'callcenter' : 'clinic';
@@ -187,7 +189,7 @@ class Service {
     if (!patientId && source === 'clinic') patientId = this._ensureApptPatient({ name, phone: String(phone || '').trim(), age: ag, address: String(address || '').trim() }, actor);
     let id; let seq;
     this.db.tx(() => {
-      seq = (kind === 'doctor' && source === 'callcenter' && this._claimSeq(did, d, preferredSeq)) || this._nextSeq(did, d);
+      seq = (kind === 'doctor' && source === 'callcenter' && this._claimSeq(did, d, preferredSeq)) || (source === 'clinic' && this._freeSeq(did, d, atSeq)) || this._nextSeq(did, d);
       id = Number(this.db.run('INSERT INTO doctor_appointments(doctor_id,patient_id,patient_name,phone,age,address,date,seq,source,priority_seq,added_by,created_at,updated_at,missing,kind,time,client_id,note,cc_alert) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', did, patientId || null, name, String(phone || '').trim() || null, ag, String(address || '').trim() || null, d, seq, source, source === 'callcenter' ? seq : null, addedBy || (actor && actor.name) || null, this.now(), this.now(), this._missing(did, ag, address, phone, kind), kind, tm, cid, String(note || '').trim().slice(0, 500) || null, ccAlert ? 1 : 0).lastInsertRowid);
       if (ccAlert && !patientId) { const m = this.matchPatient({ name, phone }); if (m.auto) this.db.run('UPDATE doctor_appointments SET patient_id=? WHERE id=?', m.auto, id); } // exactly one patient owns this number: bind it
     });
@@ -242,6 +244,20 @@ class Service {
       out = order.map((rid, i) => ({ id: rid, seq: seqs[i] }));
     });
     this._log(actor, 'doctor.appt.move', 'doctor_appointment', id); return out;
+  }
+  // Desktop board (drag onto a number, or type it): the row gets exactly `seq`. A free number is simply taken; an occupied one is taken too and the
+  // rows between the old and the new number shift one step inside the numbers they already hold, so nothing is lost or duplicated.
+  setDoctorApptSeq({ id, seq }, actor) {
+    const n = Number(seq); if (!Number.isInteger(n) || n < 1 || n > 999) throw new Error('bad number');
+    this.db.tx(() => {
+      const r = this.db.get('SELECT * FROM doctor_appointments WHERE id=?', id); if (!r) throw new Error('not found'); if (r.seq === n) return;
+      const rows = this.db.all('SELECT id,seq FROM doctor_appointments WHERE doctor_id=? AND date=? AND archived=0 AND id!=? AND seq BETWEEN ? AND ? ORDER BY seq,id', r.doctor_id, r.date, id, Math.min(n, r.seq), Math.max(n, r.seq));
+      const set = (rid, v) => this.db.run("UPDATE doctor_appointments SET seq=?,priority_seq=CASE WHEN source='callcenter' THEN ? ELSE priority_seq END,updated_at=? WHERE id=?", v, v, this.now(), rid);
+      if (!rows.some((x) => x.seq === n)) return set(id, n);
+      const up = n < r.seq; const seqs = (up ? [...rows.map((x) => x.seq), r.seq] : [r.seq, ...rows.map((x) => x.seq)]); const order = up ? [id, ...rows.map((x) => x.id)] : [...rows.map((x) => x.id), id];
+      order.forEach((rid, i) => set(rid, seqs[i]));
+    });
+    this._log(actor, 'doctor.appt.move', 'doctor_appointment', id, { seq: n }); return true;
   }
   // booked (red) -> arrived (yellow, wait timer) -> in_room (inside with the doctor, consultation timer) -> finished (green, both frozen).
   // away = sent out (tests / postponed): timers pause, count is kept; coming back = arrived again and the wait timer continues.

@@ -17,6 +17,7 @@ const IC = {
   refresh: '<path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/>', lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>', clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>', max: '<rect x="4" y="4" width="16" height="16" rx="2"/>',
   stats: '<path d="M3 3v18h18M7 14l4-4 4 4 5-6"/>', link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>', list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>', info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>', swap: '<path d="m16 3 4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16"/>', save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/>'
 };
+Object.assign(IC, { more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>', grip: '<circle cx="9" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="18" r="1"/>', pin: '<path d="M12 17v5"/><path d="M9 3h6l-1 6 4 4v2H6v-2l4-4z"/>', popout: '<path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/>' });
 Object.assign(IC, {copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>', send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',  cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>', plug: '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>', tag: '<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>', shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>', life: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><path d="m4.93 4.93 4.24 4.24M14.83 9.17l4.24-4.24M14.83 14.83l4.24 4.24M9.17 14.83l-4.24 4.24"/>', building: '<rect width="16" height="20" x="4" y="2" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01"/>', activity: '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>', layers: '<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>', monitor: '<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4"/>' });
 const ic = CD.ic = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ''}</svg>`;
 
@@ -57,12 +58,13 @@ CD.cloud = (a, b) => unwrap(window.cd.cloud(a, b)); // resolves to the dashboard
 CD.try = async (fn) => { try { return await fn(); } catch (e) { CD.toast(t('err.' + e.code) !== 'err.' + e.code ? t('err.' + e.code) : (e.message || String(e)), 'bad'); return undefined; } };
 
 // ---- top layer: dialogs, tooltips, popovers, toasts -----------------------------------------
-CD.dialog = ({ title, body, foot, cls = '', onClose }) => {
+CD.dialog = ({ title, body, foot, cls = '', onClose, popout }) => {
   const d = h('dialog.dlg', { class: cls });
-  const close = (v) => { d.close(); if (CD._ns && d.contains(CD._ns)) document.body.append(CD._ns); d.remove(); CD.stackPlace(); onClose && onClose(v); };
-  d.append(h('.dh', h('h3', title), h('button.btn.ico.flat', { onclick: () => close(), 'aria-label': 'close', html: ic('x') })), h('.db', body), ...(foot ? [h('.df', typeof foot === 'function' ? foot(close) : foot)] : []));
+  const isMain = !!CD.popWant; CD.popWant = false; // the form of a detached window (popout.js)
+  const close = (v) => { d.close(); if (CD._ns && d.contains(CD._ns)) document.body.append(CD._ns); d.remove(); CD.stackPlace(); onClose && onClose(v); if (isMain) setTimeout(CD.popClosed, 0); };
+  d.append(h('.dh', h('h3', title), popout && !CD.popoutKind ? CD.popBtn(popout, () => close()) : null, h('button.btn.ico.flat', { onclick: () => close(), 'aria-label': 'close', html: ic('x') })), h('.db', body), ...(foot ? [h('.df', typeof foot === 'function' ? foot(close) : foot)] : []));
   d.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
-  document.body.append(d); d.showModal(); d.close_ = close; CD.stackPlace(); return d;
+  document.body.append(d); d.showModal(); d.close_ = close; CD.stackPlace(); if (isMain) CD.popAdopt(d); return d;
 };
 CD.confirm = (msg, { ok = t('ok'), danger = false, title = t('confirm') } = {}) => new Promise((res) => {
   const d = CD.dialog({ title, cls: 'sm', body: h('p', { style: { margin: 0, whiteSpace: 'pre-line' } }, msg), foot: (close) => [h('button.btn', { onclick: () => { res(false); close(); } }, t('cancel')), h('button.btn' + (danger ? '.bad' : '.pri'), { onclick: () => { res(true); close(); } }, ok)], onClose: () => res(false) });
@@ -92,7 +94,7 @@ CD.toast = (msg, kind = '') => {
 };
 // Tooltips & "?" help render in the top layer so nothing can ever cover them.
 let tipEl, tipFor; const tipShow = (el) => {
-  const txt = el.dataset.tip; if (!txt) return; tipFor = el;
+  const txt = el.dataset.tip; const cap = el.dataset.label || (el.matches('.capt button, .capt1, .title .lbl') ? txt : ''); if (!txt || cap === txt || el.matches('.rail button')) { if (tipEl) { try { tipEl.hidePopover(); } catch { /* ok */ } } tipFor = el; return; }
   if (!tipEl) { tipEl = h('div.tip', { popover: 'manual' }); document.body.append(tipEl); }
   tipEl.textContent = txt; try { tipEl.hidePopover(); } catch { /* ok */ } tipEl.showPopover();
   const r = el.getBoundingClientRect(), tr = tipEl.getBoundingClientRect();
@@ -126,6 +128,7 @@ CD.applyCursor = (on) => {
 // Uses the real browser zoom (Electron webContents zoom) so mouse coordinates, drag & drop, popovers and menus stay exact.
 CD._zoom = 1;
 CD.applyZoom = () => {
+  if (CD.popoutKind) return; // a detached form window keeps its own size; the zoom belongs to the main window
   const s = CD.S || {}; const user = Math.max(0.7, Math.min(1.6, Number(s.fontScale) || 1));
   const w = innerWidth * CD._zoom, hgt = innerHeight * CD._zoom;               // the window in unzoomed CSS pixels
   const fit = s.autoFit === false ? 1 : Math.max(0.65, Math.min(1, w / 1180, hgt / 700));
@@ -137,7 +140,7 @@ CD.applyZoom = () => {
 CD.on = (ch, cb, node) => { if (!window.cd || !window.cd.on) return () => {}; let off = () => {}; off = window.cd.on(ch, (...a) => { if (node && !node.isConnected) return off(); cb(...a); }); return off; };
 let zt = 0; addEventListener('resize', () => { clearTimeout(zt); zt = setTimeout(() => CD.applyZoom(), 150); });
 addEventListener('keydown', (e) => { // Ctrl + / Ctrl - / Ctrl 0: quick interface size
-  if (!(e.ctrlKey || e.metaKey) || e.altKey || !CD.S || !CD.user) return; const k = e.key; if (!['+', '=', '-', '_', '0'].includes(k)) return; e.preventDefault();
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || !CD.S || !CD.user || CD.popoutKind) return; const k = e.key; if (!['+', '=', '-', '_', '0'].includes(k)) return; e.preventDefault();
   const cur = Number(CD.S.fontScale) || 1; const nx = k === '0' ? 1 : Math.max(0.7, Math.min(1.6, Math.round((cur + (k === '-' || k === '_' ? -0.05 : 0.05)) * 100) / 100));
   CD.S.fontScale = nx; CD.applyZoom(); CD.call('saveLook', { patch: { fontScale: nx } }).catch(() => {});
 });

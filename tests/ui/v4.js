@@ -33,7 +33,7 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   const rows = svc.listDoctorAppts({ doctorId: d2, date: today }); console.log('QUEUE', JSON.stringify(rows.map((r) => [r.seq, r.patient_name, r.phone]))); ok(rows.length === 2 && rows[1].seq === 5 && rows[1].phone === '07805550000', 'booking not saved');
   // unassigned booking (from the API) -> "no doctor" tab with a warning icon; completing it moves it to the doctor
   const un = svc.addDoctorAppt({ patientName: 'من الكول سنتر', phone: '0770', date: today, addedBy: 'Sara' }, a); ok(un.missing.join() === 'doctor,age,address', 'missing flags');
-  await pg.evaluate(() => CD.go('doctors')); await pg.locator('.row.wrap > button.btn', { hasText: /بدون طبيب|No doctor/ }).click(); await pg.waitForSelector('.dq-miss'); await pg.locator('.dq-miss').click(); await pg.waitForSelector('dialog select');
+  await pg.evaluate(() => CD.go('doctors')); await pg.locator('.row.wrap > button.btn', { hasText: /بدون طبيب|No doctor/ }).click(); await pg.waitForFunction(() => document.querySelectorAll('.dq-miss').length === 1); await pg.locator('.dq-miss').click(); await pg.waitForSelector('dialog select');
   await pg.locator('dialog select').selectOption(String(d1)); await pg.locator('dialog input[type=number]').fill('33'); await pg.locator('dialog input.in').nth(3).fill('الحلة'); await pg.locator('dialog .btn.pri').click(); await pg.waitForTimeout(500);
   const fixed = svc.listDoctorAppts({ doctorId: d1, date: today }).find((r) => r.patient_name === 'من الكول سنتر'); console.log('FIXED', JSON.stringify([fixed.doctor_id === d1, fixed.age, fixed.address, fixed.missing])); ok(fixed.missing.length === 0 && fixed.age === 33, 'completion failed');
   await pg.locator('.row.wrap > button.btn', { hasText: 'د. ثانٍ' }).click(); await pg.waitForSelector('.dq-row');
@@ -42,6 +42,6 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   await pg.locator('.card.inset input[placeholder*="الكول سنتر"], .card.inset input[placeholder*="Call centre"]').fill('Call centre'); await pg.locator('.card.inset .btn', { hasText: /إنشاء مفتاح|Create key/ }).click(); await pg.waitForSelector('dialog input[readonly]'); ok(await pg.locator('dialog input[readonly]').inputValue() === 'cdk_test', 'key not shown once');
   await pg.keyboard.press('Escape'); await pg.evaluate(() => document.querySelectorAll('dialog').forEach((d) => d.close_ && d.close_())); await pg.evaluate(() => CD.go('doctors')); await pg.waitForSelector('.dq-row');
   // archive hides, toggle shows
-  await pg.locator('.dq-row').first().locator('button[data-tip="أرشفة"], button[data-tip="Archive"]').click(); await pg.waitForTimeout(300); ok(await pg.locator('.dq-row').count() === 1, 'archive did not hide');
+  await pg.locator('.dq-row').first().locator('.dq-more').click(); await pg.locator('.cmenu .ci', { hasText: /أرشفة|Archive/ }).click(); await pg.waitForTimeout(300); ok(await pg.locator('.dq-row').count() === 1, 'archive did not hide');
   console.log(errs.length ? 'ERRORS ' + errs.join('\n') : 'OK'); await b.close(); process.exit(errs.length ? 1 : 0);
 })().catch((e) => { console.error('FAIL', e.message); process.exit(1); });
