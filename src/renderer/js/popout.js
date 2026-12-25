@@ -5,6 +5,13 @@ CD.addDict({ 'po.detach': 'نافذة منفصلة', 'po.pin': 'تثبيت فو�
   { 'po.detach': 'Own window', 'po.pin': 'Keep above all apps', 'po.pinned': 'Pinned above all', 'po.open': 'That window is already open', 'po.next': 'Saved — ready for the next one' });
 CD.popoutKind = new URLSearchParams(location.search).get('popout') || '';
 
+// the side rail opens a pinned window directly, without opening the form inside the app first
+CD.addDict({ 'po.float': 'نافذة عائمة', 'po.fPatient': 'مراجع جديد', 'po.fSession': 'حجز جلسة', 'po.fDoctor': 'حجز طبيب' }, { 'po.float': 'Floating window', 'po.fPatient': 'New patient', 'po.fSession': 'Book a session', 'po.fDoctor': 'Doctor booking' });
+CD.floatMenu = (e) => {
+  const open = (kind) => CD.try(async () => { const r = await CD.sys('popOpen', { kind, data: kind === 'patient' ? {} : { date: CD.iso() } }); if (r && r.existing) CD.toast(t('po.open')); });
+  CD.ctx(e, [{ icon: 'plus', label: t('po.fPatient'), onclick: () => open('patient') }, { icon: 'cal', label: t('po.fSession'), onclick: () => open('session') }, { icon: 'user', label: t('po.fDoctor'), onclick: () => open('doctor') }]);
+};
+
 // header button on a form dialog: moves it (with what was typed) into its own window
 CD.popBtn = (popout, close) => h('button.btn.sm.po-btn', { type: 'button', 'data-act': 'popout', onclick: () => CD.try(async () => {
   const r = await CD.sys('popOpen', { kind: popout.kind, data: popout.data() }); if (r && r.existing) return CD.toast(t('po.open')); close();
@@ -25,9 +32,11 @@ const pinBtn = () => {
   let on = false;
   const b = h('button.btn.sm.po-pin', { type: 'button', 'data-act': 'pin', 'aria-pressed': 'false' });
   const paint = () => { b.setAttribute('aria-pressed', String(on)); b.classList.toggle('pri', on); b.innerHTML = ic('pin', 's'); b.append(h('span', t(on ? 'po.pinned' : 'po.pin'))); };
-  const set = async (v) => { on = !!(await CD.sys('popPin', { on: v })); try { localStorage.setItem('cd.popPin', on ? '1' : ''); } catch { /* ignore */ } paint(); };
+  const set = async (v) => { on = !!(await CD.sys('popPin', { on: v })); try { localStorage.setItem('cd.popPin', v ? '1' : '0'); } catch { /* ignore */ } paint(); };
   b.onclick = () => CD.try(() => set(!on)); paint();
-  try { if (localStorage.getItem('cd.popPin')) set(true); } catch { /* ignore */ }
+  // pinned unless the person turned it off: staying in front of Excel is the reason to detach a form
+  let want = true; try { want = localStorage.getItem('cd.popPin') !== '0'; } catch { /* ignore */ }
+  if (want) CD.try(() => set(true));
   return b;
 };
 // the first dialog opened by openForm() fills the window; closing it either starts a fresh one (after a save) or closes the window

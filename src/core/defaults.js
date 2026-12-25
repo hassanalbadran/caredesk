@@ -35,6 +35,7 @@ const DEFAULTS = {
   callApi: { enabled: false, port: 3850, lan: false }, // call-centre HTTP API (keys are kept apart from settings)
   microsip: { enabled: false, path: '', port: 3848, prefix: '' }, // softphone link (Settings > Integrations)
   autoUpdate: true,           // download new versions in the background and install them when the app is closed
+  updateChannel: 'stable',    // 'stable' | 'all' (also test/nightly versions); per PC, never synced
   sounds: true,
   autoTags: true,             // laggard / committed tags are given automatically (manual tags are never touched)
   laggardMisses: 2,           // misses within the last 8 sessions => laggard
@@ -55,12 +56,14 @@ const DEFAULTS = {
       reminder: 'مرحباً {title} {name}،\nهذه رسالة تذكيرية لكم بموعد جلساتكم القادمة والتي ستكون كالآتي:\n{sessions}\n\n{clinic}',
       call: 'هلا والله {title} {name}، شلونك؟ شلون صحتك وشخبارك؟ نتمنى تكون زين وبخير إن شاء الله. بس حبينا نتطمن عليك ونذكرك بموعد جلستك الجاية، يوم {date} الساعة {time}. نتشرف بيك دايماً.',
       dayReminder: 'مرحبًا {title} {name}، نتواصل معك لتذكيرك بموعد جلستك العلاجية القادمة وهو كالآتي: جلسة {sessionType} بتاريخ {date} عند الساعة {time}. يرجى حضوركم قبل موعدها بنصف ساعة، مع تمنياتنا لكم بالشفاء العاجل.\n{clinic}',
+      doctorVisit: 'مرحباً {title} {name}،\nنذكّركم بموعدكم عند {doctor} يوم {date}{atTime}، ورقم دوركم {seq}.\nمع تمنياتنا لكم بالشفاء العاجل.\n{clinic}',
       titleM: 'السيد', titleF: 'السيدة'
     },
     en: {
       reminder: 'Hello {title} {name},\nThis is a reminder of your upcoming sessions:\n{sessions}\n\n{clinic}',
       call: 'Hello {title} {name}, how are you doing? We just wanted to check on you and remind you of your next session on {date} at {time}. We look forward to seeing you.',
       dayReminder: 'Hello {title} {name}, a reminder of your upcoming session: {sessionType} on {date} at {time}. Please arrive 30 minutes early.\n{clinic}',
+      doctorVisit: 'Hello {title} {name},\nA reminder of your appointment with {doctor} on {date}{atTime}. Your number in the queue is {seq}.\n{clinic}',
       titleM: 'Mr.', titleF: 'Ms.'
     }
   },

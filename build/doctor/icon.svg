@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
+  <!-- CareDesk Doctor (repair tool): teal tile and a wrench, so it is never mistaken for the app itself -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14B8A6"/><stop offset="1" stop-color="#0F5F59"/></linearGradient>
+    <mask id="jaw"><rect width="1000" height="1000" fill="#fff"/><path d="M432 60 H568 V300 a68 68 0 0 1 -136 0 Z" fill="#000"/><circle cx="500" cy="792" r="34" fill="#000"/></mask>
+  </defs>
+  <rect x="50" y="50" width="900" height="900" rx="220" fill="url(#g)"/>
+  <g transform="rotate(45 500 500)" fill="#fff" mask="url(#jaw)">
+    <circle cx="500" cy="300" r="180"/>
+    <rect x="436" y="420" width="128" height="440" rx="64"/>
+  </g>
+  <circle cx="725" cy="725" r="150" fill="#F59E0B" stroke="#0F5F59" stroke-width="30"/>
+  <path d="M695 630h60v65h65v60h-65v65h-60v-65h-65v-60h65z" fill="#fff"/>
+</svg>

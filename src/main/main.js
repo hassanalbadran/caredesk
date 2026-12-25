@@ -39,16 +39,23 @@ const flushReports = () => { if (!rep || !GAS()) return; rep.flush(async (e) => 
 
 // ---- updates: check -> download in background -> install silently when the app is closed (or on "restart now") ----
 const UPD_FILE = () => path.join(require('os').tmpdir(), 'CareDesk-Setup-update.exe');
+// test versions carry the purple icon, so nobody mistakes them for the release
+const ICON = () => path.join(__dirname, '../../build', isPre(app.getVersion()) ? 'nightly/icon.png' : 'icon.png');
 let pending = null, applying = false, sessionEnding = false;
+// the user went back to "stable only": a downloaded test version must not install itself any more
+function dropHeldBack(channel) { if (channel !== 'all' && pending && isPre(pending.version) && !applying) { pending = null; try { fs.rmSync(UPD_FILE(), { force: true }); } catch { /* ignore */ } } }
 async function queryLatest() {
   if (!/^[\w.-]+\/[\w.-]+$/.test(cfg.githubRepo || '')) return { ok: false, code: 'NO_REPO' };
   const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 12000);
-  try { const r = await fetch(`https://api.github.com/repos/${cfg.githubRepo}/releases/latest`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'CareDesk' }, signal: ctl.signal }); if (!r.ok) return { ok: false, code: 'HTTP_' + r.status };
-    const j = await r.json(); const ver = String(j.tag_name || '').replace(/^v/, ''); const asset = (j.assets || []).find((a) => /\.exe$/i.test(a.name));
-    return { ok: true, version: ver, current: app.getVersion(), newer: cmpVer(ver, app.getVersion()) > 0, notes: String(j.body || '').slice(0, 2000), url: asset ? asset.browser_download_url : '', patch: patchInfo(j.assets), size: asset ? asset.size : 0, digest: asset && /^sha256:[0-9a-f]{64}$/i.test(asset.digest || '') ? asset.digest.slice(7).toLowerCase() : '', page: j.html_url }; }
+  const channel = db.settings().updateChannel === 'all' ? 'all' : 'stable'; dropHeldBack(channel);
+  try { const r = await fetch(`https://api.github.com/repos/${cfg.githubRepo}/releases${channel === 'all' ? '?per_page=30' : '/latest'}`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'CareDesk' }, signal: ctl.signal }); if (!r.ok) return { ok: false, code: 'HTTP_' + r.status };
+    const j = channel === 'all' ? pickRelease(await r.json(), 'all') : await r.json(); if (!j) return { ok: true, version: app.getVersion(), current: app.getVersion(), newer: false };
+    const ver = String(j.tag_name || '').replace(/^v/, ''); const asset = (j.assets || []).find((a) => /\.exe$/i.test(a.name));
+    return { ok: true, version: ver, pre: isPre(ver), current: app.getVersion(), newer: cmpVer(ver, app.getVersion()) > 0, notes: String(j.body || '').slice(0, 2000), url: asset ? asset.browser_download_url : '', patch: patchInfo(j.assets), size: asset ? asset.size : 0, digest: asset && /^sha256:[0-9a-f]{64}$/i.test(asset.digest || '') ? asset.digest.slice(7).toLowerCase() : '', page: j.html_url }; }
   catch { return { ok: false, code: 'OFFLINE' }; } finally { clearTimeout(tm); }
 }
 // ---- light updates (asar-only) — see src/main/patch.js ----
+const { cmpVer, pickRelease, isPre } = require('./releases');
 const patchLib = require('./patch'); const MY_SHELL = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, '../../config/shell.json'), 'utf8')).shell; } catch { return ''; } })();
 const RES_DIR = () => path.dirname(process.resourcesPath ? path.join(process.resourcesPath, 'app.asar') : '');
 const LIGHT_UPDATES = false; // asar patch updates disabled: always full installer
@@ -82,8 +89,17 @@ async function fetchInstaller(url, want = {}, onProgress = null) {
 function applyUpdate(restart) {
   const isPatch = LIGHT_UPDATES && pending && pending.mode === 'patch'; if (applying || !fs.existsSync(isPatch ? PATCH_FILE() : UPD_FILE())) return false; applying = true;
   if (isPatch) { try { backupForUpdate(); applyPatch(restart, pending.version); } catch (e) { applying = false; report('E901', 'patch update: ' + String(e && e.message).slice(0, 150)); return false; } if (restart) { quitting = true; setTimeout(() => app.quit(), 400); } return true; }
-  try { backupForUpdate(); const args = restart ? ['/S', '--force-run'] : ['/S']; require('child_process').spawn(UPD_FILE(), args, { detached: true, stdio: 'ignore' }).unref(); } catch (e) { applying = false; report('E901', 'update launch: ' + String(e && e.message).slice(0, 150)); return false; }
-  if (restart) { quitting = true; setTimeout(() => app.quit(), 400); } return true;
+  // "restart now" keeps the app on screen behind a lock: the installer closes it once it is really running, so there is never a quiet gap
+  // in which someone clicks the icon again. If the installer never gets going, the app unlocks and says so.
+  let timer = null;
+  const failed = (why) => { clearTimeout(timer); if (!applying) return; applying = false; quitting = false; report('E901', 'update launch: ' + why); emit('update:failed'); };
+  try {
+    backupForUpdate(); const args = restart ? ['/S', '--force-run'] : ['/S'];
+    const child = require('child_process').spawn(UPD_FILE(), args, { detached: true, stdio: 'ignore' });
+    child.on('error', (e) => failed(String(e && e.message).slice(0, 150))); child.unref();
+    if (restart) { quitting = true; emit('update:installing'); child.on('exit', (code) => failed('installer exit ' + code)); timer = setTimeout(() => failed('timeout'), 180000); }
+  } catch (e) { failed(String(e && e.message).slice(0, 150)); return false; }
+  return true;
 }
 let autoBusy = false;
 async function autoUpdateTick() {
@@ -106,7 +122,7 @@ function onIncomingCall(number) {
   const t0 = Date.now(); try { dog().note({ ev: 'call-in' }); } catch { /* ignore */ } setTimeout(() => { try { dog().note({ ev: 'call-in-done', ms: Date.now() - t0 }); } catch { /* ignore */ } }, 0); // health.log shows whether the main process was busy around an incoming call
   if (!db || !svc) return; let r; try { r = svc.callerLookup({ number }); } catch { return; } if (!r.number) return;
   const who = r.matches.length ? r.matches.map((m) => m.name).join(' / ') : 'رقم غير مسجّل · Unknown number';
-  try { if (Notification.isSupported()) new Notification({ title: 'CareDesk · ' + r.number, body: who, icon: path.join(__dirname, '../../build/icon.png') }).show(); } catch { /* ignore */ }
+  try { if (Notification.isSupported()) new Notification({ title: 'CareDesk · ' + r.number, body: who, icon: ICON() }).show(); } catch { /* ignore */ }
   try { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); if (!win.isVisible()) win.showInactive(); win.flashFrame(true); } } catch { /* ignore */ }
   emit('call:incoming', r);
 }
@@ -182,7 +198,6 @@ function boot() {
   cache.account = db.getSetting('account', null);
   rep = reporter.create(path.join(dataDir(), 'error-queue.json'), { version: pkg.version });
 }
-function cmpVer(a, b) { const sp = (v) => { const [core, pre] = String(v).replace(/^v/, '').split('-'); return { c: core.split('.').map(Number), p: pre ? pre.split('.').map((x) => (/^\d+$/.test(x) ? Number(x) : x)) : null }; }; const A = sp(a), B = sp(b); for (let i = 0; i < 3; i++) { const d = (A.c[i] || 0) - (B.c[i] || 0); if (d) return d > 0 ? 1 : -1; } if (!A.p && !B.p) return 0; if (!A.p) return 1; if (!B.p) return -1; for (let i = 0; i < Math.max(A.p.length, B.p.length); i++) { const x = A.p[i], y = B.p[i]; if (x === y) continue; if (x === undefined) return -1; if (y === undefined) return 1; if (typeof x === 'number' && typeof y === 'number') return x > y ? 1 : -1; return String(x) > String(y) ? 1 : -1; } return 0; }
 const licStatus = () => ({ ...(PAID ? lic.status() : { status: 'active', canUse: true, plan: 'community', tier: 'max', daysLeft: null, expiresAt: null, warn: false }), account: cache.account && { username: cache.account.username, email: cache.account.email, emailVerified: cache.account.emailVerified } });
 const devInfo = async () => { const f = await ensureFp(); return { fp: f.fp, parts: f.parts, deviceName: require('os').hostname() }; };
 
@@ -251,7 +266,8 @@ const FONT_EXT = /\.(ttf|otf|woff2?)$/i;
 const fontsDir = () => { const d = path.join(dataDir(), 'fonts'); try { fs.mkdirSync(d, { recursive: true }); } catch { /* ignore */ } return d; };
 // forms detached into their own windows (see popout.js)
 let popInst = null;
-const popouts = () => popInst || (popInst = require('./popout').create({ BrowserWindow, preload: path.join(__dirname, 'preload.js'), page: path.join(__dirname, '../renderer/index.html'), icon: path.join(__dirname, '../../build/icon.png'),
+const popouts = () => popInst || (popInst = require('./popout').create({ BrowserWindow, preload: path.join(__dirname, 'preload.js'), page: path.join(__dirname, '../renderer/index.html'), icon: ICON(),
+  log: (m) => { try { fs.appendFileSync(path.join(dataDir(), 'health.log'), JSON.stringify({ t: new Date().toISOString(), ev: m }) + '\n'); } catch { /* ignore */ } },
   onChanged: (c) => { emit('data:changed', c); if (c.profile && win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } } }));
 const SYS = {
   popOpen: (a) => { if (!actor) throw Object.assign(new Error('NOT_SIGNED_IN'), { code: 'AUTH' }); return popouts().open(a); },
@@ -386,7 +402,7 @@ ipcMain.handle('cd:sys', (e, ...a) => wrap((name, args) => { if (!SYS[name]) thr
 let tray = null; let quitting = false;
 function makeTray() {
   if (tray) return; try {
-    tray = new Tray(nativeImage.createFromPath(path.join(__dirname, '../../build/icon.png')).resize({ width: 16, height: 16 })); tray.setToolTip('CareDesk');
+    tray = new Tray(nativeImage.createFromPath(ICON()).resize({ width: 16, height: 16 })); tray.setToolTip('CareDesk');
     tray.setContextMenu(Menu.buildFromTemplate([{ label: 'CareDesk', click: () => { win.show(); win.focus(); } }, { type: 'separator' }, { label: 'Exit / خروج', click: () => { quitting = true; app.quit(); } }]));
     tray.on('click', () => { win.show(); win.focus(); });
   } catch { tray = null; }
@@ -402,7 +418,7 @@ const dog = () => dogInst || (dogInst = require('./watchdog').create({
 function createWindow() {
   win = new BrowserWindow({
     width: 1360, height: 860, minWidth: 1080, minHeight: 680, frame: false, show: false, backgroundColor: '#051F20', title: 'CareDesk',
-    icon: path.join(__dirname, '../../build/icon.png'),
+    icon: ICON(),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, spellcheck: false, backgroundThrottling: false }
   });
   const hiddenStart = process.argv.includes('--hidden'); win.once('ready-to-show', () => { if (!hiddenStart) win.show(); });
@@ -450,10 +466,12 @@ app.whenReady().then(() => {
   setTimeout(flushReports, 6000); setInterval(flushReports, 30 * 60000);
   setTimeout(() => { try { if (db.getSetting('zk.collector', false)) zk().start(); } catch (e) { report('E0ZK', 'zk start: ' + e.message); } }, 8000); // fingerprint terminals (only on the PC chosen as collector)
   setTimeout(() => heartbeat(false), 3000); setInterval(() => heartbeat(false), 30 * 60000);
+  setTimeout(() => { try { svc._linkDoctorPatients(); svc._expireNotifications(); } catch { /* ignore */ } }, 4000); // old doctor bookings get their patient file, stale alerts leave the bell
   // sweep walks every active patient (synchronously): once at start-up, then when the day changes or after 3 hours, never every few minutes
   let sweptDay = '', sweptAt = 0; setInterval(() => { try { const d = new Date().toDateString(); if (d === sweptDay && Date.now() - sweptAt < 3600000) return; if (!PAID || lic.status().canUse) { sweptDay = d; sweptAt = Date.now(); const r = svc.sweep({}, { name: 'system' }); if (r && (r.warned || r.dropped)) emit('notify', r); } } catch { /* ignore */ } }, 15 * 60000);
 });
 app.on('will-quit', () => { try { globalShortcut.unregisterAll(); } catch { /* ignore */ } });
 app.on('quit', () => { try { msInst && msInst.stop(); } catch { /* ignore */ } try { dogInst && dogInst.stop(); } catch { /* ignore */ }
+   try { dropHeldBack(db.settings().updateChannel); } catch { /* db already closed: keep what was checked last */ }
    if (pending && !applying && !sessionEnding) applyUpdate(false); }); // closed by the user -> install the downloaded update silently
 app.on('window-all-closed', () => { try { db && db.close(); } catch { /* ignore */ } app.quit(); });

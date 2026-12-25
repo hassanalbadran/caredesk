@@ -154,7 +154,7 @@ Auth.lock = (st) => {
 Auth.picker = (list, out) => {
   Auth.fromApp = false;
   const sel = h('select.in', list.map((s) => h('option', { value: s.id }, s.name))), pin = inp('password', t('pin'));
-  const go = () => CD.try(async () => { const r = await CD.call('loginSecretary', { id: Number(sel.value), code: pin.value }); if (!r.ok) throw Object.assign(new Error('BAD_LOGIN'), { code: 'BAD_LOGIN' }); CD.enterApp(); });
+  const go = () => CD.try(async () => { const r = await CD.call('loginSecretary', { id: Number(sel.value), code: pin.value }); if (!r.ok) { pin.value = ''; const c = r.locked ? 'LOCKED' : 'BAD_LOGIN'; throw Object.assign(new Error(c), { code: c }); } CD.enterApp(); });
   pin.addEventListener('keydown', (e) => e.key === 'Enter' && go());
   shell(logo(), h('h3', { style: { margin: 0 } }, out ? t('so.title') : t('pick.title')), sel, pin, h('button.btn.pri', { onclick: go }, t('enter')),
     out ? h('.row', h('button.btn.flat.sm', { onclick: Auth.login }, t('so.acct')), h('.sp'), h('button.btn.flat.sm', { onclick: Auth.register }, t('create'))) : null);

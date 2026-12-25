@@ -6,7 +6,7 @@ const M = require('./messages');
 const { ROLE_PERMS } = require('./defaults');
 
 const { parseCaller, sameNumber } = require('./callerid');
-const { matchPatients, norm, nameScore } = require('./match');
+const { matchPatients, norm, nameScore, pickPatient } = require('./match');
 const hash = (code, salt) => crypto.scryptSync(String(code), salt, 32).toString('hex');
 const PERM_OF = { // method -> permission needed (others need no permission)
   savePatient: 'add_patient', dropPatient: 'edit_patient', archivePatient: 'edit_patient', restorePatient: 'edit_patient', setPatientTags: 'edit_patient',
@@ -17,7 +17,7 @@ const PERM_OF = { // method -> permission needed (others need no permission)
   payrollPolicy: 'view_payroll', savePayrollPolicy: 'manage_payroll', staffPayGet: 'view_payroll', staffPaySave: 'manage_payroll', payAdjustSave: 'manage_payroll', payAdjustDelete: 'manage_payroll', leaveSave: 'manage_payroll', leaveDelete: 'manage_payroll', payrollCycle: 'view_payroll', payrollStaff: 'view_payroll', payrollMonth: 'view_payroll', payrollClose: 'manage_payroll', payrollReopen: 'manage_payroll',
   bioList: 'manage_staff', bioLink: 'manage_staff', bioUnlink: 'manage_staff', bioIngest: 'manage_staff', bioUnknown: 'manage_staff', bioReplay: 'manage_staff',
   staffCheck: 'mark_attendance', staffDay: 'view_calendar', staffMonth: 'view_calendar', staffList: 'view_calendar', historyMonth: 'view_audit', historyDay: 'view_audit',
-  addDoctorAppt: 'add_patient', moveDoctorAppt: 'edit_patient', setDoctorApptSeq: 'edit_patient', doctorApptPatient: 'add_patient', duplicateGroups: 'edit_patient', conflictAlerts: 'view_calendar', scanLookup: 'view_today', resolveConflicts: 'edit_patient', ignoreDuplicates: 'edit_patient', mergePatients: 'delete_patient', mergeDuplicates: 'delete_patient', resetTags: 'manage_settings', resetNotifications: 'manage_settings', resetAutomation: 'manage_settings', lateAlerts: 'view_today', noShow: 'mark_attendance', listTagRules: 'manage_settings', saveTagRule: 'manage_settings', deleteTagRule: 'manage_settings', applyTagRules: 'manage_settings', dayReminders: 'use_tools', suggestTime: 'view_calendar', similarPatients: 'add_patient', addSessionToday: 'reschedule', pullToToday: 'reschedule', setCcAlert: 'edit_patient', updateDoctorAppt: 'edit_patient', setDoctorApptStatus: 'mark_attendance', archiveDoctorAppt: 'edit_patient', deleteDoctorAppt: 'delete_patient'
+  addDoctorAppt: 'add_patient', moveDoctorAppt: 'edit_patient', setDoctorApptSeq: 'edit_patient', doctorApptPatient: 'add_patient', duplicateGroups: 'edit_patient', conflictAlerts: 'view_calendar', scanLookup: 'view_today', resolveConflicts: 'edit_patient', ignoreDuplicates: 'edit_patient', mergePatients: 'delete_patient', mergeDuplicates: 'delete_patient', resetTags: 'manage_settings', resetNotifications: 'manage_settings', resetAutomation: 'manage_settings', lateAlerts: 'view_today', noShow: 'mark_attendance', listTagRules: 'manage_settings', saveTagRule: 'manage_settings', deleteTagRule: 'manage_settings', applyTagRules: 'manage_settings', dayReminders: 'use_tools', doctorReminders: 'use_tools', markDoctorReminder: 'use_tools', suggestTime: 'view_calendar', similarPatients: 'add_patient', lookupPatients: 'add_patient', addSessionToday: 'reschedule', pullToToday: 'reschedule', setCcAlert: 'edit_patient', updateDoctorAppt: 'edit_patient', setDoctorApptStatus: 'mark_attendance', archiveDoctorAppt: 'edit_patient', deleteDoctorAppt: 'delete_patient'
 };
 const MONEY = new Set(['price', 'income', 'loss', 'revenue', 'paid', 'fee']);
 function redactMoney(v) { // users without view_income never receive amounts
@@ -66,7 +66,8 @@ class Service {
   }
   _notify(kind, payload) {
     const key = JSON.stringify(payload);
-    const dup = this.db.get("SELECT id FROM notifications WHERE kind=? AND payload=? AND resolved=0", kind, key);
+    // a dismissed alert stays dismissed: the same payload is not raised again (payloads carry the date / booking / streak)
+    const dup = this.db.get('SELECT id FROM notifications WHERE kind=? AND payload=? AND (resolved=0 OR ts>?)', kind, key, this.now() - 30 * 86400000);
     if (!dup) this.db.run('INSERT INTO notifications(ts,kind,payload) VALUES(?,?,?)', this.now(), kind, key);
   }
 
@@ -165,11 +166,39 @@ class Service {
     return p;
   }
   // doctorId 0/empty = not chosen yet (flagged "doctor" in missing). Numbering starts after the configured blank rows.
-  // a doctor booking puts the person into the system (no sessions yet): an existing patient is found by name + number, otherwise a new record is made.
-  // Several possible matches are left alone (the secretary picks from the profile link) so duplicates are never created by accident.
+  // every doctor booking belongs to a patient file (with or without sessions): the matching file is used, and what the
+  // booking knows and the file lacks (number, age, address) is filled in; otherwise a new file is opened.
   _ensureApptPatient({ name, phone, age, address }, actor) {
-    const m = this.matchPatient({ name, phone }); if (m.auto) return m.auto; if (m.matches && m.matches.length) return null;
+    const pid = pickPatient(this.db.all('SELECT id,name,phone,phone2 FROM patients'), { name, phone });
+    if (pid) {
+      this.db.run("UPDATE patients SET phone=CASE WHEN COALESCE(phone,'')='' THEN ? ELSE phone END, age=COALESCE(age,?), address=CASE WHEN COALESCE(address,'')='' THEN ? ELSE address END, updated_at=? WHERE id=? AND ((COALESCE(phone,'')='' AND ?!='') OR (age IS NULL AND ? IS NOT NULL) OR (COALESCE(address,'')='' AND ?!=''))",
+        phone || '', age ?? null, address || '', this.now(), pid, phone || '', age ?? null, address || '');
+      return pid;
+    }
+    if (norm(name).length < 2 && String(phone || '').replace(/\D/g, '').length < 7) return null;
     try { return this.savePatient({ patient: { name, phone: phone || '', age: age ?? null, address: address || '' } }, actor).id; } catch (e) { return null; }
+  }
+  // once: bookings made before this rule (call-centre ones, several similar names) get their file too
+  _linkDoctorPatients() {
+    if (this.db.getSetting('sync.role', 'primary') === 'receiver' || this.db.getSetting('seed.apptPatients', false)) return 0;
+    let n = 0;
+    for (const r of this.db.all("SELECT * FROM doctor_appointments WHERE patient_id IS NULL AND kind='doctor' ORDER BY created_at,id")) {
+      const pid = this._ensureApptPatient({ name: r.patient_name, phone: r.phone || '', age: r.age, address: r.address || '' }, null);
+      if (pid) { this.db.run('UPDATE doctor_appointments SET patient_id=?,updated_at=? WHERE id=?', pid, this.now(), r.id); n++; }
+    }
+    this.db.setSetting('seed.apptPatients', true); return n;
+  }
+  // as-you-type lookup for the booking form: by part of the name (any spelling of alef / taa marbuta) or of the number
+  lookupPatients({ q = '' }) {
+    const toks = norm(q), digits = String(q).replace(/\D/g, ''); if (!toks.length || (String(q).trim().length < 2)) return { items: [] };
+    const hit = this.db.all('SELECT id,name,phone,phone2,age,address FROM patients').filter((p) => {
+      const nm = norm(p.name).join(' ');
+      return toks.every((w) => nm.includes(w)) || (digits.length >= 4 && `${p.phone || ''} ${p.phone2 || ''}`.replace(/[^\d ]/g, '').includes(digits.replace(/^0/, '')));
+    }).slice(0, 5);
+    return { items: hit.map((p) => ({ id: p.id, name: p.name, phone: p.phone || p.phone2 || '', age: p.age, address: p.address || '', ...this._patientCounts(p.id) })) };
+  }
+  _patientCounts(id) {
+    return { sessions: this.db.get("SELECT COUNT(*) n FROM bookings WHERE patient_id=? AND status!='cancelled'", id).n, visits: this.db.get("SELECT COUNT(*) n FROM doctor_appointments WHERE patient_id=? AND kind='doctor'", id).n };
   }
   doctorApptPatient({ id }, actor) {
     const r = this.db.get('SELECT * FROM doctor_appointments WHERE id=?', id); if (!r) throw new Error('not found');
@@ -186,12 +215,12 @@ class Service {
     const ag = age === '' || age == null ? null : Number(age); if (ag !== null && !(ag >= 0 && ag <= 120)) throw new Error('bad age');
     const tm = time ? String(time) : null; if (tm && !/^([01]\d|2[0-3]):[0-5]\d$/.test(tm)) throw new Error('bad time');
     if (tm && doc && doc.start && doc.end && (tm < doc.start || tm >= doc.end)) throw new Error('time outside the doctor hours');
-    if (!patientId && source === 'clinic') patientId = this._ensureApptPatient({ name, phone: String(phone || '').trim(), age: ag, address: String(address || '').trim() }, actor);
+    // a session request from the call-centre is bound only when one person owns the number: the secretary picks or creates the file on the alert / requests tab
+    if (!patientId) patientId = kind === 'therapy' && ccAlert ? this.matchPatient({ name, phone }).auto : this._ensureApptPatient({ name, phone: String(phone || '').trim(), age: ag, address: String(address || '').trim() }, actor);
     let id; let seq;
     this.db.tx(() => {
       seq = (kind === 'doctor' && source === 'callcenter' && this._claimSeq(did, d, preferredSeq)) || (source === 'clinic' && this._freeSeq(did, d, atSeq)) || this._nextSeq(did, d);
       id = Number(this.db.run('INSERT INTO doctor_appointments(doctor_id,patient_id,patient_name,phone,age,address,date,seq,source,priority_seq,added_by,created_at,updated_at,missing,kind,time,client_id,note,cc_alert) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', did, patientId || null, name, String(phone || '').trim() || null, ag, String(address || '').trim() || null, d, seq, source, source === 'callcenter' ? seq : null, addedBy || (actor && actor.name) || null, this.now(), this.now(), this._missing(did, ag, address, phone, kind), kind, tm, cid, String(note || '').trim().slice(0, 500) || null, ccAlert ? 1 : 0).lastInsertRowid);
-      if (ccAlert && !patientId) { const m = this.matchPatient({ name, phone }); if (m.auto) this.db.run('UPDATE doctor_appointments SET patient_id=? WHERE id=?', m.auto, id); } // exactly one patient owns this number: bind it
     });
     const dow = new Date(d + 'T00:00:00Z').getUTCDay();
     this._log(actor, 'doctor.appt.add', 'doctor_appointment', id, { doctorId: did, date: d });
@@ -216,8 +245,8 @@ class Service {
   // similar names (phone ignored) with session counts: guards against creating a duplicate patient
   similarPatients({ name = '', excludeId = null }) {
     const toks = norm(name); if (toks.length < 2) return { matches: [] };
-    const rows = this.db.all("SELECT p.id,p.name,p.phone,p.phone2,p.status,(SELECT COUNT(*) FROM bookings b WHERE b.patient_id=p.id AND b.status!='cancelled') sessions FROM patients p");
-    const matches = rows.filter((p) => p.id !== excludeId).map((p) => ({ id: p.id, name: p.name, phone: p.phone || p.phone2 || '', sessions: p.sessions || 0, status: p.status, score: nameScore(name, p.name), exact: norm(name).join(' ') === norm(p.name).join(' ') })).filter((r) => r.score >= 0.6).sort((x, y) => y.score - x.score || x.id - y.id).slice(0, 3);
+    const rows = this.db.all("SELECT p.id,p.name,p.phone,p.phone2,p.status,(SELECT COUNT(*) FROM bookings b WHERE b.patient_id=p.id AND b.status!='cancelled') sessions,(SELECT COUNT(*) FROM doctor_appointments a WHERE a.patient_id=p.id AND a.kind='doctor') visits FROM patients p");
+    const matches = rows.filter((p) => p.id !== excludeId).map((p) => ({ id: p.id, name: p.name, phone: p.phone || p.phone2 || '', sessions: p.sessions || 0, visits: p.visits || 0, status: p.status, score: nameScore(name, p.name), exact: norm(name).join(' ') === norm(p.name).join(' ') })).filter((r) => r.score >= 0.6).sort((x, y) => y.score - x.score || x.id - y.id).slice(0, 3);
     return { matches };
   }
   matchPatient({ name = '', phone = '' }) { return matchPatients(this.db.all('SELECT id,name,phone,phone2,age,status FROM patients'), { name, phone }); }
@@ -230,6 +259,7 @@ class Service {
     if (n.doctor_id && !this.db.get('SELECT 1 x FROM doctors WHERE id=? AND active=1', n.doctor_id)) throw new Error('doctor not found');
     const seq = n.date !== r.date || n.doctor_id !== r.doctor_id ? this._nextSeq(n.doctor_id, n.date) : r.seq; // moved to another day/doctor: goes to the end of that queue
     this.db.run('UPDATE doctor_appointments SET patient_name=?,phone=?,age=?,address=?,date=?,doctor_id=?,seq=?,missing=?,time=?,note=? WHERE id=?', String(n.patient_name).trim(), n.phone || null, n.age, n.address || null, n.date, n.doctor_id, seq, this._missing(n.doctor_id, n.age, n.address, n.phone, r.kind), time === undefined ? r.time : (time || null), note === undefined ? r.note : (String(note || '').trim().slice(0, 500) || null), id);
+    if (!r.patient_id && r.kind !== 'therapy') { const pid = this._ensureApptPatient({ name: String(n.patient_name).trim(), phone: n.phone || '', age: n.age, address: n.address || '' }, actor); if (pid) this.db.run('UPDATE doctor_appointments SET patient_id=? WHERE id=?', pid, id); }
     this._log(actor, 'doctor.appt.update', 'doctor_appointment', id);
     return true;
   }
@@ -293,7 +323,16 @@ class Service {
   loginSecretary({ id, code }) {
     const s = this.db.get('SELECT * FROM secretaries WHERE id=? AND active=1', id);
     if (!s) return { ok: false };
-    if (s.code_hash) { const a = Buffer.from(hash(code || '', s.salt)), b = Buffer.from(s.code_hash); if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return { ok: false }; }
+    if (s.code_hash) { // guessing the PIN: 5 wrong tries lock this name for 1 minute, then 5 and 15 (kept across restarts)
+      const key = 'lock.pin.' + s.id, now = this.now(), k = this.db.getSetting(key, null) || { n: 0, until: 0, rounds: 0 };
+      if (k.until > now && k.until - now <= 15 * 60000) return { ok: false, locked: Math.ceil((k.until - now) / 60000) }; // a clock set back cannot lock for longer than the longest step
+      const a = Buffer.from(hash(code || '', s.salt)), b = Buffer.from(s.code_hash);
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        k.n++; if (k.n >= 5) { k.until = now + [1, 5, 15][Math.min(k.rounds, 2)] * 60000; k.rounds++; k.n = 0; this._log({ id: s.id, name: s.name }, 'security.pinLock', 'secretary', s.id); }
+        this.db.setSetting(key, k); return { ok: false };
+      }
+      if (k.n || k.rounds) this.db.setSetting(key, { n: 0, until: 0, rounds: 0 });
+    }
     this._log({ id: s.id, name: s.name }, 'login', 'secretary', s.id);
     return { ok: true, secretary: { id: s.id, name: s.name, role: s.role, perms: this._perms({ id: s.id }) } };
   }
@@ -394,7 +433,8 @@ class Service {
     const today = this.today();
     bookings.forEach((b) => { b.eff = this._eff(b, today); }); this._packLabels(bookings);
     const attended = bookings.filter((b) => b.eff === 'attended').length, missed = bookings.filter((b) => b.eff === 'missed').length;
-    return { ...p, bookings, stats: { attended, missed, streak: this._streak(id, today), upcoming: bookings.filter((b) => b.eff === 'booked' && b.date >= today).length }, hints: this.patientHints({ id }) };
+    const visits = this.db.all("SELECT a.id,a.date,a.seq,a.time,a.status,a.note,a.source,d.name doctor_name FROM doctor_appointments a LEFT JOIN doctors d ON d.id=a.doctor_id WHERE a.patient_id=? AND a.kind='doctor' ORDER BY a.date DESC,a.seq", id);
+    return { ...p, bookings, visits, stats: { attended, missed, streak: this._streak(id, today), upcoming: bookings.filter((b) => b.eff === 'booked' && b.date >= today).length }, hints: this.patientHints({ id }) };
   }
   _eff(b, today) { if (b.status === 'attended' || b.status === 'cancelled') return b.status; if (b.status === 'noshow') return 'missed'; if (b.date < today || (b.date === today && this._dayOver(b.date))) return 'missed'; return b.status === 'arrived' || b.status === 'in_session' ? b.status : 'booked'; }
   _dayOver(date) { const { dayWindow } = require('./scheduler'); const w = dayWindow(this.getSettings(), date); return !!w && date === this.today() && this._minutesOfDay(this.now()) >= w.close; }
@@ -620,7 +660,7 @@ class Service {
       const attended = this.db.get("SELECT COUNT(*) c FROM bookings WHERE patient_id=? AND status='attended'", id).c;
       if (total && !upcoming && attended) this.db.run("UPDATE patients SET status='completed',status_at=? WHERE id=?", this.now(), id);
     });
-    try { this._autoTags(); this._maintenanceReminders(); this._dailyAlerts(); } catch (e) { res.error = String(e.message); }
+    try { this._linkDoctorPatients(); this._expireNotifications(); this._autoTags(); this._maintenanceReminders(); this._dailyAlerts(); } catch (e) { res.error = String(e.message); }
     return res;
   }
   listNotifications({ onlyOpen = true } = {}) {
@@ -628,6 +668,12 @@ class Service {
     return this.db.all(`SELECT * FROM notifications ${onlyOpen ? 'WHERE resolved=0' : ''} ORDER BY id DESC LIMIT 100`).map((n) => { const p = json(n.payload, {}); return { ...n, payload: p, patientName: p.patientId ? names.get(p.patientId) : undefined }; });
   }
   resolveNotification({ id }) { this.db.run('UPDATE notifications SET resolved=1,read=1 WHERE id=?', id); return true; }
+  resolveAllNotifications() { return { n: this.db.run('UPDATE notifications SET resolved=1,read=1 WHERE resolved=0').changes }; }
+  // an alert about a day that has passed is of no use any more: it leaves the bell by itself
+  _expireNotifications() {
+    const today = this.today();
+    for (const n of this.db.all("SELECT id,payload FROM notifications WHERE resolved=0 AND kind IN ('dropped_call','laggard_confirm','maintenance_remind','free_gap')")) { const d = json(n.payload, {}).date; if (d && d < today) this.db.run('UPDATE notifications SET resolved=1 WHERE id=?', n.id); }
+  }
 
   // -- statistics ----------------------------------------------------------------------
   _agg(rows, today) {
@@ -778,6 +824,17 @@ class Service {
     const text = M.render(s.msg[lang].reminder, { ...this._vars(p, s, lang), sessions: lines });
     return { text, phones: [p.phone, p.phone2].filter(Boolean), urls: [p.phone, p.phone2].filter(Boolean).map((ph) => M.waUrl(ph, text, s.countryCode)) };
   }
+  // reminders for one doctor's queue of a day, in queue order (session requests and finished visits are not part of it)
+  doctorReminders({ doctorId, date, id = null }) {
+    const s = this.getSettings(), lang = s.lang === 'en' ? 'en' : 'ar'; const { DEFAULTS } = require('./defaults'); const tpl = (s.msg[lang] && s.msg[lang].doctorVisit) || DEFAULTS.msg[lang].doctorVisit;
+    const rows = id ? this.db.all("SELECT * FROM doctor_appointments WHERE id=? AND kind='doctor'", id) : this.db.all("SELECT * FROM doctor_appointments WHERE doctor_id=? AND date=? AND kind='doctor' AND archived=0 AND status!='finished' ORDER BY seq,id", Number(doctorId) || 0, date || this.today());
+    const docs = new Map(this.db.all('SELECT id,name FROM doctors').map((d) => [d.id, d.name]));
+    const items = rows.map((r) => { const p = r.patient_id ? this.db.get('SELECT gender,phone FROM patients WHERE id=?', r.patient_id) : null; const phone = r.phone || (p && p.phone) || '';
+      const text = M.render(tpl, { ...this._vars({ gender: p && p.gender, name: r.patient_name }, s, lang), doctor: docs.get(r.doctor_id) || '', date: M.fmtDate(r.date, lang), time: r.time ? M.fmtTime(r.time, lang) : '', atTime: r.time ? (lang === 'en' ? ' at ' : ' الساعة ') + M.fmtTime(r.time, lang) : '', seq: r.seq });
+      return { id: r.id, name: r.patient_name, phone, seq: r.seq, time: r.time || '', sent: !!r.wa_sent_at, text }; });
+    const d0 = rows[0] || {}; return { doctor: docs.get(id ? d0.doctor_id : Number(doctorId)) || '', date: (id ? d0.date : date) || this.today(), items };
+  }
+  markDoctorReminder({ id, sent = true }) { this.db.run('UPDATE doctor_appointments SET wa_sent_at=? WHERE id=?', sent ? this.now() : null, id); return true; }
   setWaStatus({ ids, status }) { for (const id of ids) this.db.run('UPDATE bookings SET wa_status=? WHERE id=?', status, id); return true; }
   callScript({ bookingId, patientId }) {
     const s = this.getSettings(), lang = s.lang;

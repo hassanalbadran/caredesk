@@ -20,7 +20,9 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   const box = await w.locator('dialog.popmain').boundingBox(); ok(box.width >= 618 && box.height >= 758, 'the form fills its window');
   ok(await w.locator('[data-act=popout]').count() === 0, 'no detach button inside the detached window');
   ok(zooms.length === 0, 'the small window never changes the app zoom');
-  await w.click('[data-act=pin]'); await w.waitForTimeout(200); ok(H.pop.pinned && await w.locator('[data-act=pin][aria-pressed=true]').count() === 1, 'pin keeps it above other apps');
+  ok(H.pop.pinned && await w.locator('[data-act=pin][aria-pressed=true]').count() === 1, 'a detached form starts pinned above other apps');
+  await w.click('[data-act=pin]'); await w.waitForTimeout(200); ok(!H.pop.pinned && await w.evaluate(() => localStorage.getItem('cd.popPin')) === '0', 'it can be unpinned and that is remembered');
+  await w.click('[data-act=pin]'); await w.waitForTimeout(200); ok(H.pop.pinned, 'and pinned again');
   // paste a spreadsheet row
   await inputs.nth(0).fill(''); await inputs.nth(0).evaluate((el) => { const d = new DataTransfer(); d.setData('text', 'علي من الإكسل\t7701234567'); el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); });
   ok(await inputs.nth(0).inputValue() === 'علي من الإكسل' && await inputs.nth(1).inputValue() === '07701234567', 'pasting "name<tab>phone" fills both fields');
@@ -30,6 +32,7 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   ok(await w.locator('dialog.popmain').count() === 1 && await w.locator('dialog.popmain .db input.in').nth(0).inputValue() === '' && H.pop.closed === 0, 'the window stays with an empty form for the next one');
   ok(H.pop.changed.length >= 1, 'the main window is told to refresh');
   await w.locator('dialog.popmain .dh button[aria-label=close]').click(); await w.waitForTimeout(300); ok(H.pop.closed === 1, 'closing the form closes the window');
+  await pg.click('#rail-float'); await pg.locator('.cmenu .ci').first().click(); await pg.waitForTimeout(200); ok(H.pop.last.kind === 'patient', 'the side rail opens a floating form directly');
   // doctor booking and add-session open the same way
   for (const kind of ['doctor', 'session']) { H.pop.last = { kind, data: { date: svc.today() } }; const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(kind + ': ' + e.message)); await p.goto(H.url + '/?popout=' + kind); await p.waitForSelector('dialog.popmain'); ok(true, kind + ' form opens in its own window'); await p.close(); }
   ok(errs.length === 0, 'no page errors ' + errs.join('|'));

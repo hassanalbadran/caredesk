@@ -19,6 +19,7 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   ok(await pg.locator('[data-view=tree] [data-type] [data-dev]').count() >= 1, 'type card holds device cards');
   ok(await pg.locator('[data-dev] .tb-card').count() === 2, 'patients sit inside the device hour blocks');
   ok(!(await pg.locator('table.tbl').isVisible()), 'no long list by default');
+  await pg.mouse.move(500, 500); await pg.waitForTimeout(300); // leave the hover-expanded sidebar, as a person would
   await pg.click('[data-act=mode]'); await pg.waitForSelector('table.tbl tbody tr'); ok(await pg.locator('[data-view=tree]').isHidden(), 'list view is still available');
   await pg.click('[data-act=mode]');
   // 3) WhatsApp has its own page

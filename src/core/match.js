@@ -35,4 +35,22 @@ function matchPatients(patients, { name = '', phone = '' }) {
   const by = patients.map((p) => row(p, 'name')).filter((r) => r.score >= 0.6).sort((a, b) => b.score - a.score || a.id - b.id).slice(0, 5);
   return by.length ? { mode: 'name', auto: null, matches: by } : { mode: 'none', auto: null, matches: [] };
 }
-module.exports = { norm, nameScore, matchPatients };
+// Which existing patient is the person of a doctor booking? Returns an id, or null for "a new person".
+function pickPatient(patients, { name = '', phone = '' }) {
+  const x = norm(name); if (!x.length) return null; const key = x.join(' ');
+  const rows = patients.map((p) => { const y = norm(p.name); return { p, y, sc: nameScore(name, p.name), same: y.join(' ') === key }; });
+  const best = (list) => (list.length ? list.sort((a, b) => b.sc - a.sc || a.p.id - b.p.id)[0].p.id : null);
+  const hasPhone = String(phone || '').replace(/\D/g, '').length >= 7;
+  const sameNo = (p) => sameNumber(p.phone, phone) || sameNumber(p.phone2, phone);
+  if (hasPhone) { // a family often shares one number: the name has to agree too
+    const fit = best(rows.filter((r) => sameNo(r.p) && (r.sc >= 0.6 || r.same || ((x.length === 1 || r.y.length === 1) && r.y[0] === x[0]))));
+    if (fit) return fit;
+  }
+  if (x.length < 2) return null; // one word is far too ambiguous without the number
+  const conflict = (p) => hasPhone && !!(p.phone || p.phone2) && !sameNo(p);
+  const exact = best(rows.filter((r) => r.same && (x.length >= 3 || !conflict(r.p))));
+  if (exact) return exact;
+  const near = rows.filter((r) => x.length >= 3 && r.sc >= 0.85 && !conflict(r.p));
+  return near.length === 1 ? near[0].p.id : null;
+}
+module.exports = { norm, nameScore, matchPatients, pickPatient };

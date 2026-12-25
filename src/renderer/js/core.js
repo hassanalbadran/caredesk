@@ -112,7 +112,7 @@ CD.layerHost = (el) => (el && el.closest && el.closest('dialog[open]')) || docum
 // Anchored rich popover (click). Closes on outside click / Escape.
 CD.popover = (anchor, content) => {
   const p = h('div.pop', { popover: 'auto' }, content); CD.layerHost(anchor).append(p); p.showPopover();
-  const r = anchor.getBoundingClientRect(), pr = p.getBoundingClientRect();
+  const r = anchor.getBoundingClientRect(), pr = { width: p.offsetWidth, height: p.offsetHeight }; // layout size: the rect is smaller while the opening animation scales it
   let top = r.bottom + 8; if (top + pr.height > innerHeight - 8) top = Math.max(8, r.top - pr.height - 8);
   p.style.top = top + 'px'; p.style.left = Math.min(Math.max(8, r.left + r.width / 2 - pr.width / 2), innerWidth - pr.width - 8) + 'px';
   p.addEventListener('toggle', (e) => { if (e.newState === 'closed') p.remove(); }); return p;

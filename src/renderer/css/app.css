@@ -494,3 +494,45 @@ body.popout .dlg .dh{flex-wrap:wrap}
 :root,[data-theme]{--out:0 1px 2px rgba(0,0,0,.08),0 2px 8px rgba(0,0,0,.05);--in:inset 0 0 0 0 transparent}
 [popover].pop{box-shadow:0 12px 32px rgba(0,0,0,.24)}
 .btn:hover{border-color:var(--acc)}
+
+/* doctor booking: existing patients offered under the name */
+.dq-sug{display:grid;gap:4px}.dq-sug:empty{display:none}
+button.dq-sugi{all:unset;box-sizing:border-box;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:8px 10px;min-height:36px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-size:13px}
+button.dq-sugi:hover{border-color:var(--acc)}button.dq-sugi:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.dq-known{display:flex;gap:6px;align-items:center;color:var(--ok)}
+.pf-visits{display:grid;gap:6px;font-size:13px}.pf-visits .row{gap:6px 12px}
+.nf-wipe{margin-bottom:2px}
+
+/* call-centre session requests (not doctor visits) */
+.dq-reqs{display:grid;gap:10px}
+.dq-req{display:grid;gap:8px;padding:12px 14px;border:1px solid var(--line);border-inline-start:3px solid var(--info);border-radius:10px}
+.dq-req .row{gap:8px}.dq-reqn{margin:0;font-size:13px;white-space:pre-wrap}
+.dq-wrap>.card[hidden]{display:none}.dq-wrap:has(>.card[hidden]){grid-template-columns:minmax(0,1fr)}
+.dq-reqs{overflow:auto;min-height:0;align-content:start}
+.nf-panel{width:min(430px,calc(100vw - 52px))} /* one width for every tab: the panel is placed once, so it must not grow after that and leave the screen */
+/* the persistent cards sit above everything: step aside while the side rail is open, or they cover its lower buttons */
+body:has(.rail:is(:hover,:has(:focus-visible))) #nstack{inset-inline-start:calc(188px + 12px)}
+
+/* WhatsApp reminders: progress, the next message, then everyone */
+.rm{display:grid;gap:12px}.rm-odd{display:flex;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--bad)}
+.rm-bar{display:grid;gap:4px}.rm-bar progress{width:100%;height:6px;accent-color:var(--acc)}
+.rm-next{display:grid;gap:8px;padding:12px;border:1px solid var(--acc);border-radius:12px}.rm-next textarea{resize:vertical;line-height:1.6}.rm-next .row{gap:8px}
+.rm-done{display:flex;gap:8px;align-items:center;margin:0;color:var(--ok);font-weight:700}
+.rm-list{display:grid;gap:6px;max-height:34vh;overflow:auto}
+.rm-row{display:flex;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px}.rm-row>div{flex:1;min-width:0;display:grid;gap:2px}.rm-row.sent>div{opacity:.65}
+.dq-sent{display:inline-flex;gap:4px;align-items:center;color:var(--ok)}
+
+/* update lock: shown while the installer takes over */
+dialog.upd-lock{width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:24px;border:0;background:var(--bg,#051F20);color:inherit}
+dialog.upd-lock[open]{display:grid;place-items:center}
+.upd-lock-card{display:grid;gap:14px;width:min(360px,100%);text-align:center}
+.upd-lock-card b{font-size:18px}
+.upd-lock-card p{margin:0;color:var(--dim,#9fb8a8)}
+.upd-bar.run i{width:40%;animation:upd-run 1.4s ease-in-out infinite alternate}
+@keyframes upd-run{from{transform:translateX(0)}to{transform:translateX(-150%)}}
+[dir=ltr] .upd-bar.run i{animation-name:upd-run-l}
+@keyframes upd-run-l{from{transform:translateX(0)}to{transform:translateX(150%)}}
+@media (prefers-reduced-motion:reduce){.upd-bar.run i{animation:none;width:100%;opacity:.6}}
+dialog.upd-lock:focus-visible{outline:0}
+.upd-ch{align-items:end;gap:8px}.upd-ch .fld{flex:1;min-width:220px}
+.upd-pre{justify-self:start;padding:2px 10px;border-radius:999px;border:1px solid var(--warn);color:var(--warn)}

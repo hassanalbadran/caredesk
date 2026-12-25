@@ -1,0 +1,70 @@
+// delete-all alerts, alert settings on the general page, session requests tab, known-patient suggestions
+const { chromium } = require('playwright'); const { start } = require('./harness'); const os = require('os'); const path = require('path');
+const out = process.argv[2] || os.tmpdir();
+let bad = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) bad++; };
+(async () => {
+  const H = await start(); const { svc } = H; const b = await chromium.launch(); const pg = await b.newPage({ viewport: { width: 1280, height: 820 } });
+  const errs = []; pg.on('pageerror', (e) => errs.push(e.message));
+  await pg.addInitScript(() => { localStorage.setItem('cd.welcomed', '1'); localStorage.setItem('cd.tour', '1'); }); await pg.goto(H.url); await pg.waitForSelector('#rail');
+  const A = { id: 1, name: 'Admin' };
+  const doc = svc.saveCatalog({ kind: 'doctor', item: { name: 'د. زيد' } }, A);
+  svc.addDoctorAppt({ doctorId: doc, patientName: 'كرار جبار عبد', phone: '07803333333' }, A);
+  svc.addDoctorAppt({ patientName: 'منى علي حسن', phone: '07804444444', kind: 'therapy', source: 'callcenter', note: 'تريد العصر', time: '17:00' }, A);
+  svc._notify('dropped_call', { patientId: 1, date: svc.today() }); svc._notify('dropped_call', { patientId: 2, date: svc.today() });
+
+  await pg.evaluate(() => CD.go('doctors')); await pg.waitForTimeout(700);
+  ok(await pg.locator('.dq-req').count() === 1 && await pg.locator('.dq-req input[type=checkbox]').count() === 0, 'a session request is a card without attendance boxes');
+  ok(await pg.locator('table.dq').count() === 0, 'it is not listed as a doctor visit');
+  await pg.screenshot({ path: path.join(out, 'req.png') });
+  await pg.click('[data-act=req-book]'); await pg.waitForTimeout(700);
+  ok(await pg.locator('dialog[open]').count() === 1 && (await pg.locator('dialog[open] input').first().inputValue()).includes('منى'), 'booking opens with the person chosen');
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(300);
+  await pg.click('[data-act=req-done]'); await pg.waitForTimeout(900);
+  ok(await pg.locator('.dq-req').count() === 0 && await pg.locator('table.dq').count() === 1, 'closing the request removes its tab');
+
+  await pg.evaluate(() => CD.doctorApptForm({})); await pg.waitForTimeout(400);
+  await pg.locator('dialog[open] input').first().fill('كرار'); await pg.waitForTimeout(600);
+  ok(await pg.locator('.dq-sugi').count() === 1, 'an existing person is offered while typing');
+  await pg.screenshot({ path: path.join(out, 'sug.png') });
+  await pg.click('.dq-sugi'); ok(await pg.locator('dialog[open] input').nth(1).inputValue() === '07803333333' && await pg.locator('.dq-known').count() === 1, 'choosing fills the form');
+  await pg.locator('dialog[open] .btn.pri').click(); await pg.waitForTimeout(700);
+  ok(H.db.all('SELECT id FROM patients').length === 2 && H.db.all('SELECT DISTINCT patient_id FROM doctor_appointments WHERE kind=\'doctor\'').length === 1, 'the second visit lands on the same file');
+  const pid = H.db.get("SELECT patient_id p FROM doctor_appointments WHERE kind='doctor' LIMIT 1").p;
+  await pg.evaluate((i) => CD.openProfile(i), pid); await pg.waitForTimeout(700);
+  ok(await pg.locator('.pf-visits .row').count() === 2, 'the file lists the doctor bookings');
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(300);
+
+  await pg.click('#bell'); await pg.waitForTimeout(500); await pg.locator('.nf-tabs button, [role=tab]').filter({ hasText: 'إدار' }).first().click(); await pg.waitForTimeout(300);
+  ok(await pg.locator('[data-act=del-all]').count() === 1, 'delete-all is offered');
+  ok(await pg.evaluate(() => { const r = document.querySelector('.pop').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }), 'the panel stays on screen');
+  await pg.screenshot({ path: path.join(out, 'bell.png') });
+  await pg.click('[data-act=del-all]'); await pg.waitForTimeout(300); await pg.locator('dialog[open] .btn').filter({ hasText: 'حذف الكل' }).click(); await pg.waitForTimeout(800);
+  ok(svc.listNotifications().length === 0 && await pg.locator('[data-act=del-all]').count() === 0, 'all alerts are gone and the panel is back');
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(200);
+
+  await pg.evaluate(() => CD.go('settings', 'general')); await pg.waitForTimeout(700);
+  ok(await pg.locator('.sx-card[data-k=alerts]').count() === 1, 'alert settings are on the general page');
+  await pg.evaluate(() => CD.go('settings', 'tags')); await pg.waitForTimeout(500);
+  ok(await pg.locator('.sx-card[data-k=alerts]').count() === 0, 'and no longer inside categories');
+  await pg.evaluate(() => CD.go('doctors')); await pg.waitForTimeout(700);
+  await pg.click('[data-act=doc-remind]'); await pg.waitForTimeout(500);
+  ok((await pg.locator('.rm-next textarea').inputValue()).includes('د. زيد') && await pg.locator('.rm-row').count() === 2, 'the doctor reminder shows the next message and everyone in the queue');
+  await pg.screenshot({ path: path.join(out, 'rm.png') });
+  await pg.click('[data-act=rm-next]'); await pg.waitForTimeout(500);
+  ok(await pg.locator('.rm-row.sent').count() === 1 && H.db.all('SELECT id FROM doctor_appointments WHERE wa_sent_at IS NOT NULL').length === 1, '"send to next" marks the person and moves on');
+  await pg.click('[data-act=rm-skip]'); ok(await pg.locator('.rm-next').count() === 0 && await pg.locator('.rm-done').count() === 1, 'skipping the last one finishes the round');
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(300);
+  ok(await pg.locator('.dq-sent').count() === 1, 'the queue shows who was reminded');
+  await pg.evaluate(() => CD.go('settings', 'app')); await pg.waitForTimeout(700);
+  ok(await pg.locator('.upd-ch select').inputValue() === 'stable', 'the update channel starts on stable');
+  await pg.locator('.upd-ch select').selectOption('all'); await pg.waitForTimeout(500);
+  ok(svc.getSettings().updateChannel === 'all', 'choosing all versions is saved');
+  await pg.locator('.upd-ch').screenshot({ path: path.join(out, 'ch.png') });
+  await pg.evaluate(() => CD.updateDialog({ version: '9.0.0-nightly.1', current: '1.4.15', pre: true, url: 'x', notes: '' })); await pg.waitForTimeout(400);
+  ok(await pg.locator('.upd-pre').count() === 1, 'a test version is labelled as such'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(300);
+  await pg.evaluate(() => CD.updateLock(true)); await pg.keyboard.press('Escape'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(300);
+  ok(await pg.locator('dialog.upd-lock[open]').count() === 1, 'the update lock cannot be escaped');
+  await pg.evaluate(() => CD.updateLock(false)); ok(await pg.locator('dialog.upd-lock').count() === 0, 'and goes away when the installer fails');
+  ok(!errs.length, 'no page errors ' + errs.join(' | '));
+  await b.close(); H.srv.close(); process.exit(bad ? 1 : 0);
+})();
