@@ -14,10 +14,10 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   await pg.locator('.tut-card .btn:not(.pri):not(.flat)').click(); await pg.waitForTimeout(300); ok(/1\D+27|27\D+1\b/.test(await card()), 'back returns to step 1');
   // keyboard: arrow (RTL: left = next)
   await pg.keyboard.press('ArrowLeft'); await pg.waitForTimeout(400); ok(/2\D+27|27\D+2\b/.test(await card()), 'arrow key moves forward');
-  // jump to the "open patients" step and do the real click
-  for (let i = 0; i < 20 && !/المراجعون|Patients/.test((await card()).split('\n')[2] || '') ; i++) { await pg.locator('.tut-card .btn.pri').click(); await pg.waitForTimeout(450); if (/افتح المرضى|Open Patients/.test(await card())) break; }
-  ok(/افتح المرضى|Open Patients/.test(await card()), 'reached the open-patients step');
-  await pg.click('#nav-patients'); await pg.waitForTimeout(900); ok(/البحث|Search/.test(await card()), 'clicking the real menu item advances to the next step');
+  // jump to the "open patient records" step and do the real click
+  for (let i = 0; i < 20 && !/افتح سجل المراجعين|Open Patient records/.test(await card()); i++) { await pg.locator('.tut-card .btn.pri').click(); await pg.waitForTimeout(450); }
+  ok(/افتح سجل المراجعين|Open Patient records/.test(await card()), 'reached the open-records step (inside Tools)');
+  await pg.click('#tool-patients'); await pg.waitForTimeout(900); ok(/البحث|Search/.test(await card()), 'clicking the real tile advances to the next step');
   ok(await pg.evaluate(() => CD.route.name) === 'patients', 'page is patients');
   ok(await pg.locator('.tut-ring').evaluate((e) => e.getBoundingClientRect().width > 20), 'spotlight sits on the search field');
   // Esc skips and remembers

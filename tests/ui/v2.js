@@ -24,7 +24,7 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   await pg.evaluate(() => CD.callPhone('07701234567')); await pg.waitForTimeout(200); await pg.evaluate(() => CD.callPatient(1)); await pg.waitForSelector('dialog .grid button'); await pg.locator('dialog .grid button').nth(1).click(); await pg.waitForTimeout(300);
   console.log('DIALS', JSON.stringify(H.sys.dials)); if (H.sys.dials.join() !== '07701234567,07809998888') throw new Error('wrong dials');
   // 3) call buttons exist in today's list and the patient list
-  await pg.evaluate(() => { document.getElementById('mount').remove(); }); await pg.click('#nav-patients'); await pg.waitForSelector('.tbl'); if (!(await pg.locator('.tbl [data-tip="اتصال"], .tbl [data-tip="Call"]').count())) throw new Error('no call button in patients list');
+  await pg.evaluate(() => { document.getElementById('mount').remove(); }); await pg.click('#nav-tools'); await pg.click('#tool-patients'); await pg.waitForSelector('.tbl'); if (!(await pg.locator('.tbl [data-tip="اتصال"], .tbl [data-tip="Call"]').count())) throw new Error('no call button in patients list');
   // 4) incoming call card: known and unknown
   await pg.evaluate((r) => CD.incomingCall(r), svc.callerLookup({ number: '+964 780 999 8888' })); await pg.waitForSelector('#callpop:popover-open .cp-name'); const nm = await pg.textContent('#callpop .cp-name'); console.log('CARD', nm); if (!/Caller One/.test(nm)) throw new Error('card missing the patient');
   if (!(await pg.locator('#callpop .cp-list').count())) throw new Error('card missing today sessions'); if (process.env.SHOT2) await pg.waitForTimeout(600), await pg.screenshot({ path: process.env.SHOT2 });

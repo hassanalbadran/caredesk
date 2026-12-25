@@ -32,8 +32,7 @@ CD.doctorApptForm = async (o = {}) => CD.try(async () => {
     if (CD.route.name === 'doctors') CD.refresh(); o.onDone && o.onDone(r);
   });
   CD.splitPaste(name, phone);
-  const popData = () => ({ doctorId: Number(doc.value) || 0, date: date.value, name: name.value, phone: phone.value, age: age.value, address: addr.value, note: note.value, atSeq: o.atSeq });
-  const d = CD.dialog({ title: t(e ? 'dq.edit' : 'dq.book'), popout: e ? null : { kind: 'doctor', data: popData }, cls: 'sm', body: h('div', { style: { display: 'grid', gap: '10px' } }, f(t('name'), name), sug, f(t('phoneL'), phone), h('.grid.g2', f(t('age'), age), f(t('address'), addr)), h('.grid.g2', f(t('dq.doctor'), doc), f(t('dq.date'), date)), f(t('dq.note'), note)), foot: () => [h('button.btn.pri', { onclick: save }, ic('plus', 's'), t('save'))] });
+  const d = CD.dialog({ title: t(e ? 'dq.edit' : 'dq.book'), cls: 'sm', body: h('div', { style: { display: 'grid', gap: '10px' } }, f(t('name'), name), sug, f(t('phoneL'), phone), h('.grid.g2', f(t('age'), age), f(t('address'), addr)), h('.grid.g2', f(t('dq.doctor'), doc), f(t('dq.date'), date)), f(t('dq.note'), note)), foot: () => [h('button.btn.pri', { onclick: save }, ic('plus', 's'), t('save'))] });
   d.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') save(); }); setTimeout(() => (name.value ? phone : name).focus(), 60);
 });
 

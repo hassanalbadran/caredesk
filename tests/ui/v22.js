@@ -12,17 +12,17 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   svc.savePatient({ patient: { name: 'مراجع تجريبي', phone: '07701234567', gender: 'M' }, bookings: plan.bookings }, A);
   const caption = (sel) => pg.$eval(sel, (e) => getComputedStyle(e, '::after').content.replace(/"/g, ''));
   const width = () => pg.$eval('#rail', (e) => Math.round(e.getBoundingClientRect().width));
-  ok(await width() === 64 && (await caption('#nav-patients')) === 'none', 'sidebar is icons only when the pointer is away');
-  await pg.hover('#nav-patients'); await pg.waitForTimeout(300);
-  ok(await width() > 150 && (await caption('#nav-patients')).length > 2 && !/Alt/.test(await caption('#nav-patients')), 'names appear on hover, without shortcuts');
+  ok(await width() === 64 && (await caption('#nav-whatsapp')) === 'none', 'sidebar is icons only when the pointer is away');
+  await pg.hover('#nav-whatsapp'); await pg.waitForTimeout(300);
+  ok(await width() > 150 && (await caption('#nav-whatsapp')).length > 2 && !/Alt/.test(await caption('#nav-whatsapp')), 'names appear on hover, without shortcuts');
   await pg.mouse.move(540, 340); await pg.waitForTimeout(350); ok(await width() === 64, 'names hide when the pointer leaves');
   const fits = () => pg.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth && document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth + 1);
-  await pg.click('[data-act=new-booking]'); await pg.waitForSelector('dialog [data-role=why]');
+  await pg.evaluate(() => CD.addSessionDialog({ date: CD.iso(), hour: new Date().getHours(), quick: true })); await pg.waitForSelector('dialog [data-role=why]');
   ok(await pg.locator('dialog [data-role=why]').isVisible(), 'disabled add button says why');
   await pg.locator('dialog button', { hasText: 'مراجع تجريبي' }).first().click(); await pg.waitForSelector('dialog [data-role=why]', { state: 'hidden' });
   ok(true, 'reason disappears once a patient is picked'); await pg.keyboard.press('Escape');
-  for (const v of ['patients', 'today', 'doctors', 'calendar']) { await pg.click('#nav-' + v); await pg.waitForTimeout(400); ok(await fits(), v + ' fits the minimum window'); }
-  await pg.click('#nav-patients'); await pg.waitForSelector('.row.capt button'); ok((await caption('.row.capt button[data-tip]')).length > 1, 'patient actions have captions');
+  for (const v of ['patients', 'today', 'doctors', 'calendar']) { if (v === 'patients') { await pg.click('#nav-tools'); await pg.click('#tool-patients'); } else await pg.click('#nav-' + v); await pg.waitForTimeout(400); ok(await fits(), v + ' fits the minimum window'); }
+  await pg.click('#nav-tools'); await pg.click('#tool-patients'); await pg.waitForSelector('.row.capt button'); ok((await caption('.row.capt button[data-tip]')).length > 1, 'patient actions have captions');
   await pg.click('#bell'); await pg.waitForSelector('.nf-seg button[data-tab=all].on');
   ok(await pg.locator('.nf-seg button').count() >= 5, 'all categories kept, plus "all"');
   const box = await pg.locator('.nf-panel').boundingBox(); ok(box.x >= 0 && box.x + box.width <= 1080, 'panel stays inside the window');

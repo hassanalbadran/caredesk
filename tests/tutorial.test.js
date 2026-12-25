@@ -20,8 +20,8 @@ test('tutorial: 27 steps over 8 stages, every step has Arabic and English title|
 });
 
 test('tutorial: steps that wait for a real action name a valid trigger, and pages exist', () => {
-  const S = load().TUTORIAL_STEPS; const pages = new Set(['calendar', 'patients', 'today', 'doctors', 'settings']);
-  for (const s of S) { assert.ok(pages.has(s[1]), s[1]); if (s[3]) assert.ok(s[3] === 'click' || /^route:(calendar|patients|today|doctors|settings)$/.test(s[3]), s[3]); }
+  const S = load().TUTORIAL_STEPS; const pages = new Set(['calendar', 'patients', 'today', 'doctors', 'settings', 'tools']);
+  for (const s of S) { assert.ok(pages.has(s[1]), s[1]); if (s[3]) assert.ok(s[3] === 'click' || /^route:(calendar|patients|today|doctors|settings|tools)$/.test(s[3]), s[3]); }
 });
 
 test('tutorial: index.html loads it and the old tour is gone', () => {

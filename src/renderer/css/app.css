@@ -438,18 +438,19 @@ button.dq-addnote{all:unset;display:inline-flex;gap:4px;align-items:center;font-
 /* sidebar: icons only; the names appear while the pointer (or keyboard focus) is on it, floating over the page */
 :root{--rail:64px}
 .rail{align-items:stretch;gap:2px;padding:10px 8px;overflow:hidden auto;position:relative;z-index:30;width:var(--rail);min-height:0;transition:width 0s .15s}
-.rail:hover,.rail:has(:focus-visible){width:188px;box-shadow:0 0 24px rgba(0,0,0,.18);transition-delay:.08s}
+.rail:not(.shut):hover,.rail:has(:focus-visible){width:188px;box-shadow:0 0 24px rgba(0,0,0,.18);transition-delay:.08s}
 .rail button{width:100%;height:auto;min-height:42px;display:flex;align-items:center;justify-content:center;gap:10px;padding:0 10px;text-align:start;font-size:14px;white-space:nowrap;flex:none}
-.rail:is(:hover,:has(:focus-visible)) button{justify-content:flex-start}
-.rail:is(:hover,:has(:focus-visible)) button[data-label]::after{content:attr(data-label);line-height:1.2;animation:railin .15s ease-out}
+.rail:is(:not(.shut):hover,:has(:focus-visible)) button{justify-content:flex-start}
+.rail:is(:not(.shut):hover,:has(:focus-visible)) button[data-label]::after{content:attr(data-label);line-height:1.2;animation:railin .15s ease-out}
+.rail.shut{transition-delay:0s} /* a page was just chosen: fold at once so the names do not cover what opened */
 @keyframes railin{from{opacity:0}}
 .rail button .badge{top:1px;inset-inline-end:1px}
-.rail:is(:hover,:has(:focus-visible)) button .badge{position:static;order:2;margin-inline-start:auto}
+.rail:is(:not(.shut):hover,:has(:focus-visible)) button .badge{position:static;order:2;margin-inline-start:auto}
 .rail .sp{flex:1 0 0}
 .rail button.rail-new{justify-content:center;min-height:44px;margin-bottom:8px;background:var(--acc);border-color:var(--acc);color:var(--acc-tx);font-weight:700;font-size:15px}
 .rail button.rail-new:hover{background:var(--acc);color:var(--acc-tx);filter:brightness(1.1)}
 .rail button.rail-new span{display:none}
-.rail:is(:hover,:has(:focus-visible)) button.rail-new span{display:inline}
+.rail:is(:not(.shut):hover,:has(:focus-visible)) button.rail-new span{display:inline}
 .title .wb.lbl{width:auto;display:flex;align-items:center;gap:6px;padding:0 10px;position:relative;font-size:12px}
 .title .wb.lbl[data-tip]::after{content:attr(data-tip)}
 /* captions under icon-only actions */
@@ -484,8 +485,7 @@ button.dq-addnote{all:unset;display:inline-flex;gap:4px;align-items:center;font-
 .in.nf-min{width:84px}
 .title .bell .bt{font-weight:700;font-size:13px;font-variant-numeric:tabular-nums;color:var(--acc);margin-inline:4px}.title .bell .bt.over{color:var(--bad)}.title .bell .bt[hidden]{display:none}
 .title .wb.lbl .badge{position:static;order:2}
-/* a form detached into its own window */
-.po-btn,.po-pin{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+/* the add-patient window */
 body.popout #app{display:block}body.popout dialog.popmain{width:100vw;max-width:100vw;height:100vh;max-height:100vh;margin:0;border:0;border-radius:0;box-shadow:none;animation:none}
 body.popout dialog.popmain[open]{display:flex;flex-direction:column}body.popout dialog.popmain .db{flex:1;max-height:none;min-height:0}
 body.popout dialog.popmain::backdrop{background:var(--bg);backdrop-filter:none}
@@ -511,7 +511,7 @@ button.dq-sugi:hover{border-color:var(--acc)}button.dq-sugi:focus-visible{outlin
 .dq-reqs{overflow:auto;min-height:0;align-content:start}
 .nf-panel{width:min(430px,calc(100vw - 52px))} /* one width for every tab: the panel is placed once, so it must not grow after that and leave the screen */
 /* the persistent cards sit above everything: step aside while the side rail is open, or they cover its lower buttons */
-body:has(.rail:is(:hover,:has(:focus-visible))) #nstack{inset-inline-start:calc(188px + 12px)}
+body:has(.rail:is(:not(.shut):hover,:has(:focus-visible))) #nstack{inset-inline-start:calc(188px + 12px)}
 
 /* WhatsApp reminders: progress, the next message, then everyone */
 .rm{display:grid;gap:12px}.rm-odd{display:flex;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--bad)}
@@ -536,3 +536,11 @@ dialog.upd-lock[open]{display:grid;place-items:center}
 dialog.upd-lock:focus-visible{outline:0}
 .upd-ch{align-items:end;gap:8px}.upd-ch .fld{flex:1;min-width:220px}
 .upd-pre{justify-self:start;padding:2px 10px;border-radius:999px;border:1px solid var(--warn);color:var(--warn)}
+
+/* cards step aside while a menu or the notification panel is open */
+#nstack.under-pop .ns-p{display:none}
+/* pages that live inside Tools */
+.tool-pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+button.tool-page{display:flex;align-items:center;gap:10px;min-height:56px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r);background:var(--surf);color:var(--tx);font:inherit;font-weight:700;text-align:start;cursor:pointer}
+button.tool-page:hover{border-color:var(--acc)}button.tool-page:focus-visible{outline:2px solid var(--acc);outline-offset:2px}button.tool-page .i{color:var(--acc)}
+.nf-body .skel{min-height:160px}

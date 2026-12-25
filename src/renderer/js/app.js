@@ -2,17 +2,20 @@
 (() => {
 const { h, t, ic, $ } = CD;
 CD.addDict({
-  'nav.newBooking': 'حجز جديد', 'nav.today': 'اليوم', 'nav.whatsapp': 'واتساب', 'nav.patients': 'سجل المراجعين', 'nav.calendar': 'الكالندر', 'nav.tools': 'الأدوات', 'nav.alerts': 'التنبيهات', 'nav.settings': 'الإعدادات',
+  'nav.newBooking': 'إضافة مراجع', 'nav.today': 'اليوم', 'nav.whatsapp': 'واتساب', 'nav.patients': 'سجل المراجعين', 'nav.calendar': 'الكالندر', 'nav.tools': 'الأدوات', 'nav.alerts': 'التنبيهات', 'nav.settings': 'الإعدادات',
   welcomeUser: 'أهلاً {name}', logout: 'تسجيل الخروج', daysLeft: 'متبقٍ {n} يوم', lifetime: 'شكراً لك — ترخيص مدى الحياة', trial: 'تجربة مجانية', trialLeft: 'تجربة: متبقٍ {n} يوم', expSoon: 'ينتهي اشتراكك قريباً ({n} يوم) — جدّد لتجنب التوقف.', noUpdate: 'أنت على أحدث إصدار', checkUpdate: 'التحقق من التحديثات', confirmEmailHint: 'بريدك غير مؤكَّد — أكّده لحماية حسابك.', 
   minimize: 'تصغير', maximize: 'تكبير', closeApp: 'إغلاق', syncBusy: 'جارٍ المزامنة…', syncDone: 'متزامن', syncOffline: 'المزامنة متوقفة مؤقتاً'
 }, {
-  'nav.newBooking': 'New booking', 'nav.today': 'Today', 'nav.whatsapp': 'WhatsApp', 'nav.patients': 'Patient records', 'nav.calendar': 'Calendar', 'nav.tools': 'Tools', 'nav.alerts': 'Alerts', 'nav.settings': 'Settings',
+  'nav.newBooking': 'Add patient', 'nav.today': 'Today', 'nav.whatsapp': 'WhatsApp', 'nav.patients': 'Patient records', 'nav.calendar': 'Calendar', 'nav.tools': 'Tools', 'nav.alerts': 'Alerts', 'nav.settings': 'Settings',
   welcomeUser: 'Welcome {name}', logout: 'Sign out', daysLeft: '{n} days left', lifetime: 'Thank you — lifetime licence', trial: 'Free trial', trialLeft: 'Trial: {n} days left', expSoon: 'Your subscription ends soon ({n} days) — renew to avoid interruption.', noUpdate: 'You are up to date', checkUpdate: 'Check for updates', confirmEmailHint: 'Your email is not confirmed — confirm it to secure your account.', 
   minimize: 'Minimize', maximize: 'Maximize', closeApp: 'Close', syncBusy: 'Syncing…', syncDone: 'Up to date', syncOffline: 'Sync paused offline'
 });
 CD.views = {}; CD.perms = []; CD.route = { name: 'today', arg: null };
-// order: Calendar, Doctor Visits, Staff Tasks, Patient Records, WhatsApp, (today list, payroll, journal), Tools, Settings
-const NAV = [['calendar', 'today', 'view_calendar'], ['doctors', 'steth', 'view_today'], ['staff', 'check', 'view_calendar'], ['patients', 'users', 'view_today'], ['whatsapp', 'chat', 'view_today'], ['today', 'calendar', 'view_today'], ['payroll', 'wallet', 'view_payroll'], ['history', 'refresh', 'view_audit'], ['tools', 'tools', 'use_tools'], ['settings', 'settings', null]];
+// the side rail holds the daily pages only; every other page is reached from Tools
+const NAV = [['today', 'calendar', 'view_today'], ['calendar', 'today', 'view_calendar'], ['doctors', 'steth', 'view_today'], ['whatsapp', 'chat', 'view_today'], ['tools', 'tools', null], ['settings', 'settings', null]];
+CD.TOOL_PAGES = [['patients', 'users', 'view_today'], ['staff', 'check', 'view_calendar'], ['payroll', 'wallet', 'view_payroll'], ['history', 'refresh', 'view_audit']];
+CD.toolPages = () => CD.TOOL_PAGES.filter(([, , p]) => CD.perms.includes(p));
+const navShown = ([k, , p]) => (k === 'tools' ? CD.perms.includes('use_tools') || CD.toolPages().length > 0 : !p || CD.perms.includes(p));
 const clinicName = () => (CD.S.clinic && CD.S.clinic.name) || '';
 
 CD.layout = () => {
@@ -23,10 +26,12 @@ CD.layout = () => {
       h('button.wb', { 'data-tip': t('minimize'), onclick: () => CD.sys('win', { op: 'min' }), html: ic('minus', 's') }),
       h('button.wb', { 'data-tip': t('maximize'), onclick: () => CD.sys('win', { op: 'max' }), html: ic('max', 's') }),
       h('button.wb.x', { 'data-tip': t('closeApp'), onclick: () => CD.sys('win', { op: 'close' }), html: ic('x', 's') })),
-    h('.body', h('nav.rail#rail', CD.perms.includes('edit_patient') && CD.addSessionDialog ? h('button.rail-new', { type: 'button', 'data-act': 'new-booking', onclick: () => CD.addSessionDialog({ date: CD.iso(), hour: new Date().getHours(), quick: true, onDone: () => CD.refresh() }) }, ic('plus'), h('span', t('nav.newBooking'))) : null,
-      CD.perms.includes('edit_patient') && CD.floatMenu ? h('button', { type: 'button', id: 'rail-float', 'data-act': 'float', 'data-tip': t('po.float'), 'data-label': t('po.float'), onclick: (e) => CD.floatMenu(e), html: ic('popout') }) : null, NAV.filter(([, , p]) => !p || CD.perms.includes(p)).map(([k, i]) => h('button', { id: 'nav-' + k, 'data-tip': t('nav.' + k), 'data-label': t('nav.' + k), onclick: () => CD.go(k), html: ic(i) })), h('.sp'),
+    h('.body', h('nav.rail#rail', CD.perms.includes('add_patient') && CD.addPatient ? h('button.rail-new', { type: 'button', 'data-act': 'new-booking', onclick: () => CD.addPatient() }, ic('plus'), h('span', t('nav.newBooking'))) : null,
+      NAV.filter(navShown).map(([k, i]) => h('button', { id: 'nav-' + k, 'data-tip': t('nav.' + k), 'data-label': t('nav.' + k), onclick: () => CD.go(k), html: ic(i) })), h('.sp'),
       h('button#nav-logout-btn', { 'data-tip': t('logout'), 'data-label': t('logout'), onclick: CD.logout, html: ic('logout') })), h('main#main')),
     h('.foot', h('span#foot-user'), h('.sp'), h('span#foot-note'), h('span#foot-ver', 'CareDesk')));
+  const rail = $('#rail'); // folds as soon as something is chosen; names come back after the pointer leaves
+  rail.addEventListener('click', (e) => { if (e.detail && e.target.closest('button')) rail.classList.add('shut'); }); rail.addEventListener('mouseleave', () => rail.classList.remove('shut'));
   CD.renderMeta();
 };
 CD.renderMeta = () => {
@@ -40,7 +45,7 @@ CD.renderMeta = () => {
   const c = $('#ttl-clinic'); if (c) c.textContent = clinicName() ? '· ' + clinicName() : '';
 };
 CD.go = (name, arg) => {
-  CD.route = { name, arg }; document.querySelectorAll('.rail button').forEach((b) => b.classList.toggle('on', b.id === 'nav-' + name));
+  CD.route = { name, arg }; const lit = CD.TOOL_PAGES.some(([k]) => k === name) ? 'tools' : name; document.querySelectorAll('.rail button').forEach((b) => b.classList.toggle('on', b.id === 'nav-' + lit));
   const main = $('#main'); main.replaceChildren(); const v = h('.view'); main.append(v);
   let r; try { r = (CD.views[name] || (() => {}))(v, arg); } catch (e) { CD.pageError(v, e); }
   if (r && r.then) { const sk = CD.skeleton(); const tm = setTimeout(() => { if (!v.childElementCount) v.append(sk); }, 200); r.then(() => { clearTimeout(tm); sk.remove(); }, (e) => { clearTimeout(tm); if (CD.route.name === name) CD.pageError(v, e); }); }

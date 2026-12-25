@@ -14,12 +14,14 @@ CD.addDict({
 });
 const waLbl = { none: ['waNone', ''], sent: ['waSent', 'warn'], replied: ['waReplied', 'ok'] };
 CD.views.tools = (root, arg) => {
-  const items = [
+  const pages = CD.toolPages();
+  const tiles = pages.length ? h('.tool-pages', pages.map(([k, i]) => h('button.tool-page', { type: 'button', id: 'tool-' + k, onclick: () => CD.go(k) }, ic(i), h('span', t('nav.' + k))))) : null;
+  const items = !CD.perms.includes('use_tools') ? [] : [
     ...(CD.perms.includes('view_stats') ? [{ id: 'stats', icon: 'stats', title: t('st.title'), sub: t('st.sub'), open: true, body: CD.statsPanel }] : []),
     { id: 'pbx', icon: 'phone', title: t('tl.pbx'), sub: t('tl.pbxSub'), body: pbxPanel },
     { id: 'rate', icon: 'star', title: t('tl.rate'), sub: t('tl.rateSub'), body: ratePanel },
     { id: 'abs', icon: 'userx', title: t('tl.abs'), sub: t('tl.absSub'), body: absPanel }];
-  CD.mount(root, h('.hd', h('h1.h1', t('tl.title'))), CD.accordion(items, { key: 'tools' }));
+  CD.mount(root, h('.hd', h('h1.h1', t('tl.title'))), tiles, items.length ? CD.accordion(items, { key: 'tools' }) : null);
 };
 // WhatsApp reminders now live on their own sidebar page
 CD.views.whatsapp = (root) => CD.mount(root, [h('.hd', h('h1.h1', t('tl.wa')), h('.sp'), h('small.dim', t('tl.waSub'))), h('.card', waPanel())]);

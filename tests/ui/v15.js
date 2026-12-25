@@ -13,7 +13,7 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   await pg.goto(H.url); await pg.waitForSelector('#rail');
   // 1) sidebar order
   const order = await pg.evaluate(() => [...document.querySelectorAll('.rail button[id^=nav-]')].map((x) => x.id.slice(4)));
-  ok(order.slice(0, 5).join() === 'calendar,doctors,staff,patients,whatsapp', 'sidebar order: ' + order.join());
+  ok(order.slice(0, 6).join() === 'today,calendar,doctors,whatsapp,tools,settings', 'sidebar order: ' + order.join());
   // 2) today = types -> devices -> hours
   await pg.click('#nav-today'); await pg.waitForSelector('[data-view=tree] [data-type]');
   ok(await pg.locator('[data-view=tree] [data-type] [data-dev]').count() >= 1, 'type card holds device cards');
@@ -30,7 +30,7 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   await pg.click('#nav-calendar'); await pg.waitForTimeout(300); await pg.evaluate(() => CD.alerts.load()); await pg.waitForTimeout(400);
   ok(await pg.locator('#nstack .ns-card[data-cat=therapy]:not([hidden])').count() === 1, 'session card shows on the calendar page');
   ok(await pg.locator('#nstack .ns-card[data-cat=doctor]').count() === 0, 'doctor card is off by default (setting)');
-  await pg.click('#nav-patients'); await pg.waitForTimeout(300); ok(await pg.locator('#nstack .ns-card[data-cat=therapy]:not([hidden])').count() === 0, 'session card hidden outside the sessions pages');
+  await pg.click('#nav-tools'); await pg.click('#tool-patients'); await pg.waitForTimeout(300); ok(await pg.locator('#nstack .ns-card[data-cat=therapy]:not([hidden])').count() === 0, 'session card hidden outside the sessions pages');
   const box = await pg.evaluate(() => { CD.go('calendar'); const r = document.getElementById('nstack').getBoundingClientRect(); return { h: r.height, vh: innerHeight, bottom: r.bottom }; }); await pg.waitForTimeout(300);
   ok(box.h <= box.vh * 0.5 + 2, 'alert stack never exceeds half the screen height (' + Math.round(box.h) + ')');
   svc.saveAlertSettings({ patch: { alertPersistDoctor: true } }, A); await pg.evaluate(async () => { CD.S = await CD.call('getSettings'); await CD.alerts.load(); CD.go('doctors'); }); await pg.waitForTimeout(600);

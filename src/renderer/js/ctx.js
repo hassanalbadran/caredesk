@@ -28,7 +28,7 @@ CD.beep = (kind = 'info') => {
 // ---- context menu
 const reg = new WeakMap(); let menu = null; const subs = new Set();
 CD.onCtx = (el, fn) => { reg.set(el, fn); return el; };
-CD.closeCtx = () => { for (const x of subs) { try { x.hidePopover(); } catch { /* ok */ } x.remove(); } subs.clear(); if (menu) { try { menu.hidePopover(); } catch { /* ok */ } menu.remove(); menu = null; } };
+CD.closeCtx = () => { for (const x of subs) { try { x.hidePopover(); } catch { /* ok */ } x.remove(); } subs.clear(); if (menu) { try { menu.hidePopover(); } catch { /* ok */ } menu.remove(); menu = null; CD.stackPlace(); } };
 CD.ctx = (e, items) => {
   CD.closeCtx(); items = items.filter(Boolean); if (!items.length) return;
   const host = CD.layerHost(e.target); // inside the open modal dialog if there is one, otherwise the dialog would make the menu unclickable

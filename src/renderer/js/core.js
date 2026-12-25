@@ -58,11 +58,11 @@ CD.cloud = (a, b) => unwrap(window.cd.cloud(a, b)); // resolves to the dashboard
 CD.try = async (fn) => { try { return await fn(); } catch (e) { CD.toast(t('err.' + e.code) !== 'err.' + e.code ? t('err.' + e.code) : (e.message || String(e)), 'bad'); return undefined; } };
 
 // ---- top layer: dialogs, tooltips, popovers, toasts -----------------------------------------
-CD.dialog = ({ title, body, foot, cls = '', onClose, popout }) => {
+CD.dialog = ({ title, body, foot, cls = '', onClose }) => {
   const d = h('dialog.dlg', { class: cls });
   const isMain = !!CD.popWant; CD.popWant = false; // the form of a detached window (popout.js)
   const close = (v) => { d.close(); if (CD._ns && d.contains(CD._ns)) document.body.append(CD._ns); d.remove(); CD.stackPlace(); onClose && onClose(v); if (isMain) setTimeout(CD.popClosed, 0); };
-  d.append(h('.dh', h('h3', title), popout && !CD.popoutKind ? CD.popBtn(popout, () => close()) : null, h('button.btn.ico.flat', { onclick: () => close(), 'aria-label': 'close', html: ic('x') })), h('.db', body), ...(foot ? [h('.df', typeof foot === 'function' ? foot(close) : foot)] : []));
+  d.append(h('.dh', h('h3', title), h('button.btn.ico.flat', { onclick: () => close(), 'aria-label': 'close', html: ic('x') })), h('.db', body), ...(foot ? [h('.df', typeof foot === 'function' ? foot(close) : foot)] : []));
   d.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
   document.body.append(d); d.showModal(); d.close_ = close; CD.stackPlace(); if (isMain) CD.popAdopt(d); return d;
 };
@@ -80,14 +80,19 @@ CD.stack = () => CD._ns || (CD._ns = h('div#nstack', { popover: 'manual' }, h('.
 CD.alertPages = { therapy: ['calendar', 'type', 'device', 'today'], late: ['calendar', 'type', 'device', 'today'], doctor: ['doctors'] };
 CD.alertOn = (cat) => !!(CD.S && CD.S['alertPersist' + cat[0].toUpperCase() + cat.slice(1)]);
 CD.stackFilter = () => { [...CD.stack().firstChild.children].forEach((el) => { const c = el.dataset.cat; el.hidden = !!c && !(CD.alertOn(c) && (CD.alertPages[c] || []).includes(CD.route.name)); }); CD.stackPlace(); };
+// What wins when things share the screen: update screen > dialogs > open menus and the notification panel > update chip > persistent cards.
 CD.stackPlace = () => { // keep it above the newest modal dialog (and clickable: a modal makes everything outside it inert)
   const box = CD.stack(); const dlg = [...document.querySelectorAll('dialog[open]')].pop(); const host = dlg || document.body;
-  const used = (!dlg && [...box.firstChild.children].some((x) => !x.hidden)) || box.lastChild.children.length; // persistent cards wait while a modal is open (they never cover its content)
+  const under = !!document.querySelector('.pop:popover-open'); // something was just opened on purpose: the cards step aside until it closes
+  const used = (!dlg && !under && [...box.firstChild.children].some((x) => !x.hidden)) || box.lastChild.children.length; // persistent cards wait while a modal is open (they never cover its content)
   try { box.hidePopover(); } catch { /* not shown */ }
   if (box.parentNode !== host) host.append(box);
   box.classList.toggle('in-dlg', !!dlg); // over a modal the stack moves to the top so it never covers the dialog's action buttons
+  box.classList.toggle('under-pop', under);
+  const chip = dlg ? null : document.querySelector('.upd-chip'); box.style.bottom = chip ? Math.round(innerHeight - chip.getBoundingClientRect().top + 8) + 'px' : ''; // never over the update button
   if (used) try { box.showPopover(); } catch { /* ok */ }
 };
+document.addEventListener('toggle', (e) => { if (e.target.classList && e.target.classList.contains('pop')) CD.stackPlace(); }, true);
 CD.toast = (msg, kind = '') => {
   const lane = CD.stack().lastChild; const el = h('.toast', { class: kind }, msg); lane.append(el); while (lane.children.length > 4) lane.firstChild.remove(); CD.stackPlace();
   setTimeout(() => { el.remove(); CD.stackPlace(); }, 3000);

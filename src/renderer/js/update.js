@@ -13,7 +13,7 @@ CD.updateDialog = (r) => {
 // Download in the background: a small chip with a live percentage; when it is done the chip offers "restart and update" (nothing closes by itself)
 CD.bgUpdate = (r) => {
   if (CD._bgUp) return; const bar = h('i'), lbl = h('span', t('up.bg', { p: 0 })), act = h('button.btn.pri.sm', { hidden: true, onclick: () => { act.disabled = true; CD.sys('installUpdate', { file: '' }).catch((e) => { act.disabled = false; CD.toast(t('up.fail') + ': ' + (e.message || ''), 'bad'); }); } }, t('up.bgRestart'));
-  const chip = h('div.upd-chip', { role: 'status', 'aria-live': 'polite' }, h('div.upd-row', lbl, act), h('div.upd-bar', bar), h('small.dim', t('up.bgBackground'))); document.body.append(chip); CD._bgUp = chip;
+  const chip = h('div.upd-chip', { role: 'status', 'aria-live': 'polite' }, h('div.upd-row', lbl, act), h('div.upd-bar', bar), h('small.dim', t('up.bgBackground'))); document.body.append(chip); CD._bgUp = chip; CD.stackPlace();
   const off = window.cd.on('update:progress', (p) => { if (p.done) return; lbl.textContent = t('up.bg', { p: p.pct || 0 }); bar.style.width = (p.pct || 0) + '%'; });
   CD.sys('downloadUpdate', { url: r.url }).then(() => { off && off(); lbl.textContent = t('up.bgReady') + ' v' + r.version; bar.style.width = '100%'; chip.classList.add('done'); act.hidden = false; chip.querySelector('small').remove(); CD.toast(t('up.bgReady')); })
     .catch((e) => { off && off(); chip.remove(); CD._bgUp = null; CD.toast(t('up.fail') + ': ' + (e.message || ''), 'bad'); });
@@ -26,7 +26,10 @@ CD.checkUpdate = async (silent) => {
   return r;
 };
 // notices pushed from the developer's server (GAS "notices" action): shown once, listed in the bell
-CD.notices = async () => { try { const r = await CD.sys('notices'); if (!r || !r.ok) return []; const seen = JSON.parse(localStorage.getItem('cd.notices') || '[]'); const gone = JSON.parse(localStorage.getItem('cd.noticesGone') || '[]'); return (r.items || []).filter((n) => !gone.includes(n.id)).map((n) => ({ ...n, seen: seen.includes(n.id) })); } catch { return []; } };
+// the server is asked in the background (every 10 minutes at most): opening the bell must never wait for the internet
+let server = [], askedAt = 0;
+const askNotices = () => { if (Date.now() - askedAt < 10 * 60000) return; askedAt = Date.now(); CD.sys('notices').then((r) => { if (!r || !r.ok) return; const had = JSON.stringify(server); server = r.items || []; if (JSON.stringify(server) !== had) CD.badge(); }).catch(() => {}); };
+CD.notices = async () => { askNotices(); try { const seen = JSON.parse(localStorage.getItem('cd.notices') || '[]'); const gone = JSON.parse(localStorage.getItem('cd.noticesGone') || '[]'); return server.filter((n) => !gone.includes(n.id)).map((n) => ({ ...n, seen: seen.includes(n.id) })); } catch { return []; } };
 // server notices cannot be deleted at the source: they are hidden on this computer
 CD.dropNotices = (list) => { try { const gone = JSON.parse(localStorage.getItem('cd.noticesGone') || '[]'); localStorage.setItem('cd.noticesGone', JSON.stringify([...new Set([...gone, ...list.map((n) => n.id)])].slice(-200))); } catch { /* ok */ } };
 CD.markNotices = (list) => { try { localStorage.setItem('cd.notices', JSON.stringify(list.map((n) => n.id))); } catch { /* ok */ } };

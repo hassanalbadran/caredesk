@@ -4,7 +4,7 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   const H = await start(); const errs = [];
   const b = await chromium.launch(); const pg = await b.newPage({ viewport: { width: 1360, height: 860 } });
   pg.on('pageerror', (e) => errs.push('PAGEERR ' + e.message)); pg.on('console', (m) => { if (m.type() === 'error' && !/404/.test(m.text())) errs.push('CONSOLE ' + m.text()); });
-  const svc = H.svc; await pg.goto(H.url); await pg.waitForSelector('.auth'); await pg.screenshot({ path: '/tmp/ui-welcome.png' }); await pg.click('.auth .btn.pri'); await pg.waitForSelector('#rail', { timeout: 8000 });
+  const svc = H.svc; await pg.goto(H.url); await pg.waitForSelector('.auth'); await pg.screenshot({ path: '/tmp/ui-welcome.png' }); await pg.evaluate(() => localStorage.setItem('cd.tour', '1')); await pg.click('.auth .btn.pri'); // the first-run tour would move pages under the test await pg.waitForSelector('#rail', { timeout: 8000 });
   // seed through the real service
   const actor = { id: 1, name: 'Admin' };
   const type = svc.saveCatalog({ kind: 'type', item: { name: 'Physio', duration_min: 30, price: 25000, per_day: 1 } }, actor);
@@ -13,7 +13,7 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   svc.savePatient({ patient: { name: 'أحمد علي حسن', phone: '07701234567', gender: 'M' }, bookings: plan.bookings }, actor);
   const shots = {};
   for (const v of ['today', 'patients', 'calendar', 'tools', 'settings']) {
-    await pg.click('#nav-' + v); await pg.waitForTimeout(450); shots[v] = await pg.evaluate(() => document.querySelector('#main').innerText.length);
+    if (v === 'patients') { await pg.click('#nav-tools'); await pg.click('#tool-patients'); } else await pg.click('#nav-' + v); await pg.waitForTimeout(450); shots[v] = await pg.evaluate(() => document.querySelector('#main').innerText.length);
     await pg.screenshot({ path: `/tmp/ui-${v}.png` });
   }
   // open settings sections + accordion expand

@@ -180,8 +180,7 @@ CD.editPatient = (id, done, opts = {}) => CD.try(async () => {
     const tabs = h('.seg', { 'data-tabs': 'edit' }); const show = (k) => { accD.style.display = k === 'data' ? '' : 'none'; accS.style.display = k === 'sess' ? '' : 'none'; CD.mount(tabs, [['data', t('ed.tabData')], ['sess', t('ed.tabSess')]].map(([x, l]) => h('button', { type: 'button', 'data-tab': x, class: x === k ? 'on' : '', onclick: () => show(x) }, l))); };
     show('data'); edBody = h('div', { style: { display: 'grid', gap: '10px' } }, tabs, accD, accS);
   }
-  const popData = () => { const q = pkgs[0]; return { slot: SL ? { ...SL } : undefined, values: Object.fromEntries(FIELDS.map((k) => [k, f[k].value])), pkg: q ? { typeId: Number(q.type.value), count: Number(q.count.value), date: q.start.value, deviceId: q.dev.value ? Number(q.dev.value) : null, time: q.time.value } : undefined }; };
-  CD.dialog({ title: id ? `${t('ed.title')} — ${P.name}` : t('pat.add'), popout: id || PRE.noPopout ? null : { kind: 'patient', data: popData }, cls: 'wide flat', body: edBody, foot: (close) => { closeEd = close; saveBtn = h('button.btn.pri', { onclick: () => save(close) }, ic('save', 's'), t('save')); return [h('button.btn', { onclick: () => close() }, t('cancel')), id ? h('button.btn', { onclick: () => CD.printMenu(id) }, ic('printer', 's'), t('print')) : null, saveBtn]; } });
+  CD.dialog({ title: id ? `${t('ed.title')} — ${P.name}` : t('pat.add'), cls: 'wide flat', body: edBody, foot: (close) => { closeEd = close; saveBtn = h('button.btn.pri', { onclick: () => save(close) }, ic('save', 's'), t('save')); return [h('button.btn', { onclick: () => close() }, t('cancel')), id ? h('button.btn', { onclick: () => CD.printMenu(id) }, ic('printer', 's'), t('print')) : null, saveBtn]; } });
   if (PF.values && PF.values.name) f.name.dispatchEvent(new Event('input'));
 });
 

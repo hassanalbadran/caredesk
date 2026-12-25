@@ -90,8 +90,11 @@ CD.notifPanel = async (anchor, start = 'all') => {
     paint();
   };
   const paint = () => live.forEach(([b, el, bar]) => { const r = remain(b); el.textContent = clock(r); el.closest('.nf-timer')?.classList.toggle('over', r <= 0); if (bar) bar.style.width = Math.max(0, Math.min(100, 100 - r / (b.timer_min * 600))) + '%'; });
-  await draw(); // filled first, so the popover is placed using its real size
+  // the panel opens at once with the tabs and a skeleton; the content follows (its width is fixed, so it does not move when it fills)
+  CD.mount(seg, ['all', ...cats].map((k) => h('button', { type: 'button', role: 'tab', 'data-tab': k, 'aria-selected': String(k === tab), disabled: true }, h('span', t('nf.' + k)))));
+  CD.mount(body, CD.skeleton(3));
   pop = CD.popover(anchor, h('div.nf-panel', h('b', t('nf.title')), seg, body));
+  await draw();
   const iv = setInterval(() => { if (!pop.isConnected) return clearInterval(iv); paint(); }, 1000);
 };
 // global watcher: sound + toast once per overdue timer, from anywhere in the app
