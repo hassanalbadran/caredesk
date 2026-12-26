@@ -415,14 +415,30 @@ const dog = () => dogInst || (dogInst = require('./watchdog').create({
   reload: () => { if (win && !win.isDestroyed()) win.webContents.reload(); }, crash: () => { if (win && !win.isDestroyed()) win.webContents.forcefullyCrashRenderer(); },
   memory: () => { const m = process.memoryUsage(); let rend = 0; try { rend = app.getAppMetrics().reduce((a, x) => a + ((x.memory && x.memory.workingSetSize) || 0), 0) >> 10; } catch { /* ignore */ } return { rssMB: Math.round(m.rss / 1048576), heapMB: Math.round(m.heapUsed / 1048576), appMB: rend }; },
 }));
+// Start-up window with the animated logo. Test builds only until it is approved: stable builds start exactly as before.
+let splash = null, splashAt = 0;
+const splashWanted = () => (isPre(app.getVersion()) || process.env.CAREDESK_SPLASH === '1') && !process.argv.includes('--hidden');
+function showSplash(then) {
+  splash = new BrowserWindow({ width: 440, height: 360, frame: false, resizable: false, maximizable: false, fullscreenable: false, center: true, show: false, backgroundColor: '#051F20', title: 'CareDesk', icon: ICON(), webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  let went = false; const go = () => { if (went) return; went = true; splashAt = Date.now(); then(); };
+  splash.once('ready-to-show', () => { splash.show(); setTimeout(go, 120); }); // one painted frame before the database work blocks this process
+  splash.on('closed', () => { splash = null; });
+  setTimeout(go, 1500); // never hold the app back because of the splash
+  splash.loadFile(path.join(__dirname, '../renderer/splash.html'), { query: { v: app.getVersion() } });
+}
+// show the main window once the logo has had its moment
+function reveal() {
+  if (!win || win.isDestroyed()) return;
+  setTimeout(() => { if (!win || win.isDestroyed()) return; win.show(); if (splash && !splash.isDestroyed()) splash.destroy(); }, splash ? Math.max(0, 1900 - (Date.now() - splashAt)) : 0);
+}
 function createWindow() {
   win = new BrowserWindow({
     width: 1360, height: 860, minWidth: 1080, minHeight: 680, frame: false, show: false, backgroundColor: '#051F20', title: 'CareDesk',
     icon: ICON(),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, spellcheck: false, backgroundThrottling: false }
   });
-  const hiddenStart = process.argv.includes('--hidden'); win.once('ready-to-show', () => { if (!hiddenStart) win.show(); });
-  setTimeout(() => { if (!hiddenStart && win && !win.isDestroyed() && !win.isVisible()) win.show(); }, 3000); // never stay invisible, even if the first paint is late
+  const hiddenStart = process.argv.includes('--hidden'); win.once('ready-to-show', () => { if (!hiddenStart) reveal(); });
+  setTimeout(() => { if (!hiddenStart && win && !win.isDestroyed() && !win.isVisible()) { win.show(); if (splash && !splash.isDestroyed()) splash.destroy(); } }, splashAt ? 8000 : 3000); // never stay invisible, even if the first paint is late
   win.on('closed', () => { if (popInst) popInst.closeAll(); }); // detached forms never outlive the app
   win.on('session-end', () => { sessionEnding = true; }); // Windows is shutting down: never start an installer now
   win.on('minimize', () => { try { if (svc.getSettings().backgroundOnMinimize) { win.hide(); makeTray(); } } catch { /* ignore */ } });
@@ -458,7 +474,8 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   session.defaultSession.webRequest.onHeadersReceived((d, cb) => cb({ responseHeaders: { ...d.responseHeaders, 'Content-Security-Policy': ["default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"] } }));
   session.defaultSession.setPermissionRequestHandler((_w, p, cb) => cb(p === 'clipboard-read' || p === 'clipboard-sanitized-write'));
-  boot(); createWindow(); try { scan().apply(); } catch { /* ignore */ } try { powerSaveBlocker.start('prevent-app-suspension'); dog().start(); } catch { /* ignore */ }
+  const open = () => { boot(); createWindow(); try { scan().apply(); } catch { /* ignore */ } try { powerSaveBlocker.start('prevent-app-suspension'); dog().start(); } catch { /* ignore */ } };
+  if (splashWanted()) showSplash(() => { try { open(); } catch (e) { if (splash && !splash.isDestroyed()) splash.destroy(); throw e; } }); else open();
   setTimeout(() => { if (!verifyIntegrity()) return; }, 2500); // file-integrity scan after the window is up (it reads every source file: slow on a cold disk with antivirus)
   setTimeout(() => { ensureFp().catch(() => {}); }, 1500); // device fingerprint in the background (cached after the first run)
   setTimeout(() => { try { if (!pending) fs.rmSync(UPD_FILE(), { force: true }); } catch { /* ignore */ } }, 15000); // leftover installer from a finished update
