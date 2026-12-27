@@ -1,0 +1,47 @@
+# CareDesk Chat (experimental companion app in whatsapp/). Always a pre-release and never "latest":
+# the CareDesk in-app updater must not see it as a clinic update.
+name: chat
+on:
+  push:
+    branches: [main]
+    paths: ['whatsapp/package.json']
+permissions:
+  contents: write
+jobs:
+  win:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: whatsapp
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decide which version to publish
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="chat-v$(node -p "require('./package.json').version")"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft -q .isDraft 2>/dev/null || echo none)" = "false" ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; else echo "skip=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.ver.outputs.skip != 'true'
+        uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - if: steps.ver.outputs.skip != 'true'
+        run: npm ci
+      - if: steps.ver.outputs.skip != 'true'
+        run: npm test
+      - if: steps.ver.outputs.skip != 'true'
+        run: npm audit --omit=dev --audit-level=high
+      - if: steps.ver.outputs.skip != 'true'
+        run: npm run dist
+      - name: Publish test installer
+        if: steps.ver.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          set -euo pipefail
+          node -e "const fs=require('fs');fs.writeFileSync('notes.md',fs.readFileSync('CHANGELOG.md','utf8').replace(/\r/g,'').split(/^## /m)[1].replace(/^.*\n/,'').trim()+'\n')"
+          gh release create "$TAG" dist/*.exe --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "CareDesk Chat $TAG (experimental)" --notes-file notes.md
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
