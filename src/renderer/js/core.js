@@ -45,7 +45,7 @@ const $ = CD.$ = (s, r = document) => r.querySelector(s);
 const esc = CD.esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 CD.mount = (el, ...kids) => { el.replaceChildren(...kids.flat(Infinity).filter(Boolean)); return el; };
 CD.nd = (v) => String(v ?? '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)); // Arabic-Indic digits -> Latin (phones, numbers)
-CD.money = (n) => (Number(n) || 0).toLocaleString('en-US') + ' ' + (CD.S.currency || 'IQD');
+CD.money = (n) => n === null && CD.can && !CD.can('money.view') ? '—' : (Number(n) || 0).toLocaleString('en-US') + ' ' + (CD.S.currency || 'IQD');
 CD.iso = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 CD.addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return CD.iso(d); };
 CD.fmtD = (iso) => { if (!iso) return ''; const d = new Date(iso + 'T12:00:00'); return d.toLocaleDateString(CD.lang === 'ar' ? 'ar-IQ-u-nu-latn' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' }); };

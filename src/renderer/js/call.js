@@ -28,9 +28,9 @@ CD.incomingCall = (r) => {
   let box = $('#callpop'); if (!box) { box = h('div#callpop', { popover: 'manual' }); document.body.append(box); }
   const close = () => { clearTimeout(popTimer); box.dataset.live = '0'; try { box.hidePopover(); } catch { /* ok */ } };
   const when = (b) => `${b.time || ''} · ${b.type_name || ''}${b.device_name ? ' · ' + b.device_name : ''}`;
-  const docBtn = (name) => (CD.perms.includes('add_patient') ? h('button.btn.sm', { onclick: () => { close(); CD.doctorApptForm({ name, phone: r.number }); } }, ic('plus', 's'), t('cl.doc')) : null);
+  const docBtn = (name) => (CD.can('doctor.add') ? h('button.btn.sm', { onclick: () => { close(); CD.doctorApptForm({ name, phone: r.number }); } }, ic('plus', 's'), t('cl.doc')) : null);
   const body = !r.matches.length
-    ? [h('b.cp-name', t('cl.unknown')), h('.row', h('button.btn.pri.sm', { onclick: () => { close(); CD.quickPatient({ phone: r.number }); } }, ic('plus', 's'), t('cl.add')), docBtn(''))]
+    ? [h('b.cp-name', t('cl.unknown')), h('.row', CD.can('patients.add') ? h('button.btn.pri.sm', { onclick: () => { close(); CD.quickPatient({ phone: r.number }); } }, ic('plus', 's'), t('cl.add')) : null, docBtn(''))]
     : r.matches.map((m) => h('div.cp-pt', h('b.cp-name', m.name), m.today.length ? h('div.cp-list', h('small.dim', t('cl.today')), ...m.today.map((b) => h('div', when(b)))) : h('small.dim', t('cl.none')),
         m.next.length ? h('small.dim', `${t('cl.next')}: ${m.next[0].date} ${when(m.next[0])}`) : null,
         h('.row', h('button.btn.pri.sm', { onclick: () => { close(); CD.openProfile(m.id); } }, ic('eye', 's'), t('cl.open')), docBtn(m.name))));

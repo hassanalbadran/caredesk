@@ -38,7 +38,7 @@ const { chromium } = require('playwright'); const { start } = require('./harness
   await pg.evaluate(() => CD.go('calendar')); await pg.waitForTimeout(300); ok(await pg.locator('#nstack .ns-card[data-cat=doctor]:not([hidden])').count() === 0, 'doctor card hidden on the calendar page');
   svc.saveAlertSettings({ patch: { alertPersistTherapy: false } }, A); await pg.evaluate(async () => { CD.S = await CD.call('getSettings'); CD.alerts.filter(); }); ok(await pg.locator('#nstack .ns-card[data-cat=therapy]').count() === 0, 'switching the setting off removes the persistent session card');
   // 5) the alert switches need their own permission
-  ok(await pg.evaluate(() => CD.perms.includes('alert_settings')), 'admin holds the alert-settings permission');
+  ok(await pg.evaluate(() => CD.perms.includes('settings.alerts')), 'admin holds the alert-settings permission');
   // 6) notification centre tabs
   await pg.evaluate(() => CD.go('calendar')); await pg.waitForTimeout(300); await pg.click('#bell, [data-act=bell], .bell').catch(() => {}); await pg.waitForTimeout(400);
   const tabs = await pg.evaluate(() => [...document.querySelectorAll('[popover] [data-tab], [popover] .seg button, [popover] button')].map((x) => x.textContent).join('|'));

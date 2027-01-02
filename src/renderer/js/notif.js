@@ -20,19 +20,19 @@ const clock = (r) => (r > 0 ? mmss(r) : '+' + mmss(-r));
 // the running timer closest to its end stays visible on the bell, without opening anything
 const bellClock = () => { const el = document.querySelector('#bell .bt'); if (!el) return; const run = ((last && last.running) || []).filter((b) => b.timer_start); el.hidden = !run.length; if (!run.length) return; const r = Math.min(...run.map(remain)); el.textContent = clock(r); el.classList.toggle('over', r <= 0); };
 CD.bell = () => h('button.wb.lbl.bell#bell', { 'data-tip': t('nf.title'), onclick: (e) => CD.notifPanel(e.currentTarget), html: ic('bell', 's') + '<span class="bt" dir="ltr" hidden></span><span class="badge" hidden></span>' });
-CD.badge = async () => { try { const n = (await CD.call('listNotifications', {})).length + (await CD.notices()).filter((x) => !x.seen).length + (CD.perms.includes('edit_patient') ? (await CD.call('duplicateGroups').catch(() => [])).length : 0) + (CD.perms.includes('view_today') ? (await CD.call('lateAlerts').catch(() => [])).length : 0) + (CD.perms.includes('view_calendar') ? (await CD.call('conflictAlerts', {}).catch(() => [])).length : 0); const b = document.querySelector('#bell .badge'); if (b) { b.hidden = !n; b.textContent = n; } } catch { /* ignore */ } };
+CD.badge = async () => { try { const n = (await CD.call('listNotifications', {})).length + (await CD.notices()).filter((x) => !x.seen).length + (CD.can('patients.delete') ? (await CD.call('duplicateGroups').catch(() => [])).length : 0) + (CD.can(CD.SES) ? (await CD.call('lateAlerts').catch(() => [])).length + (await CD.call('conflictAlerts', {}).catch(() => [])).length : 0); const b = document.querySelector('#bell .badge'); if (b) { b.hidden = !n; b.textContent = n; } } catch { /* ignore */ } };
 CD.notifPanel = async (anchor, start = 'all') => {
   let tab = start, drawing = 0; const body = h('div.nf-body'); let pop, live = [];
   const seg = h('.seg.nf-seg', { role: 'tablist' });
   // order = what needs the secretary first
-  const cats = ['org', CD.perms.includes('view_today') && 'att', CD.perms.includes('view_calendar') && 'conf', 'admin', CD.perms.includes('edit_patient') && 'prob'].filter(Boolean);
+  const cats = [CD.can(CD.SES) && 'org', CD.can(CD.SES) && 'att', CD.can(CD.SES) && 'conf', 'admin', CD.can('patients.delete') && 'prob'].filter(Boolean);
   const load = {
     att: async () => {
       const rows = await CD.call('lateAlerts').catch(() => []);
       return { n: rows.length, nodes: () => [h('small.dim', t('nf.attHelp')), rows.map((b) => h('.slot', { 'data-att': b.id, style: { display: 'grid', gap: '6px', border: '1px solid var(--bad, #c0392b)', borderRadius: '10px', padding: '8px' } }, h('.row', { style: { gap: '6px', alignItems: 'center' } }, ic('warn', 's'), h('b', b.name), h('.sp'), h('small', t('lt.late', { n: b.late, time: CD.fmtT(b.time) }))), h('small.dim', `${b.typeName}${b.deviceName ? ' · ' + b.deviceName : ''}`), CD.late.actions(b, () => draw())))], none: t('nf.attNone') };
     },
     conf: async () => {
-      const list = await CD.call('conflictAlerts', {}).catch(() => []); const canFix = CD.perms.includes('edit_patient');
+      const list = await CD.call('conflictAlerts', {}).catch(() => []); const canFix = CD.can('sessions.move');
       const fix = (keys) => CD.try(async () => {
         if (!(await CD.confirm(t('nf.autoWarn'), { danger: true, ok: t('nf.autoGo') }))) return;
         const r = await CD.call('resolveConflicts', { keys }); CD.toast(t('nf.autoDone', { n: r.fixed }) + (r.skipped ? ' · ' + t('nf.autoSkip', { n: r.skipped }) : ''), r.skipped ? 'bad' : ''); CD.badge(); draw();
@@ -43,12 +43,12 @@ CD.notifPanel = async (anchor, start = 'all') => {
           h('.row', { style: { gap: '6px', alignItems: 'center' } }, ic('warn', 's'), h('b', t('cf.' + c.kind)), h('.sp'), h('small.dim', CD.fmtD(c.date))),
           c.items.map((i) => h('.row', { style: { gap: '8px' } }, h('span', { style: { flex: 1 } }, i.name), h('small.dim', `${CD.fmtT(i.time)} · ${i.typeName}${i.deviceName ? ' · ' + i.deviceName : ''}`))),
           h('small.dim', c.suggestion ? `${t('nf.moveTo')}: ${CD.fmtD(c.suggestion.date)} ${CD.fmtT(c.suggestion.time)}${c.suggestion.deviceName ? ' · ' + c.suggestion.deviceName : ''}` : t('nf.noSug')),
-          h('.row', { style: { gap: '8px' } }, h('button.btn.sm.pri', { type: 'button', 'data-act': 'manual', onclick: () => { pop.hidePopover(); CD.go('type', { date: c.date, typeId: c.typeId }); } }, ic('calendar', 's'), t('nf.manual')),
+          h('.row', { style: { gap: '8px' } }, CD.can('calendar.view') ? h('button.btn.sm.pri', { type: 'button', 'data-act': 'manual', onclick: () => { pop.hidePopover(); CD.go('type', { date: c.date, typeId: c.typeId }); } }, ic('calendar', 's'), t('nf.manual')) : null,
             canFix && c.suggestion ? h('button.btn.sm', { type: 'button', 'data-act': 'auto', onclick: () => fix([c.key]) }, ic('refresh', 's'), t('nf.auto')) : null)))], none: t('nf.confNone') };
     },
     org: async () => {
       const d = await CD.call('listTimers').catch(() => ({ running: [], waiting: [], now: Date.now() })); skew = d.now - Date.now(); last = d;
-      const canT = CD.perms.includes('mark_attendance');
+      const canT = CD.can('sessions.attend');
       const doT = (fn, msg) => CD.try(async () => { await fn(); await CD.timerWatch(); if (msg) CD.toast(msg); CD.refresh(); draw(); });
       const btn = (cls, act, icon, label, onclick) => h('button.btn.sm' + cls, { type: 'button', 'data-act': act, onclick }, ic(icon, 's'), h('span', label));
       const run = d.running.map((b) => {
@@ -68,7 +68,7 @@ CD.notifPanel = async (anchor, start = 'all') => {
       const nts = await CD.notices(); const list = await CD.call('listNotifications', {}).catch(() => []); const text = (n) => t('al.' + n.kind, { n: n.payload.streak, date: n.payload.date ? CD.fmtD(n.payload.date) : '' });
       const wipe = () => CD.try(async () => {
         if (!(await CD.confirm(t('nf.delAllQ', { n: nts.length + list.length }), { danger: true, ok: t('nf.delAll') }))) return;
-        await CD.call('resolveAllNotifications'); CD.dropNotices(nts); CD.badge(); CD.toast(t('nf.delDone')); CD.notifPanel(anchor, 'admin'); // the question closed the panel: bring it back
+        if (list.length) await CD.call('resolveAllNotifications'); CD.dropNotices(nts); CD.badge(); CD.toast(t('nf.delDone')); CD.notifPanel(anchor, 'admin'); // the question closed the panel: bring it back
       });
       return { n: nts.length + list.length, none: t('nf.none'), nodes: () => [nts.length + list.length > 1 ? h('.row.nf-wipe', h('.sp'), h('button.btn.sm.bad', { type: 'button', 'data-act': 'del-all', onclick: wipe }, ic('trash', 's'), h('span', t('nf.delAll')))) : null, nts.length ? [h('small.dim', t('up.noticesT')), nts.map((n) => h('.slot', { style: { display: 'grid', gap: '2px' } }, h('b', n.title || ''), h('div.dim', { style: { fontSize: '12px', whiteSpace: 'pre-wrap' } }, n.body || ''))), CD.markNotices(nts) || null] : null, list.length ? list.map((n) => h('.slot', { style: { display: 'flex', gap: '8px', alignItems: 'center' } }, h('div', h('b', n.patientName || ''), h('div.dim', { style: { fontSize: '12px' } }, text(n))), h('.sp'), n.patientId ? h('button.btn.ico.sm', { onclick: () => { pop.hidePopover(); CD.openProfile(n.patientId); }, html: ic('users', 's') }) : null, h('button.btn.ico.sm', { 'data-tip': t('nf.done'), onclick: async () => { await CD.call('resolveNotification', { id: n.id }); CD.badge(); draw(); }, html: ic('check', 's') }))  ) : null] };
     },
@@ -99,7 +99,7 @@ CD.notifPanel = async (anchor, start = 'all') => {
 };
 // global watcher: sound + toast once per overdue timer, from anywhere in the app
 CD.timerWatch = async () => {
-  if (!CD.user || !CD.perms.includes('view_today')) return;
+  if (!CD.user || !CD.can(CD.SES)) return;
   try { const d = await CD.call('listTimers'); skew = d.now - Date.now(); last = d; } catch { return; }
 };
 setInterval(() => {

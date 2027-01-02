@@ -16,11 +16,11 @@ const waLbl = { none: ['waNone', ''], sent: ['waSent', 'warn'], replied: ['waRep
 CD.views.tools = (root, arg) => {
   const pages = CD.toolPages();
   const tiles = pages.length ? h('.tool-pages', pages.map(([k, i]) => h('button.tool-page', { type: 'button', id: 'tool-' + k, onclick: () => CD.go(k) }, ic(i), h('span', t('nav.' + k))))) : null;
-  const items = !CD.perms.includes('use_tools') ? [] : [
-    ...(CD.perms.includes('view_stats') ? [{ id: 'stats', icon: 'stats', title: t('st.title'), sub: t('st.sub'), open: true, body: CD.statsPanel }] : []),
-    { id: 'pbx', icon: 'phone', title: t('tl.pbx'), sub: t('tl.pbxSub'), body: pbxPanel },
-    { id: 'rate', icon: 'star', title: t('tl.rate'), sub: t('tl.rateSub'), body: ratePanel },
-    { id: 'abs', icon: 'userx', title: t('tl.abs'), sub: t('tl.absSub'), body: absPanel }];
+  const items = [
+    ...(CD.can('tools.stats') ? [{ id: 'stats', icon: 'stats', title: t('st.title'), sub: t('st.sub'), open: true, body: CD.statsPanel }] : []),
+    ...(CD.can('tools.calls') ? [{ id: 'pbx', icon: 'phone', title: t('tl.pbx'), sub: t('tl.pbxSub'), body: pbxPanel }] : []),
+    ...(CD.can('tools.rating') ? [{ id: 'rate', icon: 'star', title: t('tl.rate'), sub: t('tl.rateSub'), body: ratePanel }] : []),
+    ...(CD.can('tools.absent') ? [{ id: 'abs', icon: 'userx', title: t('tl.abs'), sub: t('tl.absSub'), body: absPanel }] : [])];
   CD.mount(root, h('.hd', h('h1.h1', t('tl.title'))), tiles, items.length ? CD.accordion(items, { key: 'tools' }) : null);
 };
 // WhatsApp reminders now live on their own sidebar page
@@ -34,12 +34,12 @@ function waPanel() {
   async function load() {
     rows = await CD.call('reminderList', { date: dateOf() }).catch(() => []);
     CD.mount(list, rows.length ? h('table.tbl', h('tbody', rows.map((r) => { const [k, c] = waLbl[r.wa] || waLbl.none; return h('tr', h('td', h('b', r.name)), h('td.dim', { style: { direction: 'ltr', textAlign: 'start' } }, r.phones.join(' / ')), h('td', h('span.pill', { class: c }, t(k))),
-      h('td', h('.row', h('button.btn.sm.pri', { onclick: () => send(r) }, ic('chat', 's'), t('sendWa')), r.phones[1] ? h('button.btn.sm', { onclick: () => send(r, 1) }, '2') : null, r.wa === 'replied' ? h('button.btn.sm', { onclick: () => setSt(r, 'sent') }, t('notReplied')) : h('button.btn.sm', { onclick: () => setSt(r, 'replied') }, ic('check', 's'), t('replied'))))); }))) : h('p.dim', t('noReminders')));
+      h('td', CD.can('wa.send') ? h('.row', h('button.btn.sm.pri', { onclick: () => send(r) }, ic('chat', 's'), t('sendWa')), r.phones[1] ? h('button.btn.sm', { onclick: () => send(r, 1) }, '2') : null, r.wa === 'replied' ? h('button.btn.sm', { onclick: () => setSt(r, 'sent') }, t('notReplied')) : h('button.btn.sm', { onclick: () => setSt(r, 'replied') }, ic('check', 's'), t('replied'))) : null)); }))) : h('p.dim', t('noReminders')));
   }
   const draw = () => { CD.mount(segHost, h('.row.wrap', h('.seg', [['today', t('today')], ['tomorrow', t('tomorrow')], ['date', t('date')]].map(([k, l]) => h('button', { class: mode === k ? 'on' : '', onclick: () => { mode = k; draw(); load(); } }, l))), mode === 'date' ? h('input.in', { type: 'date', value: custom, style: { width: '170px' }, onchange: (e) => { custom = e.target.value; load(); } }) : null, h('.sp'),
-    h('button.btn.pri', { onclick: () => { const n = rows.find((r) => !r.wa || r.wa === 'none'); if (n) send(n); } }, t('next'), ic(CD.lang === 'ar' ? 'left' : 'right', 's')))); };
+    CD.can('wa.send') ? h('button.btn.pri', { onclick: () => { const n = rows.find((r) => !r.wa || r.wa === 'none'); if (n) send(n); } }, t('next'), ic(CD.lang === 'ar' ? 'left' : 'right', 's')) : null)); };
   const one = h('div'); const qi = h('input.in', { placeholder: t('pickPatient') }), res = h('div', { style: { display: 'grid', gap: '6px' } });
-  qi.oninput = async () => { const r = await CD.call('searchPatients', { q: qi.value, limit: 6 }).catch(() => []); CD.mount(res, r.map((p) => h('.row', h('span', p.name), h('.sp'), h('button.btn.sm', { onclick: () => CD.waPatient(p.id) }, ic('chat', 's'), t('sendWa'))))); };
+  qi.oninput = async () => { const r = await CD.call('searchPatients', { q: qi.value, limit: 6 }).catch(() => []); CD.mount(res, r.map((p) => h('.row', h('span', p.name), h('.sp'), CD.can('wa.send') ? h('button.btn.sm', { onclick: () => CD.waPatient(p.id) }, ic('chat', 's'), t('sendWa')) : null))); };
   draw(); load();
   return h('div', { style: { display: 'grid', gap: '12px' } }, segHost, list, h('hr', { style: { border: 0, borderTop: '1px solid var(--line)', width: '100%' } }), h('b', t('upcomingFor')), qi, res);
 }
@@ -53,12 +53,12 @@ function ratePanel() {
   const out = h('div');
   return h('div', { style: { display: 'grid', gap: '12px' } }, h('button.btn.pri', { onclick: () => CD.try(async () => {
     const r = await CD.call('createRatingLinks', { date: CD.iso() }); const s = CD.S; r.links = await CD.ratingPush(r.links.map((l) => ({ ...l, date: CD.iso() }))); r.base = r.base || (s.ratingApi && s.ratingApi.enabled);
-    CD.mount(out, h('div', { style: { display: 'grid', gap: '8px' } }, r.base ? null : h('span.pill.warn', ic('warn', 's'), t('rateBase')), r.links.map((l) => h('.row', h('b', l.name), h('.sp'), h('code.dim', l.url || l.token), r.base ? h('button.btn.sm', { onclick: () => CD.sys('whatsapp', { phone: l.phone, text: t('ratingMsg', { clinic: (s.clinic && s.clinic.name) || '', url: l.url }) }) }, ic('chat', 's'), t('sendLink')) : null))));
+    CD.mount(out, h('div', { style: { display: 'grid', gap: '8px' } }, r.base ? null : h('span.pill.warn', ic('warn', 's'), t('rateBase')), r.links.map((l) => h('.row', h('b', l.name), h('.sp'), h('code.dim', l.url || l.token), r.base && CD.can('wa.send') ? h('button.btn.sm', { onclick: () => CD.sys('whatsapp', { phone: l.phone, text: t('ratingMsg', { clinic: (s.clinic && s.clinic.name) || '', url: l.url }) }) }, ic('chat', 's'), t('sendLink')) : null))));
   }) }, ic('star', 's'), t('makeLinks')), out);
 }
 function absPanel() {
   const box = h('div'); CD.call('absentees', {}).then((rows) => CD.mount(box, rows.length ? h('table.tbl', h('thead', h('tr', h('th', t('name')), h('th', t('abs.streak')), h('th', t('abs.rate')), h('th', t('status')), h('th', t('actions')))), h('tbody', rows.map((a) => h('tr', h('td', h('b', a.name), ' ', CD.tagChips(a.tags)), h('td', h('span.pill', { class: a.streak >= (CD.S.absenceWarnAfter || 3) ? 'bad' : 'warn' }, a.streak)), h('td', Math.round(a.rate * 100) + '%'), h('td.dim', a.status),
-    h('td', h('.row', h('button.btn.ico.sm', { 'data-tip': t('profile'), onclick: () => CD.openProfile(a.patientId), html: ic('eye', 's') }), h('button.btn.ico.sm', { 'data-tip': t('wa'), onclick: () => CD.waPatient(a.patientId), html: ic('chat', 's') }), h('button.btn.ico.sm', { 'data-tip': t('drop'), onclick: () => CD.try(async () => { if (await CD.confirm(t('dropQ'), { danger: true })) { await CD.call('dropPatient', { id: a.patientId }); CD.refresh(); } }), html: ic('userx', 's') }))))))) : h('p.dim', t('abs.noone'))));
+    h('td', h('.row', h('button.btn.ico.sm', { 'data-tip': t('profile'), onclick: () => CD.openProfile(a.patientId), html: ic('eye', 's') }), CD.can('wa.send') ? h('button.btn.ico.sm', { 'data-tip': t('wa'), onclick: () => CD.waPatient(a.patientId), html: ic('chat', 's') }) : null, !CD.can('patients.state') ? null : h('button.btn.ico.sm', { 'data-tip': t('drop'), onclick: () => CD.try(async () => { if (await CD.confirm(t('dropQ'), { danger: true })) { await CD.call('dropPatient', { id: a.patientId }); CD.refresh(); } }), html: ic('userx', 's') }))))))) : h('p.dim', t('abs.noone'))));
   return box;
 }
 

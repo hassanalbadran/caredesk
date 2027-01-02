@@ -43,11 +43,11 @@ CD.addDict({
       });
     }
 
-    const card = (b) => { const locked = b.eff === 'attended' || b.status === 'in_session'; const on = b.eff === 'attended';
+    const card = (b) => { const locked = !CD.can('sessions.move') || b.eff === 'attended' || b.status === 'in_session'; const on = b.eff === 'attended';
       const el = h('div.tb-card', { 'data-id': b.id, 'data-s': b.eff === 'missed' ? 'missed' : b.eff === 'attended' ? 'attended' : b.status, draggable: locked ? 'false' : 'true', tabindex: 0, role: 'button', 'aria-label': `${b.patient_name} ${CD.fmtT(b.time)}`,
         onclick: (e) => { if (!e.target.closest('.att')) CD.bookingInfo(b, b.device_name || ''); }, onkeydown: (e) => { if (e.key === 'Enter' && e.target === el) CD.bookingInfo(b, b.device_name || ''); } },
         h('div.tb-main', h('b.tb-name', b.patient_name), h('div.tb-meta', h('span.ltr', `${CD.fmtT(b.time)}–${CD.fmtT(b.end_time)}`), b.therapist_name ? h('span', b.therapist_name) : null, b.pack ? h('span', CD.packTag(b)) : null, CD.longMark ? CD.longMark(b) : null)),
-        h('button.att', { type: 'button', class: on ? 'on' : '', 'aria-label': t('attended'), 'data-tip': t('attended'), html: ic('check', 's'), onclick: () => CD.try(async () => { if (on && !(await CD.confirm(t('undoAtt')))) return; const r = await CD.call('setAttendance', { id: b.id, attended: !on }); reload(); CD.badge(); if (r.notice) CD.showGap(r.notice); }) }));
+        h('button.att', { type: 'button', class: on ? 'on' : '', disabled: !CD.can('sessions.attend'), 'aria-label': t('attended'), 'data-tip': CD.can('sessions.attend') ? t('attended') : t('err.FORBIDDEN'), html: ic('check', 's'), onclick: () => CD.try(async () => { if (on && !(await CD.confirm(t('undoAtt')))) return; const r = await CD.call('setAttendance', { id: b.id, attended: !on }); reload(); CD.badge(); if (r.notice) CD.showGap(r.notice); }) }));
       if (!locked) { el.addEventListener('dragstart', (e) => { drag = b; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(b.id)); setTimeout(() => { wrap.classList.add('dragging'); el.classList.add('is-drag'); }); }); el.addEventListener('dragend', () => { drag = null; wrap.classList.remove('dragging'); wrap.querySelectorAll('.drop-ok').forEach((x) => x.classList.remove('drop-ok')); el.classList.remove('is-drag'); }); }
       return CD.onCtx(el, () => CD.sessionMenu(b, { onDone: () => reload() })); };
 
@@ -58,20 +58,20 @@ CD.addDict({
     const column = (ty, dv, tr) => {
       const dr = tr.filter((b) => (b.device_id || null) === dv.id); const hs = new Set(dr.map((b) => Number(b.time.slice(0, 2)))); const lo = Math.min(openH, ...hs), hi = Math.max(closeH, ...[...hs].map((x) => x + 1));
       const col = h('.tb-col', { 'data-dev': dv.id }, h('.tb-colh', h('b', dv.name), h('.sp'), h('small.dim', dr.length ? (dr.length === 1 ? t('tb.1') : t('tb.n', { n: dr.length })) : t('tb.0'))));
-      let run = null; const flush = () => { if (run) { const a = run; run = null; const g = h('button.tb-gap', { type: 'button', 'aria-label': t('tb.addHere'), onclick: book(ty.id, dv.id, a.from) }, h('span', t('tb.freeRange', { a: CD.fmtT(String(a.from).padStart(2, '0') + ':00'), b: CD.fmtT(String(a.to + 1).padStart(2, '0') + ':00') }))); col.append(target(g, ty.id, dv.id, a.from, dr)); } };
+      let run = null; const flush = () => { if (run) { const a = run; run = null; const add = CD.can('sessions.add'); const g = h(add ? 'button.tb-gap' : 'div.tb-gap.ro', add ? { type: 'button', 'aria-label': t('tb.addHere'), onclick: book(ty.id, dv.id, a.from) } : {}, h('span', t('tb.freeRange', { a: CD.fmtT(String(a.from).padStart(2, '0') + ':00'), b: CD.fmtT(String(a.to + 1).padStart(2, '0') + ':00') }))); col.append(target(g, ty.id, dv.id, a.from, dr)); } };
       for (let hr = lo; hr < hi; hr++) {
         const here = dr.filter((b) => Number(b.time.slice(0, 2)) === hr);
         if (!here.length && !hours.closed) { run = run ? { ...run, to: hr } : { from: hr, to: hr }; } else flush();
         const used = here.reduce((n, b) => n + (m(b.end_time) - m(b.time)), 0);
         const row = h('.tb-hr', { class: (here.length ? '' : 'empty ') + (hr === nowH ? 'now' : ''), 'data-hour': hr }, h('.tb-t', CD.fmtT(String(hr).padStart(2, '0') + ':00'), hr === nowH ? h('i', t('tb.now')) : null),
-          h('.tb-body', here.map(card), !here.length ? h('button.tb-add', { type: 'button', 'aria-label': t('tb.addHere'), onclick: book(ty.id, dv.id, hr) }, h('span', { html: ic('plus', 's') }), h('span.tb-lbl', t('tb.book'))) : (used < 50 && show ? h('button.tb-add.slim', { type: 'button', 'aria-label': t('tb.addHere'), onclick: book(ty.id, dv.id, hr), html: ic('plus', 's') }) : null)));
+          h('.tb-body', here.map(card), !here.length ? (!CD.can('sessions.add') ? h('div.tb-add.ro', h('span.tb-lbl', t('tb.free'))) : h('button.tb-add', { type: 'button', 'aria-label': t('tb.addHere'), onclick: book(ty.id, dv.id, hr) }, h('span', { html: ic('plus', 's') }), h('span.tb-lbl', t('tb.book')))) : (used < 50 && show && CD.can('sessions.add') ? h('button.tb-add.slim', { type: 'button', 'aria-label': t('tb.addHere'), onclick: book(ty.id, dv.id, hr), html: ic('plus', 's') }) : null)));
         col.append(target(row, ty.id, dv.id, hr, dr));
       }
       flush(); return col;
     };
     wrap.classList.toggle('show-empty', show);
     if (!rows.length && searching) return CD.mount(wrap, CD.empty({ icon: 'search', title: t('td.empty') }));
-    CD.mount(wrap, h('small.dim.tb-hint', t('tb.dragHint')), types.map((ty) => { const tr = byType.get(ty.id) || []; const dn = tr.filter((b) => b.eff === 'attended').length;
+    CD.mount(wrap, CD.can('sessions.move') ? h('small.dim.tb-hint', t('tb.dragHint')) : null, types.map((ty) => { const tr = byType.get(ty.id) || []; const dn = tr.filter((b) => b.eff === 'attended').length;
       const devs = cat.devices.filter((d) => (d.typeIds || []).includes(ty.id) && (!st.deviceId || String(d.id) === String(st.deviceId))).map((d) => ({ id: d.id, name: d.name })); if (tr.some((b) => !b.device_id)) devs.push({ id: null, name: t('td.noDev') });
       for (const b of tr) if (b.device_id && !devs.some((d) => d.id === b.device_id)) devs.push({ id: b.device_id, name: b.device_name || '#' + b.device_id });
       return h('section.tb-type', { 'data-type': ty.id, style: { '--c': hue(ty.id) } }, h('header.tb-th', h('i.tb-dot'), h('b', ty.name), h('span.pill', `${tr.length} ${t('td.sessions')}`), h('span.pill.ok', `${dn} ${t('td.done')}`)), h('.tb-cols', { class: devs.length >= 4 ? 'dense' : '' }, devs.map((dv) => column(ty, dv, tr))));

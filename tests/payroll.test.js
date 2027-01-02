@@ -63,7 +63,7 @@ test('closing a cycle freezes it; reopening restores live figures; closed cycles
 });
 test('payroll data needs its own permission', () => {
   const { svc } = boot(); const id = svc.saveSecretary({ name: 'سكرتير', role: 'secretary' }, { id: 0, name: 'x' }); const sec = { id, name: 'سكرتير' };
-  assert.throws(() => svc.call('payrollMonth', { ym: '2026-12' }, sec), (e) => e.code === 'FORBIDDEN' && e.need === 'view_payroll');
+  assert.throws(() => svc.call('payrollMonth', { ym: '2026-12' }, sec), (e) => e.code === 'FORBIDDEN' && e.need === 'payroll.view');
 });
 test('a person with no attendance at all in the cycle is warned about, not charged a month of absence', () => {
   const { svc, A, th } = boot(); svc.staffPaySave({ kind: 'therapist', id: th, base: 900000 }, A);

@@ -215,7 +215,9 @@ CD.addDict({
 });
 const fld = (label, input, help) => h('label.fld', h('span', label, help ? CD.help(help) : null), input);
 const DAYN = [0, 1, 2, 3, 4, 5, 6].map((d) => 'days' + d);
-const save = (patch) => CD.try(async () => { CD.S = await CD.call(CD.perms.includes('manage_settings') ? 'saveSettings' : 'saveLook', { patch }); CD.applyLook(); CD.renderMeta(); CD.toast(t('saved')); return true; });
+// appearance keys are saved through their own method, so they need only the appearance permission (same list as core/perms.js)
+const LOOK = ['lang', 'theme', 'fontScale', 'autoFit', 'fontPack', 'fontUi', 'fontHead', 'customCursor', 'reduceMotion', 'sounds'];
+const save = (patch) => CD.try(async () => { CD.S = await CD.call(Object.keys(patch).every((k) => LOOK.includes(k)) ? 'saveLook' : 'saveSettings', { patch }); CD.applyLook(); CD.renderMeta(); CD.toast(t('saved')); return true; });
 const daysPicker = (val) => { const set = new Set(val); const box = h('.row.wrap', [0, 1, 2, 3, 4, 5, 6].map((d) => { const b = h('button.btn.sm', { class: set.has(d) ? 'pri' : '', onclick: () => { set.has(d) ? set.delete(d) : set.add(d); b.classList.toggle('pri', set.has(d)); } }, t(DAYN[d])); return b; })); box.get = () => [...set].sort(); return box; };
 
 // ---- generic catalog item editor (nested accordion: one expandable card per item + "new") ----------------
@@ -324,13 +326,7 @@ CD.views.settings = (root, arg) => {
     CD.sys('printers').then((l) => l.forEach((p) => sel.append(h('option', { value: p.name, selected: S().printer.name === p.name }, p.name)))).catch(() => {});
     return h('div', { style: { display: 'grid', gap: '12px' } }, h('.grid.g2', fld(t('printer'), sel), fld(t('paper'), paper), fld(t('customW'), w), fld(t('customH'), hh)), h('button.btn.pri', { onclick: () => save({ printer: { name: sel.value, paper: paper.value, customW: Number(w.value), customH: Number(hh.value) } }) }, ic('save', 's'), t('save'))); };
   const staff = () => { const host = h('div'); const reload = async () => { const c = await CD.call('getCatalog'); draw(c.secretaries); };
-    const form = (s) => { const nm = h('input.in', { value: s.name || '' }), role = h('select.in', ['secretary', 'admin'].map((r) => h('option', { value: r, selected: (s.role || 'secretary') === r }, t('r.' + r)))), pin = h('input.in', { type: 'password', placeholder: t('newPin') }); const sel = new Set(s.perms || []); const cbs = {};
-      const permBox = h('.perm', ['view_today', 'mark_attendance', 'add_patient', 'edit_patient', 'delete_patient', 'view_calendar', 'view_stats', 'use_tools', 'print', 'manage_settings', 'manage_staff', 'backup', 'view_audit', 'view_payroll', 'manage_payroll', 'manual_tags', 'alert_settings'].map((p) => { const cb = h('input', { type: 'checkbox', checked: sel.has(p) }); cb.onchange = () => (cb.checked ? sel.add(p) : sel.delete(p)); cbs[p] = cb; return h('label.chk.row', cb, t('p.' + p), CD.permNote(p)); }));
-      const applyRole = () => { const pre = new Set(CD.rolePreset(role.value)); Object.entries(cbs).forEach(([p, cb]) => { cb.checked = pre.has(p); pre.has(p) ? sel.add(p) : sel.delete(p); }); }; role.addEventListener('change', applyRole); if (!s.id) applyRole();
-      const all = (v) => Object.entries(cbs).forEach(([p, cb]) => { cb.checked = v; v ? sel.add(p) : sel.delete(p); });
-      return h('div', { style: { display: 'grid', gap: '10px' } }, h('.grid.g2', fld(t('staffName'), nm), fld(t('role'), role), fld(t('pin'), pin)), h('.row', h('b', t('permsT')), h('.sp'), h('button.btn.sm', { onclick: () => all(true) }, t('selAll')), h('button.btn.sm', { onclick: () => all(false) }, t('selNone'))), permBox,
-        h('.row', h('button.btn.pri', { onclick: () => CD.try(async () => { await CD.call('saveSecretary', { id: s.id, name: nm.value.trim(), role: role.value, perms: [...sel], code: pin.value || undefined, active: 1 }); CD.toast(t('saved')); reload(); }) }, ic('save', 's'), t('save')), s.id ? h('button.btn.bad', { onclick: () => CD.try(async () => { if (await CD.confirm(t('delConfirm'), { danger: true })) { await CD.call('saveSecretary', { id: s.id, name: s.name, role: s.role, perms: s.perms, active: 0 }); reload(); } }) }, ic('trash', 's'), t('delItem')) : null)); };
-    const draw = (list) => CD.mount(host, CD.accordion([...list.filter((x) => x.active).map((x) => ({ id: 's' + x.id, icon: 'users', title: x.name, sub: t('r.' + x.role), body: () => form(x) })), { id: 'snew', icon: 'plus', title: t('newItem'), body: () => form({}) }]));
+    const draw = (list) => CD.mount(host, CD.accordion([...list.filter((x) => x.active).map((x) => ({ id: 's' + x.id, icon: 'users', title: x.name, sub: t(['admin', 'god', 'manager'].includes(x.role) ? 'sp.full' : 'sp.customT'), body: () => CD.staffForm(x, reload) })), { id: 'snew', icon: 'plus', title: t('newItem'), body: () => CD.staffForm({}, reload) }]));
     reload(); return host; };
   CD.phoneForm = () => { const box = h('.card.inset', { style: { padding: '12px', display: 'grid', gap: '10px' } }); const en = h('input.switch', { type: 'checkbox' }); const info = h('div', { style: { display: 'grid', gap: '6px' } });
     const draw = (st) => { en.checked = !!st.running; CD.mount(info, st.running ? [h('.row', h('small.dim', t('ph.url')), ...st.urls.map((u) => h('b', { style: { direction: 'ltr', userSelect: 'text' } }, u))), h('.row', h('small.dim', t('ph.pin')), h('b', { style: { fontSize: '22px', letterSpacing: '4px', direction: 'ltr', userSelect: 'text' } }, st.pin), h('button.btn.sm', { onclick: () => CD.try(async () => draw(await CD.sys('phonePin'))) }, t('ph.new')))] : h('small.dim', t('ph.off'))); };
@@ -356,15 +352,16 @@ CD.views.settings = (root, arg) => {
   // which releases this PC receives; checking right after a change shows the newest one and installs it from inside the app
   const channelRow = () => { const s = sel([['stable', t('ap.chStable')], ['all', t('ap.chAll')]], S().updateChannel || 'stable');
     s.onchange = () => save({ updateChannel: s.value }).then(() => CD.checkUpdate(false));
-    s.disabled = !(CD.perms || []).includes('manage_settings');
+    s.disabled = !CD.can('settings.system'); if (s.disabled) s.title = t('err.FORBIDDEN');
     return h('.row.wrap.upd-ch', fld(t('ap.channel'), s, t('ap.channelH')), h('button.btn', { onclick: () => CD.checkUpdate(false) }, ic('refresh', 's'), t('ap.check'))); };
   const appOpts = () => { const box = h('div', { style: { display: 'grid', gap: '12px' } }); const sw = (checked, label, help, fn) => { const c = h('input.switch', { type: 'checkbox', checked, onchange: () => fn(c) }); return h('label.chk.row', c, label, help ? CD.help(help) : null); };
+    const own = CD.can('settings.system'); // start-up, updates and background behaviour belong to the whole PC
     CD.sys('autostart', {}).then((a) => CD.mount(box,
-      sw(!!a.on, t('ap.auto'), t('ap.autoH'), async (c) => { try { await CD.sys('autostart', { on: c.checked }); CD.toast(t('saved')); } catch (e) { c.checked = !c.checked; CD.toast(e.message, 'bad'); } }),
-      sw(S().autoUpdate !== false, t('ap.autoUp'), t('ap.autoUpH'), (c) => save({ autoUpdate: c.checked })),
+      own && sw(!!a.on, t('ap.auto'), t('ap.autoH'), async (c) => { try { await CD.sys('autostart', { on: c.checked }); CD.toast(t('saved')); } catch (e) { c.checked = !c.checked; CD.toast(e.message, 'bad'); } }),
+      own && sw(S().autoUpdate !== false, t('ap.autoUp'), t('ap.autoUpH'), (c) => save({ autoUpdate: c.checked })),
       channelRow(),
-      sw(!!S().backgroundOnMinimize, t('ap.bgMin'), t('ap.bgMinH'), (c) => save({ backgroundOnMinimize: c.checked })),
-      sw(!!S().backgroundOnClose, t('ap.bgClose'), t('ap.bgCloseH'), (c) => save({ backgroundOnClose: c.checked })),
+      own && sw(!!S().backgroundOnMinimize, t('ap.bgMin'), t('ap.bgMinH'), (c) => save({ backgroundOnMinimize: c.checked })),
+      own && sw(!!S().backgroundOnClose, t('ap.bgClose'), t('ap.bgCloseH'), (c) => save({ backgroundOnClose: c.checked })),
       sw(S().sounds !== false, t('ap.sound'), t('ap.soundH'), (c) => { save({ sounds: c.checked }).then(() => { if (c.checked) CD.beep('ok'); }); }),
       h('button.btn.sm', { onclick: () => CD.beep('timer') }, ic('bell', 's'), t('ap.test')))).catch(() => CD.mount(box, h('p.dim', t('ap.desktop')))); return box; };
   const dataIO = () => {
@@ -381,8 +378,9 @@ CD.views.settings = (root, arg) => {
       h('div', { style: { display: 'grid', gap: '6px' } }, h('b', t('io.export')), h('small.dim', t('io.exportSub')), h('.row.wrap', ['xlsx', 'csv', 'json', 'vcf'].map((f) => h('button.btn', { onclick: () => exp(f) }, ic('save', 's'), f.toUpperCase())))));
   };
   // ===================== settings v2: fixed sidebar + one page at a time =====================
-  const P = (p) => CD.perms.includes(p);
-  const ms = () => P('manage_settings');
+  const P = (p) => CD.can(p);
+  const ms = () => P('settings.clinic');
+  const sys = () => P('settings.system');
   const tagRules = () => {
     const box = h('div', { style: { display: 'grid', gap: '10px' } }); const types = [['missed', t('tr.missed')], ['absent_days', t('tr.absent')], ['no_reply', t('tr.noReply')], ['no_notify', t('tr.noNotify')]];
     const draw = () => CD.try(async () => {
@@ -410,7 +408,7 @@ CD.views.settings = (root, arg) => {
       h('.row', h('button.btn.sm', { onclick: probe }, t('eProbe')), h('button.btn.pri', { onclick: () => save({ eclinic: { enabled: en.checked, path: p.value, table: tb.value, map: {} } }) }, ic('save', 's'), t('save')))); };
   const PAGES = [
     { g: 'profile', items: [
-      { id: 'general', icon: 'settings', ok: () => ms() || P('settings_look'), cards: () => [card('look', t('sx.c.look'), look()), card('region', t('sx.c.region'), region()), CD.perms.includes('alert_settings') ? card('alerts', t('al.sx.title'), alertsCard()) : null] },
+      { id: 'general', icon: 'settings', ok: () => ms() || sys() || P('settings.look') || P('settings.alerts'), cards: () => [P('settings.look') || ms() || sys() ? card('look', t('sx.c.look'), look()) : null, ms() ? card('region', t('sx.c.region'), region()) : null, P('settings.alerts') ? card('alerts', t('al.sx.title'), alertsCard()) : null] },
       { id: 'clinic', icon: 'building', ok: ms, cards: () => [card('clinic', t('sx.c.clinic'), clinic())] },
       { id: 'hours', icon: 'clock', ok: ms, cards: () => [card('hours', t('sx.c.hours'), hoursBody())] }] },
     { g: 'resources', items: [
@@ -418,21 +416,21 @@ CD.views.settings = (root, arg) => {
       { id: 'therapists', icon: 'steth', ok: ms, cards: () => [card('therapists', t('therapists'), catalog('therapist', thF, (x) => x.name))] },
       { id: 'doctors', icon: 'users', ok: ms, cards: () => [card('queue', t('sx.c.queue'), queue()), card('doctors', t('sx.c.doctors'), catalog('doctor', docF, (x) => x.name + (x.est_min ? ` · ${x.est_min}′` : ''), {}))] },
       { id: 'groups', icon: 'layers', ok: ms, cards: () => [card('groups', t('sx.c.groups'), catalog('group', grF, (x) => x.name))] },
-      { id: 'tags', icon: 'tag', ok: ms, cards: () => [card('tags', t('sx.c.tags'), catalog('tag', tagF, (x) => (CD.lang === 'en' && x.name_en ? x.name_en : x.name))), card('rules', t('tr.title'), tagRules()), card('absence', t('sx.c.absence'), absence()), ms() ? card('scan', t('sc.title'), scanCard()) : null, danger([{ title: t('rs.tags'), text: t('rs.tagsQ'), btn: t('rs.tags'), points: [t('rs.tags1'), t('rs.tags2')], run: async () => { const r = await CD.call('resetTags'); CD.toast(t('rs.tagsDone', { n: r.removed })); CD.refresh(); } }, { title: t('rs.notif'), text: t('rs.notifQ'), btn: t('rs.notif'), icon: 'bell', points: [t('rs.notif1'), t('rs.notif2')], run: async () => { const r = await CD.call('resetNotifications'); CD.toast(t('rs.notifDone', { a: r.alerts, w: r.reminders })); CD.refresh(); } }, { title: t('rs.sys'), text: t('rs.sysQ'), btn: t('rs.sys'), icon: 'refresh', points: [t('rs.sys1'), t('rs.sys2')], run: async () => { await CD.call('resetAutomation'); CD.toast(t('saved')); CD.refresh(); } }])] }] },
+      { id: 'tags', icon: 'tag', ok: ms, cards: () => [card('tags', t('sx.c.tags'), catalog('tag', tagF, (x) => (CD.lang === 'en' && x.name_en ? x.name_en : x.name))), card('rules', t('tr.title'), tagRules()), card('absence', t('sx.c.absence'), absence()), sys() ? card('scan', t('sc.title'), scanCard()) : null, danger([{ title: t('rs.tags'), text: t('rs.tagsQ'), btn: t('rs.tags'), points: [t('rs.tags1'), t('rs.tags2')], run: async () => { const r = await CD.call('resetTags'); CD.toast(t('rs.tagsDone', { n: r.removed })); CD.refresh(); } }, { title: t('rs.notif'), text: t('rs.notifQ'), btn: t('rs.notif'), icon: 'bell', points: [t('rs.notif1'), t('rs.notif2')], run: async () => { const r = await CD.call('resetNotifications'); CD.toast(t('rs.notifDone', { a: r.alerts, w: r.reminders })); CD.refresh(); } }, { title: t('rs.sys'), text: t('rs.sysQ'), btn: t('rs.sys'), icon: 'refresh', points: [t('rs.sys1'), t('rs.sys2')], run: async () => { await CD.call('resetAutomation'); CD.toast(t('saved')); CD.refresh(); } }])] }] },
     { g: 'staff', items: [
-      { id: 'staff', icon: 'lock', ok: () => P('manage_staff'), cards: () => [card('staff', t('sx.c.staff'), staff()), card('bio', t('sx.c.bio'), CD.bioPanel())] },
-      { id: 'audit', icon: 'activity', ok: () => P('view_audit'), cards: () => [card('audit', t('sx.c.audit'), audit())] }] },
+      { id: 'staff', icon: 'lock', ok: () => P('settings.staff'), cards: () => [card('staff', t('sx.c.staff'), staff()), card('bio', t('sx.c.bio'), CD.bioPanel())] },
+      { id: 'audit', icon: 'activity', ok: () => P('history.view'), cards: () => [card('audit', t('sx.c.audit'), audit())] }] },
     { g: 'tools', items: [
-      { id: 'msgs', icon: 'chat', ok: ms, cards: () => [card('msgs', t('sx.c.msgs'), msgs())] },
-      { id: 'print', icon: 'printer', ok: ms, cards: () => [card('printer', t('sx.c.printer'), printing()), card('designer', t('designer'), CD.receiptDesigner())] },
-      { id: 'integ', icon: 'plug', ok: ms, cards: () => [card('eclinic', t('sx.c.eclinic'), eclinic()), card('phone', null, CD.phoneForm()), card('microsip', null, CD.microsipForm()), card('api', null, CD.callApiForm()), card('rating', null, CD.ratingApiForm(save))] }] },
+      { id: 'msgs', icon: 'chat', ok: sys, cards: () => [card('msgs', t('sx.c.msgs'), msgs())] },
+      { id: 'print', icon: 'printer', ok: sys, cards: () => [card('printer', t('sx.c.printer'), printing()), card('designer', t('designer'), CD.receiptDesigner())] },
+      { id: 'integ', icon: 'plug', ok: sys, cards: () => [card('eclinic', t('sx.c.eclinic'), eclinic()), card('phone', null, CD.phoneForm()), card('microsip', null, CD.microsipForm()), card('api', null, CD.callApiForm()), card('rating', null, CD.ratingApiForm(save))] }] },
     { g: 'system', items: [
-      { id: 'app', icon: 'monitor', ok: () => ms() || P('settings_look'), cards: () => [card('app', t('sx.c.app'), appOpts())] },
-      { id: 'repl', icon: 'cloud', ok: ms, cards: () => [card('link', null, CD.linkForm()), card('repl', t('set.repl'), replCard()), danger([{ title: t('rp.resetBtn'), text: t('rp.resetQ'), btn: t('rp.resetBtn'), points: [t('rp.reset1'), t('rp.reset2')], run: async () => { try { await CD.sys('replReset'); CD.toast(t('saved')); CD.refresh(); } catch (e) { CD.toast(t('rp.' + (e.code && ['LINK_OFFLINE', 'HUB_TIMEOUT'].includes(e.code) ? e.code : 'ERR')), 'bad'); } } }])] },
-      { id: 'support', icon: 'life', ok: () => true, cards: () => [card('support', t('sx.c.support'), support()), card('diag', t('sx.c.diag'), h('div', { style: { display: 'grid', gap: '10px', justifyItems: 'start' } }, h('small.dim', t('sx.diagSub')), h('button.btn', { onclick: () => CD.diagPanel() }, ic('tools', 's'), t('dg.open'))))] },
-      { id: 'license', icon: 'shield', ok: () => true, cards: () => [card('license', t(CD.PAID ? 'sx.c.license' : 'sx.c.account'), licensing()), card('backup', t('sx.c.backup'), backup()), P('import_export') ? card('data', t('sx.c.data'), dataIO()) : null, danger([
-        { title: t('backupImp'), text: t('imp.q'), btn: t('backupImp'), icon: 'upload', points: [t('sx.imp1'), t('sx.imp2')], run: async () => { const r = await CD.sys('importBackup'); if (r) { CD.toast(t('importDone')); CD.refresh(); } } },
-        CD.PAID && CD.account ? { title: t('reqDelete'), text: t('delQ'), btn: t('reqDelete'), points: [t('sx.del1')], run: async () => { const r = await CD.cloud('requestDelete'); if (!r.ok) throw Object.assign(new Error(r.code), { code: r.code }); CD.toast(t('delSent')); } } : null])] },
+      { id: 'app', icon: 'monitor', ok: () => sys() || P('settings.look'), cards: () => [card('app', t('sx.c.app'), appOpts())] },
+      { id: 'repl', icon: 'cloud', ok: sys, cards: () => [card('link', null, CD.linkForm()), card('repl', t('set.repl'), replCard()), danger([{ title: t('rp.resetBtn'), text: t('rp.resetQ'), btn: t('rp.resetBtn'), points: [t('rp.reset1'), t('rp.reset2')], run: async () => { try { await CD.sys('replReset'); CD.toast(t('saved')); CD.refresh(); } catch (e) { CD.toast(t('rp.' + (e.code && ['LINK_OFFLINE', 'HUB_TIMEOUT'].includes(e.code) ? e.code : 'ERR')), 'bad'); } } }])] },
+      { id: 'support', icon: 'life', ok: () => true, cards: () => [card('support', t('sx.c.support'), support()), !P('settings.diag') ? null : card('diag', t('sx.c.diag'), h('div', { style: { display: 'grid', gap: '10px', justifyItems: 'start' } }, h('small.dim', t('sx.diagSub')), h('button.btn', { onclick: () => CD.diagPanel() }, ic('tools', 's'), t('dg.open'))))] },
+      { id: 'license', icon: 'shield', ok: () => true, cards: () => [card('license', t(CD.PAID ? 'sx.c.license' : 'sx.c.account'), licensing()), P('settings.backup') ? card('backup', t('sx.c.backup'), backup()) : null, P('settings.data') ? card('data', t('sx.c.data'), dataIO()) : null, (P('settings.backup') || (CD.PAID && CD.account && sys())) && danger([
+        P('settings.backup') && { title: t('backupImp'), text: t('imp.q'), btn: t('backupImp'), icon: 'upload', points: [t('sx.imp1'), t('sx.imp2')], run: async () => { const r = await CD.sys('importBackup'); if (r) { CD.toast(t('importDone')); CD.refresh(); } } },
+        CD.PAID && CD.account && sys() ? { title: t('reqDelete'), text: t('delQ'), btn: t('reqDelete'), points: [t('sx.del1')], run: async () => { const r = await CD.cloud('requestDelete'); if (!r.ok) throw Object.assign(new Error(r.code), { code: r.code }); CD.toast(t('delSent')); } } : null])] },
       { id: 'about', icon: 'info', ok: () => true, cards: () => [card('about', t('sx.c.about'), about()), card('credits', t('credits'), credits())] }] },
   ];
   // search index: [page, card, ...label keys]; every label is looked up in the current language

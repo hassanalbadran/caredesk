@@ -60,7 +60,7 @@ function lineText(l) {
 const dayText = (d) => (d.status === 'absent' ? t('pay.d.absent') : d.status === 'paid_leave' ? t('pay.d.paid_leave') : d.status === 'unpaid_leave' ? t('pay.d.unpaid_leave') : d.late ? t('pay.d.late', { n: d.late }) : d.miss ? t('pay.d.short', { n: d.miss }) : '');
 
 CD.views.payroll = async (root) => {
-  const can = CD.perms.includes('manage_payroll'); let ym = ymNow(); let M = null; let sel = null; let q = '';
+  const can = CD.can('payroll.edit'), canClose = CD.can('payroll.close'); let ym = ymNow(); let M = null; let sel = null; let q = '';
   const kpis = h('.grid.g4.pay-kpi'), tbl = h('.card.pay-tbl'), side = h('.card.pay-side'), head = h('.row.wrap.pay-head');
   const reload = async () => { try { M = await CD.call('payrollMonth', { ym }); } catch (e) { M = null; CD.mount(tbl, h('.pay-empty', h('b', t('pay.loadErr')), h('small.dim', String(e.message || e)), h('button.btn', { onclick: reload }, ic('refresh', 's'), t('pay.retry')))); return; } draw(); };
   const find = () => (M && sel ? M.rows.find((r) => r.kind === sel.kind && r.id === sel.id) : null);
@@ -105,7 +105,7 @@ CD.views.payroll = async (root) => {
     CD.mount(head, h('button.btn.ico.sm.flat', { 'data-tip': t('pay.prev'), onclick: () => { ym = shift(ym, -1); reload(); } }, ic('right', 's')), h('div.pay-cyc', h('b', t('pay.cycle', { m: monthName(ym) })), h('small.dim', t('pay.range', { a: dshort(cyc.from || todayISO()), b: dshort(cyc.to || todayISO()) }))),
       h('button.btn.ico.sm.flat', { 'data-tip': t('pay.next'), onclick: () => { ym = shift(ym, 1); reload(); } }, ic('left', 's')), ym !== ymNow() ? h('button.btn.sm.flat', { onclick: () => { ym = ymNow(); reload(); } }, t('pay.today')) : null,
       h('span.pill' + (closed ? '' : '.ok'), t(closed ? 'pay.closed' : 'pay.open')), h('.sp'), can ? h('button.btn.ico.flat', { 'data-tip': t('pay.policy'), onclick: policyDialog, html: ic('settings') }) : null,
-      can && M ? (closed ? h('button.btn', { onclick: async () => { if (await CD.confirm(t('pay.reopenAsk', { m: monthName(ym) }))) run(() => CD.call('payrollReopen', { ym })); } }, t('pay.reopen')) : h('button.btn.pri', { onclick: async () => { if (await CD.confirm(t('pay.closeAsk', { m: monthName(ym) }), { ok: t('pay.close') })) run(async () => { await CD.call('payrollClose', { ym }); CD.toast(t('pay.closedDone')); }); } }, ic('lock', 's'), t('pay.close'))) : null);
+      canClose && M ? (closed ? h('button.btn', { onclick: async () => { if (await CD.confirm(t('pay.reopenAsk', { m: monthName(ym) }))) run(() => CD.call('payrollReopen', { ym })); } }, t('pay.reopen')) : h('button.btn.pri', { onclick: async () => { if (await CD.confirm(t('pay.closeAsk', { m: monthName(ym) }), { ok: t('pay.close') })) run(async () => { await CD.call('payrollClose', { ym }); CD.toast(t('pay.closedDone')); }); } }, ic('lock', 's'), t('pay.close'))) : null);
   };
   const drawTable = () => {
     if (!M) return;

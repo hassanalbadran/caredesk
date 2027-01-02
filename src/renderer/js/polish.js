@@ -34,7 +34,7 @@
     if (document.querySelector('dialog[open]')) return;
     if (e.altKey && !e.ctrlKey && !e.metaKey) {
       const m = /^(?:Digit|Numpad)(\d)$/.exec(e.code); if (m) { const b = navBtns()[(Number(m[1]) + 9) % 10]; if (b) { e.preventDefault(); b.click(); b.focus(); } return; }
-      if (e.code === 'KeyN' && CD.perms.includes('add_patient')) { e.preventDefault(); CD.editPatient(null, () => CD.refresh()); }
+      if (e.code === 'KeyN' && CD.can('patients.add')) { e.preventDefault(); CD.editPatient(null, () => CD.refresh()); }
     } else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === 'KeyK') { e.preventDefault(); find(); }
   });
   const baseLayout = CD.layout; CD.layout = (...a) => { const r = baseLayout(...a); tag(); return r; };

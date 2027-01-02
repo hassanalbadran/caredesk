@@ -27,12 +27,12 @@ function draw(b) {
   const btn = (icon, label, fn, cls = '') => h('button.btn.sm' + cls, { type: 'button', onclick: fn }, ic(icon, 's'), label);
   CD.mount(el, [h('.ns-h', { style: { display: 'flex', gap: '8px', alignItems: 'center' } }, ic('warn', 's'), h('b', t('lt.title'))),
     h('div', { style: { display: 'grid', gap: '2px' } }, h('b', b.name), h('small', t('lt.late', { n: b.late, time: CD.fmtT(b.time) })), h('small.dim', `${b.typeName}${b.deviceName ? ' · ' + b.deviceName : ''}`)),
-    h('.al-acts', btn('phone', t('lt.call'), () => (phone ? CD.callPhone(phone) : CD.toast(t('lt.noPhone'), 'bad'))), btn('chat', t('lt.wa'), () => (phone ? CD.sys('whatsapp', { phone, text: t('lt.msg', { name: b.name, time: CD.fmtT(b.time) }) }).catch((e) => CD.toast(e.message, 'bad')) : CD.toast(t('lt.noPhone'), 'bad'))),
-      btn('x', t('lt.noshow'), () => CD.try(async () => { await CD.call('noShow', { id: b.id }); CD.toast(t('lt.done')); poll(); })), btn('calendar', t('lt.resched'), () => reschedule(b)))]);
+    h('.al-acts', btn('phone', t('lt.call'), () => (phone ? CD.callPhone(phone) : CD.toast(t('lt.noPhone'), 'bad'))), CD.can('wa.send') ? btn('chat', t('lt.wa'), () => (phone ? CD.sys('whatsapp', { phone, text: t('lt.msg', { name: b.name, time: CD.fmtT(b.time) }) }).catch((e) => CD.toast(e.message, 'bad')) : CD.toast(t('lt.noPhone'), 'bad'))) : null,
+      CD.can('sessions.attend') ? btn('x', t('lt.noshow'), () => CD.try(async () => { await CD.call('noShow', { id: b.id }); CD.toast(t('lt.done')); poll(); })) : null, CD.can('sessions.move') ? btn('calendar', t('lt.resched'), () => reschedule(b)) : null)]);
 }
 
 async function poll() {
-  if (!CD.user || !CD.perms || !CD.perms.includes('view_today')) return;
+  if (!CD.user || !CD.perms || !CD.can(CD.SES)) return;
   const rows = await CD.call('lateAlerts').catch(() => null); if (!rows) return; const ids = new Set(rows.map((r) => r.id));
   for (const [id, c] of cards) if (!ids.has(id) || !CD.alertOn('late')) { c.el.remove(); cards.delete(id); }
   for (const b of rows) {
@@ -41,7 +41,7 @@ async function poll() {
   }
   CD.stackFilter();
 }
-CD.late = { poll, reschedule, actions: (b, after) => { const phone = b.phone; const bt = (icon, label, fn) => h('button.btn.sm', { type: 'button', onclick: fn }, ic(icon, 's'), label); return h('.row', { style: { gap: '6px', flexWrap: 'wrap' } }, bt('phone', t('lt.call'), () => (phone ? CD.callPhone(phone) : CD.toast(t('lt.noPhone'), 'bad'))), bt('chat', t('lt.wa'), () => (phone ? CD.sys('whatsapp', { phone, text: t('lt.msg', { name: b.name, time: CD.fmtT(b.time) }) }).catch((e) => CD.toast(e.message, 'bad')) : CD.toast(t('lt.noPhone'), 'bad'))), bt('x', t('lt.noshow'), () => CD.try(async () => { await CD.call('noShow', { id: b.id }); CD.toast(t('lt.done')); poll(); if (after) after(); })), bt('calendar', t('lt.resched'), () => reschedule(b))); }, stop: () => { clearInterval(timer); timer = null; for (const c of cards.values()) c.el.remove(); cards.clear(); CD.stackPlace(); }, start: () => { poll(); if (!timer) timer = setInterval(poll, 30000); } };
+CD.late = { poll, reschedule, actions: (b, after) => { const phone = b.phone; const bt = (icon, label, fn) => h('button.btn.sm', { type: 'button', onclick: fn }, ic(icon, 's'), label); return h('.row', { style: { gap: '6px', flexWrap: 'wrap' } }, bt('phone', t('lt.call'), () => (phone ? CD.callPhone(phone) : CD.toast(t('lt.noPhone'), 'bad'))), CD.can('wa.send') ? bt('chat', t('lt.wa'), () => (phone ? CD.sys('whatsapp', { phone, text: t('lt.msg', { name: b.name, time: CD.fmtT(b.time) }) }).catch((e) => CD.toast(e.message, 'bad')) : CD.toast(t('lt.noPhone'), 'bad'))) : null, CD.can('sessions.attend') ? bt('x', t('lt.noshow'), () => CD.try(async () => { await CD.call('noShow', { id: b.id }); CD.toast(t('lt.done')); poll(); if (after) after(); })) : null, CD.can('sessions.move') ? bt('calendar', t('lt.resched'), () => reschedule(b)) : null); }, stop: () => { clearInterval(timer); timer = null; for (const c of cards.values()) c.el.remove(); cards.clear(); CD.stackPlace(); }, start: () => { poll(); if (!timer) timer = setInterval(poll, 30000); } };
 const base = CD.enterApp; CD.enterApp = async (...x) => { await base(...x); CD.late.start(); };
 const out = CD.logout; CD.logout = async (...x) => { CD.late.stop(); return out(...x); };
 window.addEventListener('dq:changed', () => { if (timer) poll(); });

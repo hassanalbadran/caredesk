@@ -29,8 +29,17 @@ CD.beep = (kind = 'info') => {
 const reg = new WeakMap(); let menu = null; const subs = new Set();
 CD.onCtx = (el, fn) => { reg.set(el, fn); return el; };
 CD.closeCtx = () => { for (const x of subs) { try { x.hidePopover(); } catch { /* ok */ } x.remove(); } subs.clear(); if (menu) { try { menu.hidePopover(); } catch { /* ok */ } menu.remove(); menu = null; CD.stackPlace(); } };
+// items may carry `need` (a permission key or a list of them); what is not allowed disappears, together with separators left hanging
+const allowed = (list) => { const out = [];
+  for (let it of list.filter(Boolean)) {
+    if (it.need && !CD.can(it.need)) continue;
+    if (it.sub) it = { ...it, sub: allowed(it.sub) };
+    if (it.sep && (!out.length || out[out.length - 1].sep)) continue;
+    out.push(it);
+  }
+  if (out.length && out[out.length - 1].sep) out.pop(); return out; };
 CD.ctx = (e, items) => {
-  CD.closeCtx(); items = items.filter(Boolean); if (!items.length) return;
+  CD.closeCtx(); items = allowed(items); if (!items.length) return;
   const host = CD.layerHost(e.target); // inside the open modal dialog if there is one, otherwise the dialog would make the menu unclickable
   const mk = (list, sub) => h('div.cmenu' + (sub ? '.sub' : ''), { role: 'menu' }, list.filter(Boolean).map((it) => {
     if (it.sep) return h('hr');

@@ -119,7 +119,7 @@ test('stats, calendar and reminders', () => {
 test('permissions: secretary cannot change settings', () => {
   const o = setup();
   const sid = o.svc.saveSecretary({ name: 'Sec', code: '1234', role: 'secretary' }, o.A);
-  assert.throws(() => o.svc.call('saveSettings', { patch: { lang: 'en' } }, { id: sid }), /forbidden/);
+  assert.throws(() => o.svc.call('saveSettings', { patch: { clinic: { name: 'x' } } }, { id: sid }), /forbidden/);
   assert.ok(o.svc.loginSecretary({ id: sid, code: '1234' }).ok);
   assert.ok(!o.svc.loginSecretary({ id: sid, code: '0000' }).ok);
 });
@@ -360,7 +360,7 @@ test('S4 barcode scan: detector ignores slow typing, dedupes 3 s, lookup returns
   const code = o.svc.getPatient({ id }).barcode; assert.ok(code);
   const r = o.svc.scanLookup({ code: code.toLowerCase() }); assert.strictEqual(r.patient.id, id); assert.strictEqual(r.booking.time, '10:00'); assert.strictEqual(r.todayCount, 2); assert.strictEqual(r.patient.archived, false);
   assert.strictEqual(o.svc.scanLookup({ code: 'NOPE0001' }), null);
-  assert.ok(o.svc._perms(o.A).includes('view_today'));
+  assert.ok(o.svc._perms(o.A).includes('today.view'));
 });
 
 test('S4 scan window module: one key source at a time, hidden while typing in a field, nothing shown when signed out', async () => {

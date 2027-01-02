@@ -7,7 +7,7 @@ function start(port = 0) {
   const db = new DB(':memory:'); const svc = new Service(db); let actor = null;
   const ensure = () => { if (!actor) { const id = svc.saveSecretary({ name: 'Admin', role: 'manager', perms: [] }, null); actor = { id, name: 'Admin' }; } };
   const cd = (m, a) => {
-    if (m === 'whoami') return actor ? { actor, perms: svc._perms(actor), role: 'manager' } : null;
+    if (m === 'whoami') return actor ? { actor, perms: svc._perms(actor), role: db.get('SELECT role FROM secretaries WHERE id=?', actor.id).role } : null;
     if (m === 'autoLogin') { ensure(); return { ok: true }; } if (m === 'logout') { actor = null; return true; }
     if (!actor) throw Object.assign(new Error('NOT_SIGNED_IN'), { code: 'AUTH' });
     return svc.call(m, a, actor);
@@ -23,6 +23,6 @@ function start(port = 0) {
     const p = path.join(root, f); if (!p.startsWith(root) || !fs.existsSync(p)) { res.statusCode = 404; return res.end(); }
     res.setHeader('content-type', f.endsWith('.css') ? 'text/css' : f.endsWith('.js') ? 'text/javascript' : f.endsWith('.html') ? 'text/html' : 'application/octet-stream'); res.end(fs.readFileSync(p));
   });
-  return new Promise((ok) => srv.listen(port, () => ok({ srv, sys, db, svc, pop, url: 'http://127.0.0.1:' + srv.address().port })));
+  return new Promise((ok) => srv.listen(port, () => ok({ srv, sys, db, svc, pop, as: (id, name) => { actor = { id, name }; }, url: 'http://127.0.0.1:' + srv.address().port })));
 }
 module.exports = { start };

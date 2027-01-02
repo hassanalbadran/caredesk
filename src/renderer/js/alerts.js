@@ -41,7 +41,7 @@ function actions(a) {
     const r = await CD.call('reminderUpcoming', { patientId: a.patient_id }); const to = phone || (r.phones || [])[0]; if (!to) return CD.toast(t('al.waNone'), 'bad'); return CD.sys('whatsapp', { phone: to, text: r.text });
   });
   const btn = (icon, label, fn, cls = '') => h('button.btn.sm' + cls, { type: 'button', disabled: false, onclick: fn }, ic(icon, 's'), label);
-  return h('.al-acts', btn('phone', t('al.call'), () => (phone ? CD.callPhone(phone) : CD.toast(t('al.waNone'), 'bad'))), btn('chat', t('al.wa'), () => (phone ? CD.sys('whatsapp', { phone, text: '' }).catch((e) => CD.toast(e.message, 'bad')) : CD.toast(t('al.waNone'), 'bad'))), btn('send', t('al.tpl'), tpl), btn('check', t('al.done'), () => dismiss(a), '.pri'));
+  return h('.al-acts', btn('phone', t('al.call'), () => (phone ? CD.callPhone(phone) : CD.toast(t('al.waNone'), 'bad'))), CD.can('wa.send') ? [btn('chat', t('al.wa'), () => (phone ? CD.sys('whatsapp', { phone, text: '' }).catch((e) => CD.toast(e.message, 'bad')) : CD.toast(t('al.waNone'), 'bad'))), btn('send', t('al.tpl'), tpl)] : null, btn('check', t('al.done'), () => dismiss(a), '.pri'));
 }
 
 
@@ -70,10 +70,10 @@ async function matchBlock(a) {
     CD.mount(box, h('.row', h('span.pill.ok', ic('check', 's'), `${t('al.bound')}: ${nm}`), h('.sp'), h('button.btn.sm.flat', { type: 'button', onclick: () => CD.openProfile(a.patient_id) }, t('al.open'))));
     return box;
   }
-  if (m.mode === 'none') { CD.mount(box, h('button.btn.sm', { type: 'button', onclick: () => CD.quickPatient({ name: a.patient_name, phone: a.phone || '', onDone: (pid) => pid && bind(a, pid) }) }, ic('plus', 's'), t('al.create'))); return box; }
+  if (m.mode === 'none') { if (CD.can('patients.add')) CD.mount(box, h('button.btn.sm', { type: 'button', onclick: () => CD.quickPatient({ name: a.patient_name, phone: a.phone || '', onDone: (pid) => pid && bind(a, pid) }) }, ic('plus', 's'), t('al.create'))); return box; }
   const sel = h('select.in', h('option', { value: '' }, t('al.pick')), m.matches.map((x) => h('option', { value: x.id }, `${x.name}${x.phone ? ' · ' + x.phone : ''}${x.age != null ? ' · ' + x.age : ''}`)));
   sel.addEventListener('change', () => { if (sel.value) bind(a, Number(sel.value)); });
-  CD.mount(box, h('small.dim', m.mode === 'phone' ? t('al.pickPhone') : t('al.pickName')), sel, m.mode === 'name' ? h('button.btn.sm.flat', { type: 'button', onclick: () => CD.quickPatient({ name: a.patient_name, phone: a.phone || '', onDone: (pid) => pid && bind(a, pid) }) }, ic('plus', 's'), t('al.create')) : null);
+  CD.mount(box, h('small.dim', m.mode === 'phone' ? t('al.pickPhone') : t('al.pickName')), sel, m.mode === 'name' && CD.can('patients.add') ? h('button.btn.sm.flat', { type: 'button', onclick: () => CD.quickPatient({ name: a.patient_name, phone: a.phone || '', onDone: (pid) => pid && bind(a, pid) }) }, ic('plus', 's'), t('al.create')) : null);
   return box;
 }
 
@@ -90,7 +90,7 @@ async function draw(id) {
     a.note ? h('.al-note', h('small.dim', t('al.notes')), h('div', a.note)) : null,
     a.kind === 'therapy' || !assigned ? await matchBlock(a) : null,
   ];
-  if (a.kind === 'therapy' && !assigned) body.push(h('.al-acts', h('button.btn.sm.pri', { type: 'button', disabled: !a.patient_id, onclick: () => CD.editPatient(a.patient_id, () => markAssigned(a)) }, ic('calendar', 's'), t('al.assign')), h('button.btn.sm', { type: 'button', onclick: () => suggestDialog(a) }, ic('clock', 's'), t('al.suggest')), h('button.btn.sm.flat', { type: 'button', onclick: () => dismiss(a) }, t('al.done'))));
+  if (a.kind === 'therapy' && !assigned) body.push(h('.al-acts', CD.can('sessions.add') ? h('button.btn.sm.pri', { type: 'button', disabled: !a.patient_id, onclick: () => (CD.can('patients.edit') ? CD.editPatient(a.patient_id, () => markAssigned(a)) : CD.addSessionDialog({ date: a.date && a.date > CD.iso() ? a.date : CD.iso(), hour: new Date().getHours(), patientId: a.patient_id, onDone: () => markAssigned(a) })) }, ic('calendar', 's'), t('al.assign')) : null, CD.can('sessions.add') && h('button.btn.sm', { type: 'button', onclick: () => suggestDialog(a) }, ic('clock', 's'), t('al.suggest')), h('button.btn.sm.flat', { type: 'button', onclick: () => dismiss(a) }, t('al.done'))));
   else body.push(actions(a));
   CD.mount(c.el, body);
 }

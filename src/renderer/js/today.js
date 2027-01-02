@@ -25,7 +25,7 @@ CD.showGap = async (notice) => {
   const gaps = (notice.gaps || []).map((g) => h('span.pill.ok', `${CD.fmtT(g.start || g.from)}–${CD.fmtT(g.end || g.to)}`));
   const list = moves.length ? h('.sched', moves.map((m) => h('.slot', h('b', m.patientName), h('span.dim', `${CD.fmtD(m.from.date)} ${CD.fmtT(m.from.time)}`), ic(CD.lang === 'ar' ? 'left' : 'right', 's'), h('span', `${CD.fmtD(m.to.date)} ${CD.fmtT(m.to.time)}`)))) : h('p.dim', t('gapNone'));
   const d = CD.dialog({ title: t('gapTitle'), cls: 'wide', body: h('div', { style: { display: 'grid', gap: '12px' } }, h('p.dim', { style: { margin: 0 } }, t('gapSub')), h('.row.wrap', gaps), list),
-    foot: (close) => [h('button.btn', { onclick: () => close() }, t('close')), moves.length ? h('button.btn.pri', { onclick: () => CD.try(async () => { await CD.call('compactionApply', { moves }); close(); CD.refresh(); CD.badge(); }) }, t('apply')) : null] });
+    foot: (close) => [h('button.btn', { onclick: () => close() }, t('close')), moves.length && CD.can('sessions.move') ? h('button.btn.pri', { onclick: () => CD.try(async () => { await CD.call('compactionApply', { moves }); close(); CD.refresh(); CD.badge(); }) }, t('apply')) : null] });
 };
 
 CD.views.today = (root, arg) => {
@@ -59,21 +59,21 @@ CD.views.today = (root, arg) => {
   }
   const rowEl = (b) => CD.onCtx(rowEl0(b), () => CD.sessionMenu(b, { onDone: () => reload() }));
   const rowEl0 = (b) => {
-    const on = b.eff === 'attended'; const att = h('button.att', { class: on ? 'on' : '', html: ic('check', 's'), onclick: () => CD.try(async () => {
+    const on = b.eff === 'attended'; const att = h('button.att', { class: on ? 'on' : '', disabled: !CD.can('sessions.attend'), title: CD.can('sessions.attend') ? null : t('err.FORBIDDEN'), html: ic('check', 's'), onclick: () => CD.try(async () => {
       if (on && !(await CD.confirm(t('undoAtt')))) return; const r = await CD.call('setAttendance', { id: b.id, attended: !on }); reload(); CD.badge(); if (r.notice) CD.showGap(r.notice);
     }) });
     const dim = b.patient_status !== 'active';
     return h('tr', { class: on ? 'done' : '' },
       h('td', `${b.seq || ''}/${b.total || ''}`), h('td', h('b', b.patient_name), ' ', CD.tagChips(b.tags), dim ? h('span.pill', b.patient_status) : null), h('td.dim', { style: { direction: 'ltr', textAlign: 'start' } }, b.phone),
       h('td', st.showAll ? h('div', h('small.dim', CD.fmtD(b.date)), h('div', CD.fmtT(b.time))) : h('span', CD.fmtT(b.time), CD.longMark(b))), h('td', b.type_name || '—'), h('td', b.device_name || '—'), h('td', b.therapist_name || '—'), h('td', att),
-      h('td', h('.row', ...[['eye', 'profile', () => CD.openProfile(b.patient_id)], ['pencil', 'editAll', () => CD.editPatient(b.patient_id)], ['chat', 'wa', () => CD.waPatient(b.patient_id)], ...(b.phone || b.phone2 ? [['phone', 'call', () => CD.callPatient(b.patient_id)]] : []), ['printer', 'print', () => CD.printMenu(b.patient_id)]].map(([i, tip, fn]) => h('button.btn.ico.sm', { 'data-tip': t(tip), onclick: fn, html: ic(i, 's') })))));
+      h('td', h('.row', ...[['eye', 'profile', () => CD.openProfile(b.patient_id)], ...(CD.can('patients.edit') ? [['pencil', 'editAll', () => CD.editPatient(b.patient_id)]] : []), ...(CD.can('wa.send') ? [['chat', 'wa', () => CD.waPatient(b.patient_id)]] : []), ...(b.phone || b.phone2 ? [['phone', 'call', () => CD.callPatient(b.patient_id)]] : []), ...(CD.can('print') ? [['printer', 'print', () => CD.printMenu(b.patient_id)]] : [])].map(([i, tip, fn]) => h('button.btn.ico.sm', { 'data-tip': t(tip), onclick: fn, html: ic(i, 's') })))));
   };
   async function load() {
     if (st.loading || st.done) return; st.loading = true;
     await CD.try(async () => {
       const r = await CD.call('listBookings', { date: st.date, showAll: st.showAll, status: st.status, typeId: st.typeId || undefined, deviceId: st.deviceId || undefined, therapistId: st.therapistId || undefined, q: st.q, sort: st.sort, dir: st.dir, limit: PAGE, offset: st.offset });
       st.total = r.total; r.rows.forEach((b) => tbody.append(rowEl(b))); st.offset += r.rows.length; st.done = st.offset >= r.total;
-      if (!r.total) tbody.append(h('tr', h('td', { colspan: 9 }, CD.empty({ icon: 'calendar', title: t('em.dayNone'), hint: t('em.dayNoneHint'), actions: [h('button.btn', { onclick: () => CD.go('calendar') }, ic('calendar', 's'), t('em.toCal'))] }))));
+      if (!r.total) tbody.append(h('tr', h('td', { colspan: 9 }, CD.empty({ icon: 'calendar', title: t('em.dayNone'), hint: t('em.dayNoneHint'), actions: [CD.can('calendar.view') ? h('button.btn', { onclick: () => CD.go('calendar') }, ic('calendar', 's'), t('em.toCal')) : null] }))));
     }); st.loading = false;
   }
   const io = new IntersectionObserver((e) => { if (e[0].isIntersecting) load(); }, { root: tableWrap, rootMargin: '400px' });
@@ -83,7 +83,7 @@ CD.views.today = (root, arg) => {
     const [r, hours] = await Promise.all([
       CD.call('listBookings', { date: st.date, status: st.status, typeId: st.typeId || undefined, deviceId: st.deviceId || undefined, therapistId: st.therapistId || undefined, q: st.q, sort: 'time', dir: 'asc', limit: 2000, offset: 0 }).catch(() => ({ rows: [], total: 0 })),
       CD.call('dayHours', { date: st.date }).catch(() => ({ closed: false, open: '09:00', close: '17:00' }))]);
-    if (!r.rows.length && !st.showEmpty) return CD.mount(treeWrap, CD.empty({ icon: 'calendar', title: t('td.empty'), hint: t('em.dayNoneHint'), actions: [h('button.btn.pri', { onclick: () => emptyBtn.click() }, t('tb.showEmpty')), h('button.btn', { onclick: () => CD.go('calendar') }, ic('calendar', 's'), t('em.toCal'))] }));
+    if (!r.rows.length && !st.showEmpty) return CD.mount(treeWrap, CD.empty({ icon: 'calendar', title: t('td.empty'), hint: t('em.dayNoneHint'), actions: [h('button.btn.pri', { onclick: () => emptyBtn.click() }, t('tb.showEmpty')), CD.can('calendar.view') ? h('button.btn', { onclick: () => CD.go('calendar') }, ic('calendar', 's'), t('em.toCal')) : null] }));
     CD.todayBoard({ wrap: treeWrap, rows: r.rows, cat, st, hours, reload });
   }
   async function reload() {
@@ -95,7 +95,7 @@ CD.views.today = (root, arg) => {
   async function loadStats() {
     const s = await CD.call('dayStats', { date: st.showAll ? CD.iso() : st.date }).catch(() => null); if (!s) return;
     const c = (k, v, cls = '') => h('.card.stat', { class: cls }, h('small', t(k)), h('b', v));
-    CD.mount(stats, c('today.total', s.total), c('today.att', s.attended, 'ok'), c('today.abs', s.total - s.attended, 'bad'), c('today.income', CD.money(s.income) + (s.expected ? '' : ''), 'ok'));
+    CD.mount(stats, c('today.total', s.total), c('today.att', s.attended, 'ok'), c('today.abs', s.total - s.attended, 'bad'), CD.can('money.view') ? c('today.income', CD.money(s.income), 'ok') : null);
     confl.hidden = !s.conflicts.length;
     confl.onclick = () => CD.popover(confl, h('div', { style: { display: 'grid', gap: '8px', minWidth: '300px' } }, h('b', t('conflicts')), s.conflicts.map((c2) => h('div.slot', { style: { display: 'grid' } }, h('b', t('conflict_' + c2.kind) !== 'conflict_' + c2.kind ? t('conflict_' + c2.kind) : c2.kind), c2.suggestion ? h('small.dim', `${t('conflictHint')}: ${CD.fmtD(c2.suggestion.date)} ${CD.fmtT(c2.suggestion.time)}${(cat.devices.find((d) => d.id === c2.suggestion.deviceId) || {}).name ? ' · ' + cat.devices.find((d) => d.id === c2.suggestion.deviceId).name : ''}`) : null))));
   }

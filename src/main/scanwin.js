@@ -29,7 +29,7 @@ function create({ BrowserWindow, globalShortcut, screen, getWin, getSvc, getActo
   async function onCode(code) {
     lastScan = { code, at: Date.now() }; subs.forEach((f) => { try { f(lastScan); } catch { /* ignore */ } });
     const svc = getSvc(); if (!getActor()) return; // nobody is signed in: never show patient data
-    let r = null; try { r = svc.scanLookup({ code }); } catch { r = null; }
+    let r = null; try { r = svc.call('scanLookup', { code }, getActor()); } catch { return; } // no right to see patients: no card
     show(r ? { found: true, code, ...r, can: svc._perms(getActor()) } : { found: false, code });
   }
   async function feed(key, fromGlobal) {

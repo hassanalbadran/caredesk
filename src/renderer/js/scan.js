@@ -22,7 +22,7 @@ CD.addDict({
     const state = b ? h('span.scn-pill.st-' + b.status, t('sc.st.' + b.status)) : null;
     const btn = (key, icon, fn, primary, ok) => ok === false ? null : h('button.btn' + (primary ? '.pri' : ''), { type: 'button', 'data-k': key, onclick: fn }, h('span', { html: ic(icon, 's') }), t(key));
     const run = async (fn, okKey) => { try { await fn(); msg.textContent = t(okKey); msg.className = 'scn-msg ok'; } catch (e) { msg.textContent = t('sc.fail') + (e.message ? ' — ' + e.message : ''); msg.className = 'scn-msg bad'; } };
-    const canArrive = b && b.status === 'booked' && can.has('mark_attendance'), canTimer = b && (b.status === 'booked' || b.status === 'arrived') && can.has('mark_attendance');
+    const canArrive = b && b.status === 'booked' && can.has('sessions.attend'), canTimer = b && (b.status === 'booked' || b.status === 'arrived') && can.has('sessions.attend');
     root.append(h('.scn',
       h('.scn-h', h('div.scn-who', h('b.scn-nm', p.name), p.archived ? h('span.scn-pill', t('sc.archived')) : null, h('div.dim.ltr', [p.phone, p.barcode].filter(Boolean).join('  ·  '))), x()),
       h('.scn-s', b ? [h('div.dim', t('sc.sess')), h('div.scn-row', h('b.ltr', CD.fmtT(b.time)), h('span', [b.typeName, b.deviceName, b.therapistName].filter(Boolean).join(' · ')), state), d.todayCount > 1 ? h('div.dim', t('sc.more', { n: d.todayCount })) : null] : h('div.dim', t('sc.noSess'))),
@@ -30,8 +30,8 @@ CD.addDict({
       h('.scn-a',
         canArrive ? btn('sc.arrive', 'check', () => run(async () => { await call('markArrived', { id: b.id }); b.status = 'arrived'; state.className = 'scn-pill st-arrived'; state.textContent = t('sc.st.arrived'); root.querySelector('[data-k="sc.arrive"]').remove(); }, 'sc.arrived'), true) : null,
         canTimer ? btn('sc.timer', 'clock', () => run(async () => { await call('startTimer', { id: b.id }); b.status = 'in_session'; state.className = 'scn-pill st-in_session'; state.textContent = t('sc.st.in_session'); root.querySelectorAll('[data-k="sc.arrive"],[data-k="sc.timer"]').forEach((n) => n.remove()); }, 'sc.started')) : null,
-        btn('sc.add', 'plus', () => act('session'), false, can.has('edit_patient')),
-        btn('sc.doc', 'steth', () => act('doctor'), false, can.has('add_patient')),
+        btn('sc.add', 'plus', () => act('session'), false, can.has('sessions.add')),
+        btn('sc.doc', 'steth', () => act('doctor'), false, can.has('doctor.add')),
         btn('sc.open', 'user', () => act('profile'))
       )));
   }

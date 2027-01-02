@@ -3,22 +3,11 @@ const crypto = require('crypto');
 const { toMin, fromMin, addDays, todayISO, monthRange, json, diffDays } = require('./util');
 const { Occupancy, distribute, detectConflicts, suggest, freeGaps, suggestCompaction, findSlot, dayWindow } = require('./scheduler');
 const M = require('./messages');
-const { ROLE_PERMS } = require('./defaults');
+const P = require('./perms');
 
 const { parseCaller, sameNumber } = require('./callerid');
 const { matchPatients, norm, nameScore, pickPatient } = require('./match');
 const hash = (code, salt) => crypto.scryptSync(String(code), salt, 32).toString('hex');
-const PERM_OF = { // method -> permission needed (others need no permission)
-  savePatient: 'add_patient', dropPatient: 'edit_patient', archivePatient: 'edit_patient', restorePatient: 'edit_patient', setPatientTags: 'edit_patient',
-  deletePatient: 'delete_patient', setAttendance: 'mark_attendance', updateBooking: 'edit_patient', updateBookings: 'edit_patient', cancelBooking: 'cancel_session',
-  saveSettings: 'manage_settings', saveAlertSettings: 'alert_settings', saveLook: 'settings_look', importPatients: 'import_export', exportPatients: 'import_export', saveCatalog: 'manage_settings', deleteCatalog: 'manage_settings', saveSecretary: 'manage_staff',
-  monthCalendar: 'view_calendar', dayStats: 'view_stats', absentees: 'view_stats', listAudit: 'view_audit',
-  compactionApply: 'edit_patient', homeMonth: 'view_calendar', managerStats: 'view_stats', typePage: 'view_calendar', deviceDay: 'view_calendar', dayLoad: 'view_calendar', dayLoads: 'view_calendar', moveBooking: 'reschedule', moveSession: 'reschedule', dayHours: 'view_today', addHoliday: 'reschedule', removeHoliday: 'reschedule', addBlock: 'reschedule', removeBlock: 'reschedule', addBooking: 'edit_patient', retimePatient: 'edit_patient', markArrived: 'mark_attendance', startTimer: 'mark_attendance', cancelTimer: 'mark_attendance', restartTimer: 'mark_attendance', setTimerMinutes: 'mark_attendance', finishSession: 'mark_attendance', listTimers: 'view_today', setMaintenance: 'edit_patient', patientList: 'view_today', planFromExamples: 'add_patient', planFromClass: 'add_patient', planFromPattern: 'add_patient', rememberPattern: 'add_patient', patternList: 'add_patient', reminderList: 'use_tools', reminderUpcoming: 'use_tools', callScript: 'use_tools', createRatingLinks: 'use_tools', setWaStatus: 'use_tools',
-  payrollPolicy: 'view_payroll', savePayrollPolicy: 'manage_payroll', staffPayGet: 'view_payroll', staffPaySave: 'manage_payroll', payAdjustSave: 'manage_payroll', payAdjustDelete: 'manage_payroll', leaveSave: 'manage_payroll', leaveDelete: 'manage_payroll', payrollCycle: 'view_payroll', payrollStaff: 'view_payroll', payrollMonth: 'view_payroll', payrollClose: 'manage_payroll', payrollReopen: 'manage_payroll',
-  bioList: 'manage_staff', bioLink: 'manage_staff', bioUnlink: 'manage_staff', bioIngest: 'manage_staff', bioUnknown: 'manage_staff', bioReplay: 'manage_staff',
-  staffCheck: 'mark_attendance', staffDay: 'view_calendar', staffMonth: 'view_calendar', staffList: 'view_calendar', historyMonth: 'view_audit', historyDay: 'view_audit',
-  addDoctorAppt: 'add_patient', moveDoctorAppt: 'edit_patient', setDoctorApptSeq: 'edit_patient', doctorApptPatient: 'add_patient', duplicateGroups: 'edit_patient', conflictAlerts: 'view_calendar', scanLookup: 'view_today', resolveConflicts: 'edit_patient', ignoreDuplicates: 'edit_patient', mergePatients: 'delete_patient', mergeDuplicates: 'delete_patient', resetTags: 'manage_settings', resetNotifications: 'manage_settings', resetAutomation: 'manage_settings', lateAlerts: 'view_today', noShow: 'mark_attendance', listTagRules: 'manage_settings', saveTagRule: 'manage_settings', deleteTagRule: 'manage_settings', applyTagRules: 'manage_settings', dayReminders: 'use_tools', doctorReminders: 'use_tools', markDoctorReminder: 'use_tools', suggestTime: 'view_calendar', similarPatients: 'add_patient', lookupPatients: 'add_patient', addSessionToday: 'reschedule', pullToToday: 'reschedule', setCcAlert: 'edit_patient', updateDoctorAppt: 'edit_patient', setDoctorApptStatus: 'mark_attendance', archiveDoctorAppt: 'edit_patient', deleteDoctorAppt: 'delete_patient'
-};
 const MONEY = new Set(['price', 'income', 'loss', 'revenue', 'paid', 'fee']);
 function redactMoney(v) { // users without view_income never receive amounts
   if (Array.isArray(v)) return v.map(redactMoney);
@@ -48,18 +37,38 @@ class Service {
   // -- dispatcher with permission check --------------------------------------
   call(method, args, actor) {
     if (typeof this[method] !== 'function' || method.startsWith('_') || ['call', 'constructor'].includes(method)) throw new Error('unknown method ' + method);
-    const need = PERM_OF[method];
-    if (need && actor && !this._perms(actor).includes(need)) { const e = new Error('forbidden'); e.code = 'FORBIDDEN'; e.need = need; throw e; }
-    const out = this[method](args || {}, actor);
-    return actor && !this._perms(actor).includes('view_income') ? redactMoney(out) : out;
+    if (!actor) return this[method](args || {}, actor); // internal callers (the app itself) are not a staff member
+    const mine = this._perms(actor), has = (k) => mine.includes(k), a = args || {};
+    const need = this._isAdmin(actor) ? null : P.missing(method, a, this, has);
+    if (need) {
+      if (P.SOFT[method]) return P.SOFT[method](this);
+      const e = new Error('forbidden'); e.code = 'FORBIDDEN'; e.need = need; throw e;
+    }
+    const out = this._trim(method, this[method](a, actor), has);
+    return !has('money.view') && !/^(payroll|staffPay)/.test(method) ? redactMoney(out) : out;
   }
+  // parts of a shared answer that belong to a section the person cannot open
+  _trim(method, out, has) {
+    if (!out || typeof out !== 'object') return out;
+    const ses = P.SES.some(has);
+    const mine = (r) => (r.kind === 'therapy' ? has('sessions.add') || has('patients.add') : has('doctor.add') || has('doctor.edit')); // an alert goes only to someone who can act on it
+    if (method === 'listCcAlerts') return Array.isArray(out) ? out.filter(mine) : out;
+    if (method === 'getDoctorAppt') return mine(out) ? out : null;
+    if (method === 'getPatient') { if (!ses) { out.bookings = []; out.stats = { attended: 0, missed: 0, streak: 0, upcoming: 0 }; out.hints = []; } if (!has('doctor.view')) out.visits = []; }
+    else if (method === 'getCatalog' && !has('settings.staff')) out.secretaries = [];
+    else if ((method === 'getSettings' || method === 'saveSettings' || method === 'saveLook' || method === 'saveAlertSettings') && out.ratingApi && !has('tools.rating') && !has('settings.system')) out.ratingApi = { ...out.ratingApi, token: '' };
+    else if (method === 'callerLookup' && !ses) out.matches = (out.matches || []).map((m) => ({ ...m, today: [], next: [] }));
+    else if (method === 'scanLookup' && !ses) { out.booking = null; out.todayCount = 0; }
+    return out;
+  }
+  _isAdmin(actor) { if (!actor || !actor.id) return false; const s = this.db.get('SELECT role,active FROM secretaries WHERE id=?', actor.id); return !!(s && s.active && ['admin', 'god', 'manager'].includes(s.role)); }
   _perms(actor) {
-    const s = this.db.get('SELECT role,perms,active FROM secretaries WHERE id=?', actor.id);
+    const s = actor && actor.id ? this.db.get('SELECT role,perms,active FROM secretaries WHERE id=?', actor.id) : null;
     if (!s || !s.active) return [];
-    if (s.role === 'admin' || s.role === 'god' || s.role === 'manager') return ROLE_PERMS.admin; // admin always has every permission, even when an old saved list lacks newer ones (E803 on moveBooking)
-    const extra = json(s.perms, []);
-    return extra.length ? extra : ROLE_PERMS[s.role] || [];
+    if (this._isAdmin(actor)) return [...P.ALL]; // the full manager always has everything, also permissions added by later versions
+    return P.effective(json(s.perms, []));
   }
+  permSpec() { return { groups: P.GROUPS, presets: P.PRESETS, needs: P.NEEDS }; }
   _log(actor, action, entity, id, detail) {
     this.db.run('INSERT INTO audit_log(ts,actor,action,entity,entity_id,detail) VALUES(?,?,?,?,?,?)', this.now(), actor ? actor.name || String(actor.id) : 'system', action, entity || null, id == null ? null : String(id), detail ? JSON.stringify(detail) : null);
     if (this.onEvent) { try { const r = this.onEvent(action, entity, id, detail); if (r && r.catch) r.catch(() => {}); } catch { /* integrations never break bookings */ } }
@@ -83,8 +92,8 @@ class Service {
   exportPatients(_a, _actor) { return this.db.all('SELECT name,phone,phone2,age,gender,address,notes,barcode code,status FROM patients ORDER BY name'); }
   saveLook({ patch }, actor) { const ok = ['lang', 'theme', 'fontScale', 'autoFit', 'fontPack', 'fontUi', 'fontHead', 'customCursor', 'reduceMotion', 'sounds']; const p = {}; for (const k of ok) if (k in patch) p[k] = patch[k]; const s = this.db.saveSettings(p); this._log(actor, 'settings.look', 'settings', null, Object.keys(p)); return s; }
   // notification / attendance-by-assignment switches are editable only with the 'alert_settings' permission
-  _alertKeys(patch, actor, only) { const K = ['alertPersistTherapy', 'alertPersistDoctor', 'alertPersistLate', 'autoCheckinTherapyOnAssign']; const can = !actor || this._perms(actor).includes('alert_settings'); const out = {}; for (const k in patch) { if (K.includes(k)) { if (can) out[k] = !!patch[k]; } else if (!only) out[k] = patch[k]; } return out; }
-  saveAlertSettings({ patch }, actor) { const p = this._alertKeys(patch || {}, actor, true); if (!Object.keys(p).length) { const e = new Error('forbidden'); e.code = 'FORBIDDEN'; e.need = 'alert_settings'; throw e; } const s = this.db.saveSettings(p); this._log(actor, 'settings.alerts', 'settings', null, p); return s; }
+  _alertKeys(patch, actor, only) { const K = ['alertPersistTherapy', 'alertPersistDoctor', 'alertPersistLate', 'autoCheckinTherapyOnAssign']; const can = !actor || this._perms(actor).includes('settings.alerts'); const out = {}; for (const k in patch) { if (K.includes(k)) { if (can) out[k] = !!patch[k]; } else if (!only) out[k] = patch[k]; } return out; }
+  saveAlertSettings({ patch }, actor) { const p = this._alertKeys(patch || {}, actor, true); if (!Object.keys(p).length) { const e = new Error('forbidden'); e.code = 'FORBIDDEN'; e.need = 'settings.alerts'; throw e; } const s = this.db.saveSettings(p); this._log(actor, 'settings.alerts', 'settings', null, p); return s; }
   saveSettings({ patch }, actor) { patch = this._alertKeys(patch || {}, actor); const s = this.db.saveSettings(patch); this._log(actor, 'settings.save', 'settings', null, Object.keys(patch)); return s; }
   getCatalog() {
     const d = this.db;
@@ -93,12 +102,15 @@ class Service {
     const therapists = d.all('SELECT * FROM therapists ORDER BY id').map((x) => ({ ...x, schedule: json(x.schedule, null), days: json(x.days, []), deviceIds: d.all('SELECT device_id FROM therapist_devices WHERE therapist_id=?', x.id).map((r) => r.device_id) }));
     const groups = d.all('SELECT * FROM patient_groups ORDER BY id').map((x) => ({ ...x, days: json(x.days, []).map(Number) }));
     const tags = d.all('SELECT * FROM tags ORDER BY id');
-    const secretaries = d.all('SELECT id,name,role,perms,active FROM secretaries ORDER BY id').map((x) => ({ ...x, perms: json(x.perms, []) }));
+    const secretaries = d.all('SELECT id,name,role,perms,active,(code_hash IS NOT NULL) has_code FROM secretaries ORDER BY id').map((x) => ({ ...x, perms: json(x.perms, []), allowed: P.effective(json(x.perms, [])) }));
     const doctors = d.all('SELECT * FROM doctors ORDER BY id').map((x) => ({ ...x, schedule: json(x.schedule, null), days_off: json(x.days_off, []).map(Number) }));
     return { types, devices, therapists, groups, tags, secretaries, doctors };
   }
   saveCatalog({ kind, item }, actor) {
     const c = CATALOG[kind]; if (!c) throw new Error('bad kind');
+    if (actor && item && item.id && !this._perms(actor).includes('money.view')) { // prices are hidden from this person: saving the form must not wipe them
+      const old = this.db.get(`SELECT * FROM ${c.table} WHERE id=?`, item.id) || {}; item = { ...item }; for (const k of ['price', 'fee']) if (k in old) item[k] = old[k];
+    }
     const it = { ...CAT_DEFAULTS[kind], ...Object.fromEntries(Object.entries(item).filter(([, v]) => v !== undefined && v !== null && v !== '')) };
     if ((kind === 'therapist' || kind === 'doctor') && it.schedule && typeof it.schedule === 'object') { // a detailed weekly schedule also fills the simple fields, so every older code path stays right
       const sc = {}; for (const [d, r] of Object.entries(it.schedule)) { const rr = (r || []).filter((x) => x && x[0] && x[1] && toMin(x[1]) > toMin(x[0])).sort((a, b) => toMin(a[0]) - toMin(b[0])); if (rr.length) sc[d] = rr; } it.schedule = Object.keys(sc).length ? JSON.stringify(sc) : null;
@@ -308,6 +320,13 @@ class Service {
 
   // -- staff -------------------------------------------------------------------
   saveSecretary({ id, name, code, role = 'secretary', perms = [], active = 1 }, actor) {
+    const cur = id ? this.db.get('SELECT role,perms,active FROM secretaries WHERE id=?', id) : null, isFull = (r) => ['admin', 'god', 'manager'].includes(r);
+    perms = P.store(Array.isArray(perms) ? perms : []);
+    if (actor && actor.id && this.db.get('SELECT 1 x FROM secretaries WHERE id=?', actor.id) && !this._isAdmin(actor)) { // someone who manages staff can never hand out (or take over) more than they have
+      const mine = this._perms(actor), over = (list) => list.some((k) => !mine.includes(k));
+      if (isFull(role) || (cur && (isFull(cur.role) || over(P.effective(json(cur.perms, []))))) || over(P.effective(perms))) { const e = new Error('STAFF_ABOVE'); e.code = 'STAFF_ABOVE'; throw e; }
+    }
+    if (cur && isFull(cur.role) && cur.active && (!isFull(role) || !active) && !this.db.get("SELECT 1 x FROM secretaries WHERE id!=? AND active=1 AND role IN ('admin','god','manager')", id)) { const e = new Error('LAST_ADMIN'); e.code = 'LAST_ADMIN'; throw e; }
     const salt = crypto.randomBytes(8).toString('hex');
     if (id) {
       this.db.run('UPDATE secretaries SET name=?,role=?,perms=?,active=? WHERE id=?', name, role, JSON.stringify(perms), active ? 1 : 0, id);
@@ -465,7 +484,7 @@ class Service {
     const changed = [...next].filter((x) => !cur.has(x)).concat([...cur].filter((x) => !next.has(x)));
     const mode = new Map(this.db.all('SELECT id,mode FROM tags').map((r) => [r.id, r.mode]));
     if (changed.some((x) => mode.get(x) === 'auto')) { const e = new Error('auto-only tag'); e.code = 'TAG_AUTO_ONLY'; throw e; }
-    if (changed.length && actor && !this._perms(actor).includes('manual_tags')) { const e = new Error('no permission to edit tags by hand'); e.code = 'TAG_NO_PERM'; throw e; }
+    if (changed.length && actor && !this._perms(actor).includes('patients.tags')) { const e = new Error('no permission to edit tags by hand'); e.code = 'TAG_NO_PERM'; throw e; }
     for (const x of changed) { if (next.has(x)) this.db.run('INSERT OR IGNORE INTO patient_tags(patient_id,tag_id,auto) VALUES(?,?,0)', id, x); else this.db.run('DELETE FROM patient_tags WHERE patient_id=? AND tag_id=?', id, x); }
     const mt = this._sysTag('maintenance'); if (mt && changed.includes(mt)) this.setMaintenance({ id, on: next.has(mt) }, actor); // the إدامة label = maintenance status + monthly visits
   }

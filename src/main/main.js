@@ -156,7 +156,9 @@ let dataSync = null;
 const notifyArrival = (id) => { try { if (!linkInst) return; const r = db.get('SELECT b.therapist_id tid,b.time tm,b.date dt,p.name pn FROM bookings b LEFT JOIN patients p ON p.id=b.patient_id WHERE b.id=?', Number(id)); if (r && r.tid && r.dt === svc.today()) link().event('arrival', { type: 'arrival', title: 'مراجع بانتظارك', body: (r.pn || '') + (r.tm ? ' - ' + r.tm : ''), therapistId: r.tid }, true); } catch { /* push is best effort */ } };
 let linkInst = null; const link = () => linkInst || (linkInst = require('./link').create({ hubUrl: cfg.hubUrl || '', blank: () => { try { return db.settings().doctorQueue?.blankSlots; } catch { return 0; } }, getToken: linkGetToken, syncCenter: () => linkInfo.center, fetchFn: fetch, syncEngine: (() => { const eng = dataSync || (dataSync = require('../core/sync').create({ db, center: () => linkInfo.center, request: (...a) => link().syncRequest(...a), onStatus: (st) => emit('sync:state', st) })); return new Proxy(eng, { get: (t, k) => (typeof t[k] !== 'function' || k === 'stop' ? t[k] : (...a) => (replOn() ? (k === 'status' ? { state: 'replication', queued: 0 } : Promise.resolve({ ok: false, code: 'REPL_ACTIVE' })) : t[k](...a))) }); })(), handle: (m, p, b) => callApi().internal(m, p, b), command: linkCommand, onRep, onCfg: (b) => { try { if (replOn()) return; cfgsync().onBundle(b); cfgsync().tick(); } catch { /* optional */ } }, snapshot: () => (db && svc ? svc.listDoctors().filter((d) => d.active !== 0).map((d) => ({ id: d.id, name: d.name, start: d.start, end: d.end, days_off: d.days_off, est_min: d.est_min, schedule: d.schedule || null })) : null), name: () => require('os').hostname(), version: () => pkg.version, onState: (st) => { emit('link:state', st); try { if (replOn()) { if (st.state === 'online') repl().start(); else repl().stop(); } } catch { /* optional */ } } }));
 const linkSync = () => { const c = linkCfg(); if (!cfg.hubUrl || !c.enabled || !cache.account || !cache.account.session) return link().stop(); link().start(); };
-const needAdmin = () => { if (!actor || !svc._perms(actor).includes('manage_settings')) { const e = new Error('FORBIDDEN'); e.code = 'FORBIDDEN'; throw e; } };
+const perms = require('../core/perms');
+const allowed = (name, args) => { const mine = actor ? svc._perms(actor) : []; return perms.sysMissing(name, args, (k) => mine.includes(k)); };
+const denied = (need) => Object.assign(new Error('FORBIDDEN'), { code: 'FORBIDDEN', need });
 const msStart = async () => { const c = msCfg(); if (!c.enabled) { await microsip().stop(); return microsip().status(); } return microsip().start(c.port); };
 const msExe = () => require('./microsip').findExe(msCfg().path);
 const cache = { account: null };
@@ -235,7 +237,9 @@ ipcMain.handle('cd:call', wrap((method, args) => {
   if (method === 'whoami') return actor ? { actor, perms: svc._perms(actor), role: db.get('SELECT role FROM secretaries WHERE id=?', actor.id).role } : null;
   if (!actor && !['getSettings', 'getCatalog'].includes(method) && !(method === 'listSecretaries')) { const e = new Error('NOT_SIGNED_IN'); e.code = 'AUTH'; throw e; }
   if (method === 'listSecretaries') return db.all('SELECT id,name,role,active,(code_hash IS NOT NULL) has_code FROM secretaries WHERE active=1 ORDER BY id');
-  try { return svc.call(method, args, actor); } catch (e) { if (e && e.code === 'FORBIDDEN') { try { svc._log(actor, 'security.forbidden', 'call', method, {}); } catch { /* ignore */ } if (!/^view_/.test(String(e.need || ''))) report('E803', 'Permission bypass attempt: ' + method); /* a screen that merely loads data the person may not see is not an attack */ } throw e; }
+  if (!actor && method === 'getCatalog') return { ...svc.getCatalog(), secretaries: [] }; // the login screen never gets the staff records
+  if (!actor && method === 'getSettings') { const s = svc.getSettings(); return s.ratingApi ? { ...s, ratingApi: { ...s.ratingApi, token: '' } } : s; }
+  try { return svc.call(method, args, actor); } catch (e) { if (e && e.code === 'FORBIDDEN') { try { svc._log(actor, 'security.forbidden', 'call', method, {}); } catch { /* ignore */ } if (!/\.view$/.test(String(e.need || ''))) report('E803', 'Permission bypass attempt: ' + method); /* a screen that merely loads data the person may not see is not an attack */ } throw e; }
 }));
 
 // ---- cloud (accounts, licence) -----------------------------------------------------------
@@ -278,48 +282,48 @@ const SYS = {
   zoom: ({ f }, sender) => { if (!win || sender !== win.webContents) return 1; const z = Math.max(0.5, Math.min(2, Number(f) || 1)); if (win && !win.isDestroyed()) win.webContents.setZoomFactor(z); return z; },
   oauthAvailable: () => { const o = cfg.oauth || {}; return { google: !!o.googleClientId, microsoft: !!o.microsoftClientId }; },
   oauthToken: ({ provider }) => { const o = cfg.oauth || {}; return require('./oauth').getAccessToken({ provider, clientId: provider === 'google' ? o.googleClientId : o.microsoftClientId, clientSecret: provider === 'google' ? (o.googleClientSecret || '') : '', openExternal: (u) => shell.openExternal(u) }); },
-  apiStatus: () => { needAdmin(); return { ...callApi().status(), ...apiCfg(), keys: apiKeys().map((k) => ({ id: k.id, name: k.name, scopes: k.scopes, created: k.created, last: k.last || null })) }; },
-  apiSet: async ({ enabled, port, lan }) => { needAdmin(); const p = Number(port) || 3850; if (p < 1024 || p > 65535) throw Object.assign(new Error('BAD_PORT'), { code: 'BAD_PORT' }); const next = { enabled: !!enabled, port: p, lan: !!lan }; db.setSetting('s.callApi', next);
+  apiStatus: () => { return { ...callApi().status(), ...apiCfg(), keys: apiKeys().map((k) => ({ id: k.id, name: k.name, scopes: k.scopes, created: k.created, last: k.last || null })) }; },
+  apiSet: async ({ enabled, port, lan }) => { const p = Number(port) || 3850; if (p < 1024 || p > 65535) throw Object.assign(new Error('BAD_PORT'), { code: 'BAD_PORT' }); const next = { enabled: !!enabled, port: p, lan: !!lan }; db.setSetting('s.callApi', next);
     try { await apiStart(); } catch (e) { db.setSetting('s.callApi', { ...next, enabled: false }); throw e; } return SYS.apiStatus(); },
-  apiKeyCreate: ({ name, scopes }) => { needAdmin(); const a = require('./callapi'); const sc = (scopes || []).filter((x) => a.SCOPES.includes(x)); const nm = String(name || '').trim().slice(0, 40); if (!nm || !sc.length) throw new Error('name and scopes required');
+  apiKeyCreate: ({ name, scopes }) => { const a = require('./callapi'); const sc = (scopes || []).filter((x) => a.SCOPES.includes(x)); const nm = String(name || '').trim().slice(0, 40); if (!nm || !sc.length) throw new Error('name and scopes required');
     const key = a.newKey(); const list = apiKeys(); list.push({ id: require('crypto').randomBytes(4).toString('hex'), name: nm, scopes: sc, hash: a.hashKey(key), created: Date.now() }); db.setSetting('apikeys', list); return { key, ...SYS.apiStatus() }; }, // the key is shown once, only its hash is stored
-  scanStatus: () => { needAdmin(); return scan().status(); },
-  scanSet: ({ enabled, global }) => { needAdmin(); svc.call('saveSettings', { patch: { scanEnabled: !!enabled, scanGlobal: !!global } }, actor); scan().apply(); return scan().status(); },
+  scanStatus: () => { return scan().status(); },
+  scanSet: ({ enabled, global }) => { svc.call('saveSettings', { patch: { scanEnabled: !!enabled, scanGlobal: !!global } }, actor); scan().apply(); return scan().status(); },
   scanAct: (a) => scan().act(a || {}),
   scanClose: () => { scan().hide(); return true; },
-  scanTest: () => { needAdmin(); scan().show({ found: false, code: 'TEST' }); return true; },
+  scanTest: () => { scan().show({ found: false, code: 'TEST' }); return true; },
   tutGet: () => { const m = db.getSetting('tutorial.progress', {}) || {}; return m[actor ? actor.name : '_'] || null; },
   tutSet: ({ v }) => { const m = db.getSetting('tutorial.progress', {}) || {}; m[actor ? actor.name : '_'] = { i: Math.max(0, Number(v && v.i) || 0), done: !!(v && v.done) }; db.setSetting('tutorial.progress', m); return true; },
   pasteText: () => clipboard.readText().slice(0, 20000),
   copyText: ({ text }) => { clipboard.writeText(String(text == null ? '' : text).slice(0, 200000)); return true; }, // the system clipboard from the main process always works (navigator.clipboard needs focus/permission)
-  linkStatus: () => { if (!actor) return { available: false, state: 'not_logged_in' }; needAdmin(); return { available: !!cfg.hubUrl, enabled: linkCfg().enabled, signedIn: !!(cache.account && cache.account.session), center: linkInfo.center, error: linkInfo.error, role: db.getSetting('sync.role', 'primary'), sync: link().syncStatus(), ...link().status(), cfg: (() => { try { return cfgsync().status(); } catch { return null; } })() }; },
+  linkStatus: () => { if (!actor) return { available: false, state: 'not_logged_in' }; if (!svc._perms(actor).includes('settings.system')) throw denied('settings.system'); return { available: !!cfg.hubUrl, enabled: linkCfg().enabled, signedIn: !!(cache.account && cache.account.session), center: linkInfo.center, error: linkInfo.error, role: db.getSetting('sync.role', 'primary'), sync: link().syncStatus(), ...link().status(), cfg: (() => { try { return cfgsync().status(); } catch { return null; } })() }; },
   replStatus: () => !actor ? { available: false, state: 'not_logged_in' } : ({ ...repl().status(), link: linkInst ? link().status().state : 'off', dev: repl().dev() }),
   replStart: async ({ role }) => {
-    needAdmin(); if (!['source', 'join'].includes(role)) throw Object.assign(new Error('BAD_ROLE'), { code: 'BAD_ROLE' }); if (replOn()) throw Object.assign(new Error('REPL_ALREADY_ON'), { code: 'REPL_ALREADY_ON' });
+    if (!['source', 'join'].includes(role)) throw Object.assign(new Error('BAD_ROLE'), { code: 'BAD_ROLE' }); if (replOn()) throw Object.assign(new Error('REPL_ALREADY_ON'), { code: 'REPL_ALREADY_ON' });
     if (!linkInst || link().status().state !== 'online') throw Object.assign(new Error('LINK_OFFLINE'), { code: 'LINK_OFFLINE' });
     const op = role === 'source' ? 'init' : 'join'; const ans = await replAsk(op, () => repl().begin(role)); if (ans.t === 'rep.err') throw Object.assign(new Error(ans.error), { code: ans.error });
     if (role === 'join') { const d = path.join(app.getPath('userData'), 'repl-backups'); fs.mkdirSync(d, { recursive: true }); db.snapshot(path.join(d, 'before-join-' + Date.now() + '.sqlite')); } // this PC's own data is replaced: keep a copy first
     db.setSetting('sync.suppress', true); repl().commit(role, ans.slot); if (role === 'join') db.setSetting('repl', { ...db.getSetting('repl', {}), joining: true }); return SYS.replStatus();
   },
-  replOff: () => { needAdmin(); repl().turnOff(false); db.setSetting('sync.suppress', false); return SYS.replStatus(); },
-  replReset: async () => { needAdmin(); if (!linkInst || link().status().state !== 'online') throw Object.assign(new Error('LINK_OFFLINE'), { code: 'LINK_OFFLINE' }); const ans = await replAsk('reset', () => link().send({ t: 'rep.reset', dev: repl().dev() })); if (ans.t === 'rep.err') throw Object.assign(new Error(ans.error), { code: ans.error }); if (replOn()) repl().turnOff(false); db.setSetting('sync.suppress', false); return SYS.replStatus(); },
-  zkStatus: () => { needAdmin(); return zk().status(); },
-  zkScan: async () => { needAdmin(); return zk().scan(); },
-  zkTest: async ({ ip, port, commKey }) => { needAdmin(); if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(String(ip || ''))) throw new Error('bad ip'); return zk().test({ ip, port: Number(port) || 4370, commKey: Number(commKey) || 0 }); },
+  replOff: () => { repl().turnOff(false); db.setSetting('sync.suppress', false); return SYS.replStatus(); },
+  replReset: async () => { if (!linkInst || link().status().state !== 'online') throw Object.assign(new Error('LINK_OFFLINE'), { code: 'LINK_OFFLINE' }); const ans = await replAsk('reset', () => link().send({ t: 'rep.reset', dev: repl().dev() })); if (ans.t === 'rep.err') throw Object.assign(new Error(ans.error), { code: ans.error }); if (replOn()) repl().turnOff(false); db.setSetting('sync.suppress', false); return SYS.replStatus(); },
+  zkStatus: () => { return zk().status(); },
+  zkScan: async () => { return zk().scan(); },
+  zkTest: async ({ ip, port, commKey }) => { if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(String(ip || ''))) throw new Error('bad ip'); return zk().test({ ip, port: Number(port) || 4370, commKey: Number(commKey) || 0 }); },
   zkSaveDevices: async ({ devices }) => {
-    needAdmin(); const list = (Array.isArray(devices) ? devices : []).slice(0, 8).filter((d) => d && /^\d{1,3}(\.\d{1,3}){3}$/.test(String(d.ip || ''))).map((d, i) => ({ id: String(d.id || 'zk' + (i + 1) + '-' + String(d.ip).replace(/\./g, '-')), name: String(d.name || d.ip).slice(0, 40), ip: String(d.ip), port: Number(d.port) || 4370, commKey: Number(d.commKey) || 0 }));
+    const list = (Array.isArray(devices) ? devices : []).slice(0, 8).filter((d) => d && /^\d{1,3}(\.\d{1,3}){3}$/.test(String(d.ip || ''))).map((d, i) => ({ id: String(d.id || 'zk' + (i + 1) + '-' + String(d.ip).replace(/\./g, '-')), name: String(d.name || d.ip).slice(0, 40), ip: String(d.ip), port: Number(d.port) || 4370, commKey: Number(d.commKey) || 0 }));
     db.saveSettings({ zkDevices: list }); if (db.getSetting('zk.collector', false)) await zk().restart(); return zk().status();
   },
-  zkPull: async ({ id }) => { needAdmin(); return zk().pull(String(id)); },
-  zkUsers: async ({ id }) => { needAdmin(); return zk().users(String(id)); },
-  zkCollector: async ({ on }) => { needAdmin(); return zk().setCollector(!!on); },
-  zkEnrollStart: async ({ kind, id }) => { needAdmin(); return zk().enrollStart({ kind, id: Number(id) }); },
-  zkEnrollCancel: async () => { needAdmin(); return zk().enrollCancel(); },
-  linkSet: ({ enabled }) => { needAdmin(); db.setSetting('s.link', { enabled: !!enabled }); linkSync(); return SYS.linkStatus(); },
+  zkPull: async ({ id }) => { return zk().pull(String(id)); },
+  zkUsers: async ({ id }) => { return zk().users(String(id)); },
+  zkCollector: async ({ on }) => { return zk().setCollector(!!on); },
+  zkEnrollStart: async ({ kind, id }) => { return zk().enrollStart({ kind, id: Number(id) }); },
+  zkEnrollCancel: async () => { return zk().enrollCancel(); },
+  linkSet: ({ enabled }) => { db.setSetting('s.link', { enabled: !!enabled }); linkSync(); return SYS.linkStatus(); },
   syncRole: () => db.getSetting('sync.role', 'primary'),
-  syncRoleSet: ({ role }) => { needAdmin(); if (!['primary', 'receiver'].includes(role)) throw Object.assign(new Error('BAD_SYNC_ROLE'), { code: 'BAD_SYNC_ROLE' }); db.setSetting('sync.role', role); if (linkInst && cache.account && cache.account.session) link().syncNow().catch(() => {}); return role; },
+  syncRoleSet: ({ role }) => { if (!['primary', 'receiver'].includes(role)) throw Object.assign(new Error('BAD_SYNC_ROLE'), { code: 'BAD_SYNC_ROLE' }); db.setSetting('sync.role', role); if (linkInst && cache.account && cache.account.session) link().syncNow().catch(() => {}); return role; },
   syncNow: async () => { if (!linkInst) return { ok: false, state: 'offline' }; return link().syncNow(); },
-  apiKeyDelete: ({ id }) => { needAdmin(); db.setSetting('apikeys', apiKeys().filter((k) => k.id !== id)); return SYS.apiStatus(); },
+  apiKeyDelete: ({ id }) => { db.setSetting('apikeys', apiKeys().filter((k) => k.id !== id)); return SYS.apiStatus(); },
   msStatus: () => { const c = msCfg(); const exe = msExe(); return { ...microsip().status(), enabled: c.enabled, path: c.path, found: exe, port: c.port, prefix: c.prefix, ini: exe ? require('./microsip').iniPathFor(exe) : '' }; },
   msSet: async ({ enabled, path: p, port, prefix }) => { const old = msCfg(); const next = { enabled: !!enabled, path: String(p || '').slice(0, 400), port: Number(port) || 3848, prefix: String(prefix || '').replace(/\D/g, '').slice(0, 4) };
     if (next.path && !require('./microsip').isMicroSip(next.path)) throw Object.assign(new Error('BAD_PATH'), { code: 'BAD_PATH' }); db.setSetting('s.microsip', next);
@@ -328,7 +332,7 @@ const SYS = {
   msInstallHook: () => { const exe = msExe(); if (!exe) throw Object.assign(new Error('NO_MICROSIP'), { code: 'NO_MICROSIP' }); return microsip().installHook(exe); },
   msTest: ({ number }) => { onIncomingCall(String(number || '07700000000')); return true; },
   // remote support (HopToDesk Portable): <install>\Tools\HopToDeskPortable.exe in production, <repo>/tools in development
-  remoteAssist: () => { needAdmin(); const exe = app.isPackaged ? path.join(path.dirname(app.getPath('exe')), 'Tools', 'HopToDeskPortable.exe') : path.join(__dirname, '../../tools/HopToDeskPortable.exe');
+  remoteAssist: () => { const exe = app.isPackaged ? path.join(path.dirname(app.getPath('exe')), 'Tools', 'HopToDeskPortable.exe') : path.join(__dirname, '../../tools/HopToDeskPortable.exe');
     if (!fs.existsSync(exe)) throw Object.assign(new Error('NO_REMOTE_TOOL'), { code: 'NO_REMOTE_TOOL' });
     return new Promise((res, rej) => { try { const c = require('child_process').spawn(exe, [], { detached: true, stdio: 'ignore', cwd: path.dirname(exe) }); c.once('error', (e) => rej(Object.assign(new Error('LAUNCH_FAILED'), { code: e.code === 'EACCES' || e.code === 'EPERM' ? 'BLOCKED' : 'LAUNCH_FAILED' }))); c.once('spawn', () => { c.unref(); res(true); }); } catch { rej(Object.assign(new Error('LAUNCH_FAILED'), { code: 'LAUNCH_FAILED' })); } }); },
   dial: async ({ phone }) => { const c = msCfg(); return require('./microsip').dial({ exe: msExe(), number: phone, prefix: c.prefix }); },
@@ -397,7 +401,11 @@ const SYS = {
   win: ({ op }) => { if (op === 'min') win.minimize(); else if (op === 'max') win.isMaximized() ? win.unmaximize() : win.maximize(); else if (op === 'close') win.close(); return win.isMaximized(); }
 };
 const NEED_LICENSE = new Set(['whatsapp', 'print', 'exportBackup', 'importBackup', 'eclinicQuery', 'eclinicProbe', 'pickImage']);
-ipcMain.handle('cd:sys', (e, ...a) => wrap((name, args) => { if (!SYS[name]) throw new Error('unknown sys ' + name); if (NEED_LICENSE.has(name)) gate(); return SYS[name](args || {}, e.sender); })(e, ...a));
+ipcMain.handle('cd:sys', (e, ...a) => wrap((name, args) => {
+  if (!SYS[name]) throw new Error('unknown sys ' + name); if (NEED_LICENSE.has(name)) gate();
+  const need = allowed(name, args); if (need && !(name === 'signOut' && !actor)) { if (actor) { try { svc._log(actor, 'security.forbidden', 'sys', name, {}); } catch { /* ignore */ } } throw denied(need); } // signing out stays possible on the login screen
+  return SYS[name](args || {}, e.sender);
+})(e, ...a));
 
 let tray = null; let quitting = false;
 function makeTray() {

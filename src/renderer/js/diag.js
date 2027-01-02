@@ -18,7 +18,7 @@ const nm = (c) => (CD.lang === 'ar' ? c.ar : c.en) || c.code;
 let busy = false;
 
 CD.diagPanel = () => CD.try(async () => {
-  if (CD.perms && !CD.perms.includes('diagnostics')) return CD.toast(t('err.perm') || 'No permission', 'bad');
+  if (CD.perms && !CD.perms.includes('settings.diag')) return CD.toast(t('err.perm') || 'No permission', 'bad');
   const out = h('div', { style: { display: 'grid', gap: '10px' } }); let last = null;
   const draw = (r, fixedNow) => {
     last = r; const rows = r.findings || [];

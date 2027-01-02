@@ -67,7 +67,7 @@
   const tick = () => { if (!run) return; const s = run.list[run.i]; if (s[3] && s[3].startsWith('route:') && CD.route.name === s[3].slice(6) && !run.advanced) { run.advanced = true; setTimeout(() => { if (run && run.list[run.i] === s) go(run.i + 1); }, 250); return; } place(false); };
   function show(fresh) {
     const s = run.list[run.i]; run.advanced = false;
-    const routeStep = s[3] && s[3].startsWith('route:'); if (!routeStep && CD.route.name !== s[1] && CD.perms.includes('view_today')) CD.go(s[1]);
+    const routeStep = s[3] && s[3].startsWith('route:'); if (!routeStep && CD.route.name !== s[1] && CD.canOpen(s[1])) CD.go(s[1]);
     setTimeout(() => { if (!run) return; draw(); place(fresh); }, 160);
   }
   function draw() {
